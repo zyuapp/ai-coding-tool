@@ -306,7 +306,7 @@ struct ComposerView<Above: View>: View {
                 }
                 .buttonStyle(.press)
                 .accessibilityLabel("Thread settings: \([summary.mode, summary.model, summary.effort, usage.map { "plan \($0.share)% used" }].compactMap { $0 }.joined(separator: ", "))")
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
                 }
                 if canTalk || talk.active {
                     talkButton
@@ -328,13 +328,12 @@ struct ComposerView<Above: View>: View {
                     /// Holds Send's place, so the microphone stays under the finger.
                     Color.clear.frame(width: 44, height: 44)
                 } else if queueing {
-                    if let onStop { stopButton(onStop, aside: true) }
-                    if let onSteer {
-                        pill("Steer now", symbol: "bolt", primary: false) { send(onSteer) }
-                            .accessibilityHint("Sends it into the running turn")
+                    ViewThatFits(in: .horizontal) {
+                        queueButtons(steerLabeled: true, queueLabeled: true)
+                        queueButtons(steerLabeled: false, queueLabeled: true)
+                        queueButtons(steerLabeled: false, queueLabeled: false)
                     }
-                    pill("Queue", symbol: "arrow.turn.down.right", primary: true) { send(onSend) }
-                        .accessibilityHint("Sends it when this run ends")
+                    .layoutPriority(1)
                 } else if running, let onStop {
                     stopButton(onStop, aside: false)
                 } else if !blocked {
@@ -409,20 +408,43 @@ struct ComposerView<Above: View>: View {
         .background(palette.raised, in: Capsule())
     }
 
-    private func pill(_ label: String, symbol: String, primary: Bool, action: @escaping () -> Void) -> some View {
+    /// Stop, Steer and Queue while a run goes on. Steer, then Queue, drops its words before any leaves the row.
+    private func queueButtons(steerLabeled: Bool, queueLabeled: Bool) -> some View {
+        HStack(spacing: 2) {
+            if let onStop { stopButton(onStop, aside: true) }
+            if let onSteer {
+                pill("Steer now", symbol: "bolt", primary: false, labeled: steerLabeled) { send(onSteer) }
+                    .accessibilityHint("Sends it into the running turn")
+            }
+            pill("Queue", symbol: "arrow.turn.down.right", primary: true, labeled: queueLabeled) { send(onSend) }
+                .accessibilityHint("Sends it when this run ends")
+                .padding(.leading, queueLabeled ? 4 : 0)
+        }
+    }
+
+    private func pill(_ label: String, symbol: String, primary: Bool, labeled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(label, systemImage: symbol)
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 13)
-                .frame(height: 34)
-                .foregroundStyle(primary ? palette.accentInk : palette.ink)
-                .background(primary ? palette.accent : palette.raised, in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+            Group {
+                if labeled {
+                    Label(label, systemImage: symbol)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 13)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.footnote.weight(.bold))
+                        .frame(width: 34)
+                }
+            }
+            .frame(height: 34)
+            .foregroundStyle(primary ? palette.accentInk : palette.ink)
+            .background(primary ? palette.accent : palette.raised, in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.press)
+        .accessibilityLabel(label)
     }
 
     private func stopButton(_ action: @escaping () -> Void, aside: Bool) -> some View {
