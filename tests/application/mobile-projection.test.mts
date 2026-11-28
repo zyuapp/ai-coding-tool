@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { rankedThread } from "../../src/domain/thread-storage.ts";
 import { test } from "vitest";
-import { applyMobilePatch, diffMobileView, emptyMobileView, mobileArchivedThreads, mobileEngineView, mobileThreadHistory, MOBILE_BACKGROUND_DETAIL_LIMIT, MOBILE_HISTORY_PAGE, MOBILE_MESSAGE_TEXT_LIMIT, MOBILE_SUGGESTION_PROMPT_LIMIT, MOBILE_TRANSCRIPT_MESSAGES,
+import { applyMobilePatch, diffMobileView, mobileArchivedThreads, mobileEngineView, mobileThreadHistory, MOBILE_BACKGROUND_DETAIL_LIMIT, MOBILE_HISTORY_PAGE, MOBILE_MESSAGE_TEXT_LIMIT, MOBILE_SUGGESTION_PROMPT_LIMIT, MOBILE_TRANSCRIPT_MESSAGES,
   projectMobileView } from "../../src/application/mobile-projection.ts";
 import { BUILT_IN_MODELS, efforts, effortsFor, modelLabel, modelsFor, type EngineStatus } from "../../src/domain/agent-engine.ts";
 import { emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
@@ -335,7 +335,8 @@ test("a patch for a thread the phone no longer holds leaves it alone", () => {
   const open = workspace([task("in-app", { projectId: "project-app" })], { currentId: "in-app" });
   const patch = { thread: { kind: "changed" as const, id: "somebody-else", delta: { title: "stray" } } };
   assert.deepEqual(applyMobilePatch(projectMobileView(open, NOW), patch), projectMobileView(open, NOW));
-  assert.deepEqual(applyMobilePatch(emptyMobileView(), patch), emptyMobileView());
+  const threadless = { ...projectMobileView(open, NOW), thread: null };
+  assert.deepEqual(applyMobilePatch(threadless, patch), threadless);
 });
 
 test("running threads hold the sidebar's order however often they speak, and a blocked one leads", () => {

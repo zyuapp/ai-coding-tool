@@ -46,8 +46,8 @@ export type RetryNotice = {
   maxRetries?: number;
 };
 
-export type SubagentLiveStatus = "working" | "idle";
-export type SubagentTerminalStatus = "completed" | "failed" | "stopped";
+type SubagentLiveStatus = "working" | "idle";
+type SubagentTerminalStatus = "completed" | "failed" | "stopped";
 export type SubagentStatus = SubagentLiveStatus | SubagentTerminalStatus;
 
 /** Details reported by the provider; absent fields were not supplied, never inferred from the parent. */

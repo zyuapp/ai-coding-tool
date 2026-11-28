@@ -8,7 +8,7 @@ const joined = (base: string, extra: string | undefined) => (extra ? `${base} ${
 /** A string that may be cut short carries itself as the tip that shows only while it is. */
 const overflowTip = (text: ReactNode) => (typeof text === "string" ? { "data-tip": text, "data-tip-overflow": "" } : {});
 
-export type PanelHeaderProps = Omit<ComponentPropsWithRef<"header">, "title" | "children"> & {
+type PanelHeaderProps = Omit<ComponentPropsWithRef<"header">, "title" | "children"> & {
   /** A mark before the title, drawn by the call site at its own size. */
   icon?: ReactNode;
   title: ReactNode;
@@ -41,7 +41,7 @@ export function PanelHeader({ icon, title, subtitle, actions, onClose, closeLabe
   );
 }
 
-export type ToolbarProps = ComponentPropsWithRef<"div">;
+type ToolbarProps = ComponentPropsWithRef<"div">;
 
 /** A strip of small icon buttons and fields under a panel's head, such as a browser's address bar. */
 export function Toolbar({ className, ...rest }: ToolbarProps) {

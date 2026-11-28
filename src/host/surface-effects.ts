@@ -2,7 +2,7 @@ import { reportFailure, type EffectHandlers } from "./effect-host.js";
 import type { HostModule } from "./host-module.js";
 
 /** Files and folders opened out of the window, and the images saved from it. */
-export const surfaceEffects = {
+const surfaceEffects = {
   "image.download": (effect, host) => reportFailure(host, host.desktop.downloadImage(effect.source)),
 
   "file.open": (effect, host) => reportFailure(host, host.desktop.openFile(effect.roots, effect.path, effect.line)),

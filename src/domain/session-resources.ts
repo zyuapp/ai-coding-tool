@@ -11,7 +11,7 @@ export function isResourceStop(value: unknown): value is ResourceStop {
 
 /** Resident memory includes native allocations and tool processes, beyond an engine's JS heap. */
 export type MemorySample = { at: number; bytes: number; available: number };
-export type MemoryVerdict = "critical" | "pressure";
+type MemoryVerdict = "critical" | "pressure";
 const MiB = 1024 ** 2;
 
 /** Reclaimable system memory below which the computer is under pressure. */

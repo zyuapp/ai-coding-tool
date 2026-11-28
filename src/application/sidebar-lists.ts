@@ -20,7 +20,7 @@ function orderSidebarProjects(projects: Project[], hosts?: ReadonlyMap<string, T
 }
 
 /** What the sidebar draws with: which of its lists are folded open. */
-export type SidebarPreferences = {
+type SidebarPreferences = {
   sections: SidebarSections;
   /** The one project the activity lists are narrowed to, or null for every project. */
   activityProject: string | null;

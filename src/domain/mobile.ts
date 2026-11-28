@@ -53,7 +53,7 @@ export const MOBILE_APP_PATH = "/m";
  * Where a phone can reach the Mac. Loopback is the only bind and only works on the Mac itself;
  * `tailscale-https` is the name Tailscale Serve answers on, with a real certificate in front of it.
  */
-export type MobileAddressKind = "loopback" | "tailscale-https";
+type MobileAddressKind = "loopback" | "tailscale-https";
 
 export type MobileAddress = {
   kind: MobileAddressKind;
@@ -62,7 +62,7 @@ export type MobileAddress = {
 };
 
 /** Only Tailscale Serve terminates TLS; the local server itself never speaks HTTPS. */
-export function addressSecure(address: MobileAddress): boolean {
+function addressSecure(address: MobileAddress): boolean {
   return address.kind === "tailscale-https";
 }
 
@@ -268,7 +268,7 @@ export function pairingCodeMatches(pairing: PairingCode, code: string): boolean 
   return constantTimeEquals(pairing.code, code.trim().toUpperCase());
 }
 
-export function constantTimeEquals(left: string, right: string): boolean {
+function constantTimeEquals(left: string, right: string): boolean {
   if (left.length !== right.length) return false;
   let difference = 0;
   for (let index = 0; index < left.length; index += 1) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);

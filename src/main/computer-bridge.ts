@@ -2,7 +2,7 @@ import type { RuntimePublisher } from "../host/runtime-publisher.js";
 import type { ComputerReads } from "./computer-queries.js";
 import type { WorkspaceHooks } from "./mobile/mobile-server.mjs" with { "resolution-mode": "import" };
 
-export type ComputerBridgeHost = {
+type ComputerBridgeHost = {
   publisher: RuntimePublisher;
   reads: ComputerReads;
   /** What this computer calls itself to the computers it hands the workspace to. */

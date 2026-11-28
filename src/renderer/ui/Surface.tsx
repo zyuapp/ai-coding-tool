@@ -1,10 +1,10 @@
 import type { ComponentPropsWithRef, ElementType } from "react";
 import "./glass.css";
 
-export type SurfaceKind = "popover" | "float" | "overlay" | "capsule" | "chip" | "strip";
-export type SurfaceTone = "accent" | "danger" | "info" | "warning";
+type SurfaceKind = "popover" | "float" | "overlay" | "capsule" | "chip" | "strip";
+type SurfaceTone = "accent" | "danger" | "info" | "warning";
 
-export type SurfaceProps<T extends ElementType = "div"> = {
+type SurfaceProps<T extends ElementType = "div"> = {
   as?: T;
   kind: SurfaceKind;
   tone?: SurfaceTone;

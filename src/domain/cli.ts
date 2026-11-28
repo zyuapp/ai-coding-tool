@@ -5,7 +5,7 @@ export const CLI_INSTALL_PATH = "/usr/local/bin/aic";
 export const CLI_URL_SCHEME = "aicodingtool";
 
 /** Stamped into the script so an install can tell its own file from someone else's `aic`. Older stamps still count as ours. */
-export const CLI_SCRIPT_MARKER = "# aic-cli v3";
+const CLI_SCRIPT_MARKER = "# aic-cli v3";
 const CLI_SCRIPT_STAMP = "# aic-cli v";
 
 export type CliStatus = {

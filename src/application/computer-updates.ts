@@ -15,7 +15,7 @@ import type { WorkspaceState } from "./workspace-state.js";
 /** A short phrase and how it should read: fine, under way, offered, or wrong. */
 export type UpkeepPart = { text: string; tone?: "live" | "quiet" | "progress" | "offer" | "error" };
 
-export type UpkeepAction = { label: string; command: AppCommand };
+type UpkeepAction = { label: string; command: AppCommand };
 
 /** One piece of software on that computer: the app, or an engine by the id that computer names it by. */
 export type UpkeepItem = {

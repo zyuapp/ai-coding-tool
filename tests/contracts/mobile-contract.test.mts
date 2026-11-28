@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "vitest";
-import { isMobileClientMessage, isMobileRequest, isMobileResponse, MOBILE_PROTOCOL_VERSION, OLDEST_PHONE_PROTOCOL_VERSION, type MobileCommand } from "../../src/contracts/mobile.ts";
+import { isMobileClientMessage, isMobileRequest, MOBILE_PROTOCOL_VERSION, OLDEST_PHONE_PROTOCOL_VERSION, type MobileCommand } from "../../src/contracts/mobile.ts";
 import { MAX_PHONE_IMAGE_LENGTH } from "../../src/contracts/task-commands.ts";
 import { isPhoneCommand } from "../../src/contracts/workspace-view-input.ts";
 import {
@@ -157,9 +157,6 @@ test("a phone's request travels to the window and is answered there", () => {
   assert.equal(isMobileRequest({ type: "mobile.request", requestId: "request-1", sessionId: "session-1", op: "command", command: { type: "task.dismiss-all" } }), true);
   assert.equal(isMobileRequest({ type: "mobile.request", requestId: "request-1", sessionId: "session-1", op: "command", command: { type: "browser.new-tab" } }), false);
   assert.equal(isMobileRequest({ type: "thread.request", requestId: "request-1", sessionId: "session-1", op: "snapshot" }), false);
-  assert.equal(isMobileResponse({ type: "mobile.response", requestId: "request-1", ok: true, result: null }), true);
-  assert.equal(isMobileResponse({ type: "mobile.response", requestId: "request-1", ok: false, message: "refused" }), true);
-  assert.equal(isMobileResponse({ type: "mobile.response", requestId: "request-1", ok: false }), false);
 });
 
 test("an address says where a phone reaches the Mac, and only Tailscale is secure", () => {

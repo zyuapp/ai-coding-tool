@@ -29,7 +29,7 @@ function cliDescription(status: CliStatus | null) {
 /** A newer build as the updater last reported it, and the steps that take it. `version` is the build running now. */
 export type AppUpdateSettings = { state: AppUpdate; version?: string | null; onDownload: () => void; onInstall: () => void };
 
-export const NO_APP_UPDATE_SETTINGS: AppUpdateSettings = { state: NO_APP_UPDATE, onDownload() {}, onInstall() {} };
+const NO_APP_UPDATE_SETTINGS: AppUpdateSettings = { state: NO_APP_UPDATE, onDownload() {}, onInstall() {} };
 
 function updateDescription(update: AppUpdate, current: string | null | undefined) {
   switch (update.status) {
@@ -54,7 +54,7 @@ function dictationDescription(dictation: DictationSettings) {
   }
 }
 
-export type GeneralSettingsProps = {
+type GeneralSettingsProps = {
   dictation?: DictationSettings;
   /** The terminal command: where it stands, whether it is being changed, and what stopped the last try. */
   cli: CliState;

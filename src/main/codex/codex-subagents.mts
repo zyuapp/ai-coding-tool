@@ -37,7 +37,7 @@ type Child = {
 
 type PendingItem = { threadId: string; item: ThreadItem };
 
-export type CodexChildTurn = { threadId: string; turnId: string };
+type CodexChildTurn = { threadId: string; turnId: string };
 
 const MAX_BUFFERED_ACTIVITY = 100;
 const MAX_SEEN_ACTIVITY = 1_000;

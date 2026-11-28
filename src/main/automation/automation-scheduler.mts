@@ -30,7 +30,7 @@ export type AutomationSchedulerOptions = {
 };
 
 /** Rechecked inside the mutation queue; only native user writes may omit the run's ceiling. */
-export type AutomationAuthority = () => ExecutionPolicy;
+type AutomationAuthority = () => ExecutionPolicy;
 
 function permittedPolicy(policy: ExecutionPolicy | undefined, authority?: AutomationAuthority) {
   if (!authority) return policy;

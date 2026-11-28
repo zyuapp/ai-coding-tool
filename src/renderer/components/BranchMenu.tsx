@@ -26,7 +26,7 @@ export function matchBranches(branches: string[], query: string) {
   return exact > 0 ? [typed, ...matched.slice(0, exact), ...matched.slice(exact + 1)] : matched;
 }
 
-export type BranchMenuProps = {
+type BranchMenuProps = {
   branches: BranchesResult | null;
   /** The branch shown as chosen. A detached checkout has none, so nothing is ticked. */
   selected: string | null;

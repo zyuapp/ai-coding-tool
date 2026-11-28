@@ -5,7 +5,7 @@ import type { GetAccountRateLimitsResponse } from "./protocol/v2/GetAccountRateL
 import type { RateLimitSnapshot } from "./protocol/v2/RateLimitSnapshot.js";
 import type { RateLimitWindow } from "./protocol/v2/RateLimitWindow.js";
 
-export type UsageClient = Pick<AppServerClient, "initialize" | "request" | "close">;
+type UsageClient = Pick<AppServerClient, "initialize" | "request" | "close">;
 export type UsageConnect = (command: AppServerCommand) => UsageClient;
 
 const READ_TIMEOUT_MS = 20_000;
@@ -76,7 +76,7 @@ function snapshots(response: GetAccountRateLimitsResponse): Array<[string, RateL
  * The plan limit Codex turned a turn away for: of the ordinary limit's windows used up, the one that
  * lifts last. Other buckets, such as code review's, never hold a turn.
  */
-export function codexUsageLimit(response: GetAccountRateLimitsResponse): UsageLimit | undefined {
+function codexUsageLimit(response: GetAccountRateLimitsResponse): UsageLimit | undefined {
   let found: UsageLimit | undefined;
   for (const value of [response.rateLimits.primary, response.rateLimits.secondary]) {
     if (!value || value.usedPercent < 100 || value.resetsAt === null || !Number.isFinite(value.resetsAt)) continue;

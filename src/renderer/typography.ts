@@ -11,7 +11,7 @@ import { redrawDiagrams } from "./components/MermaidBlock";
 import { restyleVisuals } from "./components/VisualBlock";
 import { restyleTerminalViews } from "./task-workspace/terminal-views";
 
-export type TypographyChoice = {
+type TypographyChoice = {
   uiFont: string;
   monoFont: string;
   readingSize: number;

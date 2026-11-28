@@ -23,7 +23,7 @@ function RowText({ text, tokens }: { text: string; tokens: ThemedToken[] | undef
 }
 
 /** The run the review has picked, as the file it is in and the rows it reaches. */
-export type SelectedRange = { path: string; from: number; to: number };
+type SelectedRange = { path: string; from: number; to: number };
 
 function inSelection(selected: SelectedRange | null, path: string, index: number | undefined) {
   return selected !== null && index !== undefined && selected.path === path && index >= selected.from && index <= selected.to;
@@ -223,7 +223,7 @@ export function PinnedFileRow({ file, open, viewed, onToggle, onOpenFile, onSetV
   );
 }
 
-export type PanelRowViewProps = {
+type PanelRowViewProps = {
   /** The composer row is the panel's own to draw: it changes with every keystroke, and no row does. */
   row: Exclude<PanelRow, { kind: "composer" }>;
   collapsed: Set<string>;

@@ -8,7 +8,7 @@ import { isPathInside } from "../path-policy.mjs";
 
 type CodexSandbox = "read-only" | "workspace-write" | "danger-full-access";
 
-export type CodexPolicy = { approvalPolicy: AskForApproval; sandbox: CodexSandbox; approvalsReviewer: ApprovalsReviewer };
+type CodexPolicy = { approvalPolicy: AskForApproval; sandbox: CodexSandbox; approvalsReviewer: ApprovalsReviewer };
 
 /**
  * Codex puts MCP tool calls to the reviewer and refuses escalations out of the sandbox without asking.
@@ -51,7 +51,7 @@ const sandboxPolicies: Record<CodexSandbox, SandboxPolicy> = {
 };
 
 /** The temporary folders workspace-write lets every command write in beside its own checkout, each as written and as it really is. */
-export type TemporaryFolders = { slashTmp: readonly string[]; tmpdir: readonly string[] };
+type TemporaryFolders = { slashTmp: readonly string[]; tmpdir: readonly string[] };
 
 /**
  * The sandbox a turn runs in. Workspace-write lets a command write in /tmp and $TMPDIR as well as its

@@ -38,7 +38,7 @@ export function isThreadRequest(value: unknown): value is ThreadRequest {
   return false;
 }
 
-export function isFindingReport(value: unknown): value is FindingReport {
+function isFindingReport(value: unknown): value is FindingReport {
   if (!value || typeof value !== "object") return false;
   const report = value as Record<string, unknown>;
   return isString(report.headline, MAX_HEADLINE)

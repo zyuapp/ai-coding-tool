@@ -17,7 +17,7 @@ import { Notice } from "../ui/Notice";
 import { PanelHeader } from "../ui/PanelHeader";
 import "../ui/glass.css";
 
-export type DockConversationProps = {
+type DockConversationProps = {
   chat: DockConversationView;
   /** What the engine running this chat is called. */
   engineLabel: string;

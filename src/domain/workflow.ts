@@ -67,14 +67,14 @@ export type WorkflowGroup = {
 };
 
 /** Where a lane sits in the timeline, as percentages of the workflow's own span. */
-export type WorkflowBar = {
+type WorkflowBar = {
   queue?: { left: number; width: number };
   run?: { left: number; width: number };
 };
 
-export type WorkflowSpan = { start: number; end: number };
+type WorkflowSpan = { start: number; end: number };
 
-export type WorkflowTick = { at: number; label: string; left: number };
+type WorkflowTick = { at: number; label: string; left: number };
 
 const TICK_STEPS = [5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 1_800_000, 3_600_000];
 const MAX_TICKS = 6;
@@ -92,7 +92,7 @@ export function workflowNow(workflow: Workflow, clock: number) {
   return workflow.finishedAt ?? clock;
 }
 
-export function workflowAgentsDone(workflow: Workflow) {
+function workflowAgentsDone(workflow: Workflow) {
   return workflowAgentCounts(workflow).done;
 }
 
@@ -129,7 +129,7 @@ export function workflowGroups(workflow: Workflow): WorkflowGroup[] {
   return loose.length ? [...groups, { key: "loose", title: "Agents", agents: loose }] : groups;
 }
 
-export function workflowAgentEnd(agent: WorkflowAgent, now: number) {
+function workflowAgentEnd(agent: WorkflowAgent, now: number) {
   if (agent.state !== "done" && agent.state !== "error") return now;
   if (agent.startedAt !== undefined && agent.durationMs !== undefined) return agent.startedAt + agent.durationMs;
   return agent.lastProgressAt ?? agent.startedAt ?? agent.queuedAt ?? now;

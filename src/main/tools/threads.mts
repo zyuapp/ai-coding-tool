@@ -21,7 +21,7 @@ export type ThreadBridge = {
 };
 
 /** The workspace bridge with the clock idle times are measured against. */
-export type ThreadToolContext = { bridge: ThreadBridge; now: () => number };
+type ThreadToolContext = { bridge: ThreadBridge; now: () => number };
 
 const MINUTE = 60_000;
 const DEFAULT_WAIT_MS = 5 * MINUTE;
@@ -176,7 +176,7 @@ async function report(work: () => Promise<string>) {
   }
 }
 
-export const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
+const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
   defineTool({
     name: "list_threads",
     description: "List the other AICodingTool threads, newest activity first. Set computer to \"all\" to include paired computers. Use when the user asks what else is going on, points at recent or related work, or describes threads by age rather than by name.",

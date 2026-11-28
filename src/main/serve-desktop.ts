@@ -11,7 +11,7 @@ import { headlessUpdateDesktop } from "./update-desktop.js";
 import type { ServeUpdater } from "./serve-updates.js";
 
 /** What a headless host adds to the services: the phone bridge it runs itself, and a place to say things. */
-export type ServeDesktopHost = Omit<ServiceDesktopHost, "openUrl" | "computerUse"> & {
+type ServeDesktopHost = Omit<ServiceDesktopHost, "openUrl" | "computerUse"> & {
   mobile: () => typeof MobileHost;
   say: (line: string) => void;
   /** Transcribes a phone's recordings; there is no microphone to hold here. */

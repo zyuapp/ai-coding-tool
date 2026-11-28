@@ -61,7 +61,7 @@ function groupProjects(projects: Project[], projectHosts?: ReadonlyMap<string, T
   });
 }
 
-export type ThreadStartOptionsProps = {
+type ThreadStartOptionsProps = {
   projects: Project[];
   projectHosts?: ReadonlyMap<string, ThreadHost>;
   projectId: string | null;

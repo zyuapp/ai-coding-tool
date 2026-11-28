@@ -15,7 +15,7 @@ function sessionKey(input: ProviderRunInput) {
   return JSON.stringify(openCodeBrief(input).identity);
 }
 
-export type OpenCodeProviderOptions = {
+type OpenCodeProviderOptions = {
   connect?: OpenCodeConnect;
   /** Serves the app's tools to every session; shared across providers in one process. */
   host?: ToolHost;

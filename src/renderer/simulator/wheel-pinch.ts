@@ -5,7 +5,7 @@ const LANDING_SPREAD = 0.16;
 const EDGE = 0.02;
 
 export type PinchFingers = { x: number; y: number; x2: number; y2: number };
-export type PinchTouch = (phase: "down" | "move" | "up", fingers: PinchFingers) => void;
+type PinchTouch = (phase: "down" | "move" | "up", fingers: PinchFingers) => void;
 
 /**
  * Turns a trackpad's pinch, which arrives as a wheel with Control held, into two fingers spreading or

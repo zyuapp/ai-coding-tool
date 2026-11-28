@@ -40,7 +40,7 @@ export function reviewPickerIn(edit: DialogsEdit, picker: ReviewPicker | null): 
 /** The folder editor as the dialog draws it: the folder being edited, and how the last save went. */
 export type ProjectEditorView = { project: Project; checkouts: number; saving: boolean; error: string | null };
 
-export function projectEditorView(state: WorkspaceState): ProjectEditorView | null {
+function projectEditorView(state: WorkspaceState): ProjectEditorView | null {
   const edit = state.projectEdit;
   const project = edit && state.projects.find((item) => item.id === edit.projectId);
   if (!edit || !project) return null;
@@ -57,7 +57,7 @@ export type WorktreeMoveView = {
   others: number;
 };
 
-export function worktreeMoveView(state: WorkspaceState): WorktreeMoveView | null {
+function worktreeMoveView(state: WorkspaceState): WorktreeMoveView | null {
   const move = state.worktreeMove;
   const thread = move && state.threads.find((item) => item.id === move.taskId);
   if (!move || !thread) return null;

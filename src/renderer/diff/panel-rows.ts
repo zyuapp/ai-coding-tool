@@ -16,7 +16,7 @@ import { fileTokens, type FileTokens } from "./highlight";
 import type { PatchState } from "./use-patch";
 
 /** Why a file can be in the list and still have no lines under it. */
-export function emptyPatchNote(file: DiffFileSummary) {
+function emptyPatchNote(file: DiffFileSummary) {
   if (file.additions === 0 && file.deletions === 0) return "No changes to the file's contents";
   return "Nothing to show for this comparison";
 }
@@ -116,7 +116,7 @@ export function diffAnchor(range: DiffRange, selection: Selection, rows: DiffRow
 export type Selection = { path: string; anchor: string; head: string };
 
 /** The run a selection covers right now, in the one order the rows of a file are measured in. */
-export type DiffSpan = { rows: DiffRow[]; from: number; to: number };
+type DiffSpan = { rows: DiffRow[]; from: number; to: number };
 
 /**
  * The rows a selection covers right now. Both ends have to still be in the file, and a hunk header

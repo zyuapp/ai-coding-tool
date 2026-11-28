@@ -30,7 +30,7 @@ function Matched({ title, term }: { title: string; term: string }) {
   return <span>{title.slice(0, at)}<mark>{title.slice(at, at + term.length)}</mark>{title.slice(at + term.length)}</span>;
 }
 
-export type SettingsSidebarProps = {
+type SettingsSidebarProps = {
   section: SettingsSection;
   /** The search field, which takes the focus when settings opens. */
   searchRef: React.RefObject<HTMLInputElement | null>;

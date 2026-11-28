@@ -252,10 +252,10 @@ export async function readTailscale(port: number | null, knownName: string | nul
 export type TailscaleAction = { ok: true } | { ok: false; message: string };
 
 /** The one failure a user must go elsewhere to fix, so it names where rather than what went wrong. */
-export const CERTS_OFF = "This tailnet does not issue HTTPS certificates yet. Turn on HTTPS in the Tailscale admin console, under DNS, then check again.";
+const CERTS_OFF = "This tailnet does not issue HTTPS certificates yet. Turn on HTTPS in the Tailscale admin console, under DNS, then check again.";
 
 /** Said instead of fighting another running copy of this app for the one HTTPS port a name has. */
-export const HELD_ELSEWHERE = "Another AI Coding Tool on this computer is using Tailscale. Quit it, then check again.";
+const HELD_ELSEWHERE = "Another AI Coding Tool on this computer is using Tailscale. Quit it, then check again.";
 
 /**
  * Puts HTTPS on 443 in front of the local port. Tailscale holds this itself, across restarts of this

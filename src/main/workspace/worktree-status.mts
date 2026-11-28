@@ -2,7 +2,7 @@ import type { WorktreeStatus } from "../../domain/worktree.js";
 import { git } from "./git.mjs";
 
 /** A rename occupies two NUL-delimited records but represents one changed file. */
-export function countChangedFiles(output: string) {
+function countChangedFiles(output: string) {
   const records = output.split("\0");
   let count = 0;
   for (let index = 0; index < records.length; index++) {

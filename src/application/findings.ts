@@ -20,7 +20,7 @@ import type { WorkspaceEffect } from "./workspace-reducer.js";
 import type { WorkspaceState } from "./workspace-state.js";
 
 /** Why a tick has nowhere to run. */
-export type TickRefusal = "no-thread" | "archived" | "busy-user" | "busy-agent" | "no-workspace";
+type TickRefusal = "no-thread" | "archived" | "busy-user" | "busy-agent" | "no-workspace";
 
 /**
  * Who the thread is working for, if anyone. Any status but idle counts, so a send still resolving, a

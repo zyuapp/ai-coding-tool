@@ -33,7 +33,7 @@ import type { WorktreeService } from "./workspace/worktrees.mjs" with { "resolut
 import { DictationHost, dictationHelper } from "./dictation-host.js";
 
 /** What `aic serve` and `aic pair` were asked for. */
-export type ServeArguments = {
+type ServeArguments = {
   command: "serve" | "pair";
   /** A source checkout's own data folder, apart from the installed app's. */
   dev: boolean;
@@ -112,7 +112,7 @@ function restartForUpdate(userData: string, state: () => WorkspaceState, restart
   };
 }
 
-export async function startServe(options: {
+async function startServe(options: {
   userData: string;
   packaged: boolean;
   installed?: boolean;

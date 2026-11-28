@@ -3,7 +3,7 @@ import { isComputerClientRequest, type ComputerPairRequest, type ComputerQueryRe
 import type { WorkspaceInput } from "./workspace-reducer.js";
 
 /** Inputs run one after another by the other computer's reducer, answered once by the last one's result. */
-export type ComputerInputRequest = { kind: "input"; requestId: string; inputs: WorkspaceInput[] };
+type ComputerInputRequest = { kind: "input"; requestId: string; inputs: WorkspaceInput[] };
 /** A transfer announcement precedes the large frame so its upload also gets the longer deadline. */
 export type ComputerClientMessage = ComputerPairRequest | ComputerResumeRequest | ComputerInputRequest | ComputerQueryRequest | { kind: "transfer"; requestId: string } | { kind: "pong"; at: number };
 

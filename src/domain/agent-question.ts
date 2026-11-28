@@ -1,7 +1,7 @@
 export type QuestionOption = { label: string; description: string };
 
 /** A question the agent can leave open while continuing its work. */
-export type AgentQuestion = {
+type AgentQuestion = {
   id: string;
   header: string;
   question: string;

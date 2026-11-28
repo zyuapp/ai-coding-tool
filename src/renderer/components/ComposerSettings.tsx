@@ -140,10 +140,10 @@ function ChoiceMenu<T extends string>({ label, axis, heading, choices, value, on
 }
 
 /** The permission mode a model menu sets alongside its model. */
-export type ModeControl = { value: ExecutionPolicy; choices: Choice<ExecutionPolicy>[]; onChange: (mode: ExecutionPolicy) => void };
+type ModeControl = { value: ExecutionPolicy; choices: Choice<ExecutionPolicy>[]; onChange: (mode: ExecutionPolicy) => void };
 
 /** The effort a model menu sets alongside its model. A coordinator's offers only the efforts it takes. */
-export type EffortControl = { value: AgentEffort; coordinating?: boolean; onChange: (effort: AgentEffort) => void };
+type EffortControl = { value: AgentEffort; coordinating?: boolean; onChange: (effort: AgentEffort) => void };
 
 /** The efforts a model offers, shallowest first, and the one a run on it gets. */
 function effortSteps(catalog: ModelCatalog, engine: AgentEngine, model: AgentModel | undefined, effort: EffortControl) {

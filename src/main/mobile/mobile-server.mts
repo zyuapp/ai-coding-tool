@@ -132,7 +132,7 @@ export type WorkspaceHooks = {
   query: (query: ComputerQuery) => Promise<unknown>;
 };
 
-export type MobileServerOptions = {
+type MobileServerOptions = {
   devices: PairingStore;
   port: number;
   /** The origins a browser may open a socket from, which move as Tailscale and the LAN bind come and go. */

@@ -1,18 +1,18 @@
 import type { RunEvent, StartRunCommand } from "../contracts/ipc.js";
 import type { ExecutionPolicy } from "../domain/run.js";
 
-export type RunEventGateState = {
+type RunEventGateState = {
   lastSequence: number;
   terminal: boolean;
 };
 
-export type CorrelatedRunState = RunEventGateState & {
+type CorrelatedRunState = RunEventGateState & {
   taskId: string;
   runId: string;
 };
 
 /** Provider sessions can begin follow-up turns, but cannot choose a new permission ceiling. */
-export type RunSession = {
+type RunSession = {
   runId: string;
   policy: ExecutionPolicy;
 };

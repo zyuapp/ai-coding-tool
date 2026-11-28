@@ -93,7 +93,7 @@ export function readCookieHosts(family: CookieFamily, file: string, now = Date.n
 type ChromiumRow = { host: string; name: string; value: string; encrypted: Uint8Array; path: string; expires: number; secure: number; httpOnly: number; sameSite: number };
 
 /** Decrypts one Chromium value, or null when none of the keys open it. */
-export function decryptChromiumValue(encrypted: Buffer, host: string, keys: Buffer[], hashed: boolean): string | null {
+function decryptChromiumValue(encrypted: Buffer, host: string, keys: Buffer[], hashed: boolean): string | null {
   const body = encrypted.subarray(3);
   for (const key of keys) {
     try {

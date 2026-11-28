@@ -5,7 +5,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { TextField } from "../ui/Field";
 
-export type ForkNameDialogProps = {
+type ForkNameDialogProps = {
   fork: ForkName;
   onConfirm: (title: string) => void;
   onClose: () => void;

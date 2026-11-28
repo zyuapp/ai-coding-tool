@@ -13,7 +13,7 @@ export type OpenCodeModel = {
 export type OpenCodeProvider = { id: string; name?: string };
 
 /** What a picker model id names on the server: its provider, the provider's own id for it, and a depth to reason at. */
-export type ModelRef = { providerID: string; id: string; variant?: string };
+type ModelRef = { providerID: string; id: string; variant?: string };
 
 /** An app model id is the provider and the provider's id joined, as OpenCode writes it: `openrouter/z-ai/glm-5.3-flash`. */
 export function appModelId(model: Pick<OpenCodeModel, "id" | "providerID">): AgentModel {

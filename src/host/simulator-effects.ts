@@ -6,7 +6,7 @@ import type { HostModule } from "./host-module.js";
 const DRIVING_MS = 4_000;
 
 /** The simulator panel's devices: reading them, booting one, and the gestures sent to it. */
-export const simulatorEffects = {
+const simulatorEffects = {
   "simulator.list": async (_effect, { dispatch, desktop }) => {
     try {
       await dispatch({ type: "simulator.listed", ...await desktop.listSimulators() });

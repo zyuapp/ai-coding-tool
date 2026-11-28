@@ -32,7 +32,7 @@ const REREAD_INTERVAL_MS = 5 * 1_000;
 const MAX_EDITS_PER_DEVICE = 8;
 
 /** What came of a phone's edit of a queued message. */
-export type EditOutcome = { ok: true } | { ok: false; message: string };
+type EditOutcome = { ok: true } | { ok: false; message: string };
 type StoredEdit = { requestId: string } & EditOutcome;
 
 function isStoredEdit(value: unknown): value is StoredEdit {
@@ -41,7 +41,7 @@ function isStoredEdit(value: unknown): value is StoredEdit {
   return typeof edit.requestId === "string" && (edit.ok === true || (edit.ok === false && typeof edit.message === "string"));
 }
 
-export type PairingOutcome =
+type PairingOutcome =
   | { ok: true; device: PairedDevice; token: string }
   | { ok: false; code: MobileErrorCode; message: string };
 

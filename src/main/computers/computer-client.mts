@@ -36,15 +36,15 @@ const OUTAGE_WAIT_MS = 2 * 60_000;
  */
 export const COMPUTER_SILENT_AFTER_MS = MOBILE_PING_INTERVAL_MS + 5_000;
 
-export const COMPUTER_OFFLINE = "That computer cannot be reached right now.";
+const COMPUTER_OFFLINE = "That computer cannot be reached right now.";
 
 /** The socket a host is dialled on: the tailnet name over TLS, or a plain socket to this machine's own loopback. */
-export function computerSocketUrl(host: string): string {
+function computerSocketUrl(host: string): string {
   const loopback = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(host);
   return `${loopback ? "ws" : "wss"}://${host}${WORKSPACE_SOCKET_PATH}`;
 }
 
-export type ComputerCredential = { token: string } | { code: string };
+type ComputerCredential = { token: string } | { code: string };
 
 export type ComputerClientOptions = {
   host: string;

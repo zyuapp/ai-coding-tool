@@ -58,7 +58,7 @@ export type ClientMethod = AppClientRequest["method"];
 export type ClientParams<M extends ClientMethod> = Extract<AppClientRequest, { method: M }>["params"];
 
 /** The generator pairs no response with its request; this table does, for the methods the app calls. */
-export interface ClientResponses {
+interface ClientResponses {
   initialize: InitializeResponse;
   "thread/start": ThreadStartResponse;
   "thread/resume": ThreadResumeResponse;
@@ -86,7 +86,7 @@ export type NotificationParams<M extends NotificationMethod> = Extract<ServerNot
 
 export type ServerRequestMethod = ServerRequest["method"];
 export type ServerRequestParams<M extends ServerRequestMethod> = Extract<ServerRequest, { method: M }>["params"];
-export interface ServerRequestResponses {
+interface ServerRequestResponses {
   "item/commandExecution/requestApproval": CommandExecutionRequestApprovalResponse;
   "item/fileChange/requestApproval": FileChangeRequestApprovalResponse;
   "item/permissions/requestApproval": PermissionsRequestApprovalResponse;

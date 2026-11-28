@@ -255,7 +255,7 @@ function DeviceSection({ devices: paired, sessions, onRevokeDevice }: { devices:
   );
 }
 
-export type MobileSettingsProps = {
+type MobileSettingsProps = {
   remote: MobileServerState;
   remoteChecking: boolean;
   onSetEnabled: (enabled: boolean) => void;

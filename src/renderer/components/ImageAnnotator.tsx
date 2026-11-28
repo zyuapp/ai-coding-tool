@@ -319,7 +319,7 @@ function AnnotatorFooter({ discarding, canUndo, hint, ready, onUndo, onKeep, onC
   );
 }
 
-export type ImageAnnotatorProps = {
+type ImageAnnotatorProps = {
   source: string;
   annotations: Annotation[];
   /** The letter this screenshot's marks carry, empty when it is the only one being sent. */

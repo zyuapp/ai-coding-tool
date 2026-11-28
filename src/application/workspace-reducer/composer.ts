@@ -33,7 +33,7 @@ function focusAfter(state: WorkspaceState, drafted: WorkspaceState, input: Compo
 }
 
 /** Every change to one composer's drafts. `key` is the composer: a thread's id, or the draft's. */
-export function composerDraft(state: WorkspaceState, input: ComposerDraftCommand, key: string): SliceTransition<Own> {
+function composerDraft(state: WorkspaceState, input: ComposerDraftCommand, key: string): SliceTransition<Own> {
   const drafted = draftedComposer(state, input, key);
   if ("error" in drafted) return { ...changed(state, drafted.state), refusal: drafted.error };
   return drafted === state ? {} : focusAfter(state, drafted, input, key);

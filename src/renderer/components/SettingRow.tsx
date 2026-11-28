@@ -71,7 +71,7 @@ export function useRowListFocus<T extends HTMLElement>() {
 
 const switchId = (id: SettingId) => `setting-switch-${id}`;
 
-export type SettingRowBaseProps = Omit<ComponentPropsWithRef<"div">, "title" | "children"> & {
+type SettingRowBaseProps = Omit<ComponentPropsWithRef<"div">, "title" | "children"> & {
   /** The row's name. A string is drawn as the row's title; anything else is drawn as given. */
   title: ReactNode;
   /** What the row says under its name. A string is one line of it; anything else is drawn as given. */
@@ -117,7 +117,7 @@ export function SettingRowBase({ title, description, leading, status, mark, dens
   );
 }
 
-export type SettingRowProps = Omit<SettingRowBaseProps, "title" | "mark" | "labelFor"> & {
+type SettingRowProps = Omit<SettingRowBaseProps, "title" | "mark" | "labelFor"> & {
   /** The catalog entry the row draws its name from, which is also what the jump panel offers. */
   id: SettingId;
 };

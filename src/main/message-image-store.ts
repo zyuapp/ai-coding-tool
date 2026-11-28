@@ -9,7 +9,7 @@ const pending = new Map<string, Promise<string>>();
 let decodeQueue: Promise<unknown> = Promise.resolve();
 
 /** Where copies go, and how a preview is cut from one. A host with no image decoder keeps no previews. */
-export type MessageImageStore = {
+type MessageImageStore = {
   directory: string;
   thumbnail: (bytes: Buffer) => Buffer | null;
 };

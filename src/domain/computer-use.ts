@@ -12,7 +12,7 @@ export type ComputerUsePermissions = {
 
 export type ComputerUsePermission = "accessibility" | "screenRecording";
 
-export type ComputerUseMcp = {
+type ComputerUseMcp = {
   command: string;
   args: string[];
   env: Record<string, string>;

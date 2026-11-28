@@ -4,7 +4,7 @@
  * never moves a row height. Only the conversation and the terminal follow the user.
  */
 
-export type Font = {
+type Font = {
   id: string;
   label: string;
 };

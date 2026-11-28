@@ -39,7 +39,7 @@ export type MenuSection = { group: string; items: MenuItem[] };
 export type MenuEntry = MenuItem | "separator";
 
 /** What a list draws: items, rules, and labelled groups. */
-export type MenuListEntry = MenuEntry | MenuSection;
+type MenuListEntry = MenuEntry | MenuSection;
 
 function isItem(entry: MenuListEntry): entry is MenuItem {
   return entry !== "separator" && !("group" in entry);
@@ -323,7 +323,7 @@ export function AnchoredMenuList({ anchor, menuRef, align = "end", className, ..
   );
 }
 
-export type PopoverMenuProps = {
+type PopoverMenuProps = {
   /** The value `openMenu` carries while this menu is the open one. */
   id: string;
   openMenu: string | null;

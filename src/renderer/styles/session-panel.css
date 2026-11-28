@@ -169,7 +169,6 @@ button.coordination-pull-request-thread { margin-block: -2px; padding-block: 2px
 .automation-meta > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
 .automation-meta dt { color: var(--quiet-strong); }
 .automation-meta dd { min-width: 0; margin: 0; color: var(--muted-strong); overflow-wrap: anywhere; }
-.automation-quiet-sentence { margin: 9px 0 0; color: var(--quiet); font-size: var(--text-meta); line-height: 1.5; }
 .automation-actions { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
 .automation-actions > .automation-save { margin-right: auto; }
 .task-automation { flex: none; color: var(--quiet-strong); }
@@ -195,7 +194,6 @@ button.coordination-pull-request-thread { margin-block: -2px; padding-block: 2px
 .role-researcher { --role-ink: var(--role-researcher); }
 /** The panel's sections share the session rows' columns: icons, labels and trailing marks line up down the card. */
 .subagent-section { border-top: 1px solid var(--line-soft); padding: 7px 8px 8px; }
-.subagent-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 6px 0 8px; color: var(--quiet-strong); font-size: var(--text-control); font-weight: 580; }
 .session-heading-note { color: var(--info-soft); font-size: var(--text-meta); font-weight: 550; }
 .session-empty { margin: 7px 0 0; color: var(--quiet-soft); font-size: var(--text-meta); line-height: 1.5; }
 .subagent-list { display: grid; gap: 2px; margin-top: 8px; }

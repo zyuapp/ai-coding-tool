@@ -18,7 +18,7 @@ const LATE_MS = 60_000;
 /** Longer than any compaction takes; one still going by then is stopped so its thread is free again. */
 const LIMIT_MS = 10 * 60_000;
 /** A smaller thread costs too little to read again to be worth a summary. */
-export const IDLE_COMPACTION_MIN_TOKENS = 200_000;
+const IDLE_COMPACTION_MIN_TOKENS = 200_000;
 
 /**
  * When a thread is due to be compacted, null when it never is: a large thread of an engine whose cache

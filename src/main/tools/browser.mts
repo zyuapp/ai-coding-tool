@@ -115,7 +115,7 @@ function settledPage(bridge: BrowserBridge, tabId: string | undefined, seconds: 
   return bridge.read({ op: "snapshot", ...(tabId ? { tabId } : {}), timeoutMs: waitMs(seconds), textLimit: DEFAULT_TEXT_LIMIT }).then(readText);
 }
 
-export const BROWSER_TOOLS: readonly ToolDefinition<BrowserBridge>[] = [
+const BROWSER_TOOLS: readonly ToolDefinition<BrowserBridge>[] = [
   defineTool({
     name: "browser_open",
     description: "Open a page in the AICodingTool browser panel and read it back. The panel shares one browser session with the user, so any site they are signed into is already signed in here, and they watch the same tabs you drive: leave the pages they opened alone. A page the user has never visited is theirs to allow first, so say what you need and wait rather than retrying. To search, use browser_search.",

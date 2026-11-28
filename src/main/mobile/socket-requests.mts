@@ -9,7 +9,7 @@ import type { PairedDeviceKind } from "../../domain/mobile.js";
  * away into the IDs they can be refused under, and an HTTP request into who sent it from where.
  */
 
-export type ClientMessage = MobileClientMessage | ComputerClientMessage;
+type ClientMessage = MobileClientMessage | ComputerClientMessage;
 
 export function readClientMessage(data: unknown, kind: PairedDeviceKind): ClientMessage | null {
   const text = Buffer.isBuffer(data) ? data.toString("utf8") : Array.isArray(data) ? Buffer.concat(data).toString("utf8") : String(data);

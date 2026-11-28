@@ -20,7 +20,7 @@ import { lastRunOutcome, threadCreatedAt, type HeardWork, type Thread } from "..
 import { resumesOnItsOwn } from "../../domain/usage-limit.js";
 
 /** What a coordinator here hears of its threads on paired computers, and the coordinators that may now be due a wake. */
-export type RemoteNews = { state: WorkspaceState; effects: WorkspaceEffect[]; leads: Set<string> };
+type RemoteNews = { state: WorkspaceState; effects: WorkspaceEffect[]; leads: Set<string> };
 
 /**
  * What paired computers' states say of the threads coordinators here started there, read against

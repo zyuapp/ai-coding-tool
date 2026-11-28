@@ -34,7 +34,7 @@ const SEND_REACH: { readonly [Field in keyof Omit<TaskSend, "type">]-?: SendReac
 };
 
 /** The callers outside the window that may send a message: an agent's run, and a paired phone. */
-export type SendCaller = "agent" | "phone";
+type SendCaller = "agent" | "phone";
 
 /** Whether a send sets only what its caller may: the window's fields never, and a new thread's shape only an agent starting one. */
 export function sendStaysInReach(command: Readonly<Record<string, unknown>>, caller: SendCaller): boolean {

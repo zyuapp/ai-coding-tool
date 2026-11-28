@@ -1,7 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { LuPlus as Plus, LuSearch as Search, LuSquarePen as SquarePen } from "react-icons/lu";
 import type { Project, ThreadDropTarget } from "../../domain/project";
-import type { Thread } from "../../domain/thread";
 import type { SidebarSection, SidebarSections } from "../../domain/sidebar";
 import type { ActivitySections } from "../../application/thread-order";
 import type { AutomationView } from "../../domain/automation";

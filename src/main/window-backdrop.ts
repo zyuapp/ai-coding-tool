@@ -5,7 +5,7 @@ import type { GlassRegion } from "../contracts/glass.js";
 import type { WindowMaterial } from "../contracts/ipc.js";
 
 /** The native layer that puts Liquid Glass under a window's page. */
-export type WindowGlass = {
+type WindowGlass = {
   /** Whether glass went under the window that owns this handle. */
   attach(handle: Buffer): boolean;
   /** Lays one pane of glass per region under the window's page, in the window's own points. */

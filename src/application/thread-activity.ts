@@ -37,7 +37,7 @@ export type ThreadActivity = {
   ranked: Set<string>;
 };
 
-export type ThreadLists = {
+type ThreadLists = {
   /** Every thread with a row of its own, so not a side chat. */
   listedThreads: Thread[];
   /** The listed threads not filed away. */
@@ -91,17 +91,6 @@ function deriveActivity(state: WorkspaceState): ThreadActivity {
   }
   const ranked = monitoring.size ? new Set([...working, ...monitoring]) : working;
   return { working, blocked, paused, monitoring, ranked: withWatchedThreads(ranked, state.automations) };
-}
-
-/**
- * Whether a thread's session holds work a fresh one would silently end: a native goal, a workflow,
- * a background shell or monitor, or a subagent still working.
- */
-export function sessionHoldsWork(state: WorkspaceState, taskId: string): boolean {
-  return Boolean(state.goals[taskId])
-    || runsWorkflow(state.workflows[taskId])
-    || (state.backgroundProcesses[taskId]?.length ?? 0) > 0
-    || runsSubagent(state.subagents[taskId]);
 }
 
 /**

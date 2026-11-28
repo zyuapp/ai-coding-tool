@@ -6,7 +6,7 @@
  * coordinator keeps, so it is heard quietly after a restart here too.
  */
 import type { WorkspaceEffect } from "./workspace-reducer/types.js";
-import { answersInTime, runAnsweredIn, runsOf, stopAllIn } from "./workspace-reducer/run-edits.js";
+import { answersInTime, runsOf, stopAllIn } from "./workspace-reducer/run-edits.js";
 import { afterward, type Step } from "./workspace-reducer/slice.js";
 import { editThread, threadsOf } from "./workspace-reducer/thread-edits.js";
 import type { RemoteWork } from "./coordination.js";
@@ -26,7 +26,7 @@ import { resumesOnItsOwn } from "../domain/usage-limit.js";
 export type QuietSession = { taskId: string; at: number };
 
 /** What one Stop all covers under a coordinator. */
-export type StopAllCover = {
+type StopAllCover = {
   /** The runs here it cancels. */
   cancelled: readonly Pick<ActiveRun, "runId">[];
   /** The threads here whose session work it stops. */
@@ -96,11 +96,6 @@ export function stopIntentOf(state: Pick<WorkspaceState, "quietStops">, run: Pic
   return state.quietStops.includes(run.runId) ? "stop-all" : run.cancelling ? "user" : undefined;
 }
 
-/** The Stop all that cancelled this run answered by its end. */
-export function withRunAnswered(state: WorkspaceState, runId: string): WorkspaceState {
-  return afterward(state, { edits: [runAnsweredIn(runsOf(state), runId)] });
-}
-
 /**
  * A thread's turn beginning. The turn the agent opens itself on hearing that what Stop all stopped
  * has stopped is its answer to that stop; any other run is the thread picked back up, and so is a
@@ -113,7 +108,7 @@ export function withTurnBegun(state: WorkspaceState, taskId: string, agentsOwn: 
 }
 
 /** What Stop all makes of a turn of a coordinator's thread on a paired computer, as that computer last said it stands. */
-export type RemoteTurnStop = {
+type RemoteTurnStop = {
   /** The turn that ended is Stop all's: one it stopped there, or a start it caught on its way. */
   stopAll: boolean;
   /** The turn that ended is the agent's answer to the session work the stop stopped. */

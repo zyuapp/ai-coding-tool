@@ -21,10 +21,10 @@ const SVG = "http://www.w3.org/2000/svg";
 /** A pane still changing size goes unbent until it has held one size this long. */
 const SETTLE_MS = 150;
 
-export type LensShape = { width: number; height: number; radius: number };
+type LensShape = { width: number; height: number; radius: number };
 
 /** The band along the rim that bends, in CSS pixels. */
-export function lensBezel({ height, radius }: LensShape) {
+function lensBezel({ height, radius }: LensShape) {
   return Math.min(Math.max(16, radius), 24, height / 2);
 }
 

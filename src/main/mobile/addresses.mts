@@ -15,7 +15,7 @@ export const MOBILE_HEALTH_RESPONSE = "aicodingtool-mobile-v1";
 export const MOBILE_INSTANCE_HEADER = "x-aicodingtool-instance";
 export const MOBILE_INSTANCE = randomUUID();
 
-export function loopbackAddress(port: number): MobileAddress {
+function loopbackAddress(port: number): MobileAddress {
   return { kind: "loopback", host: BIND_HOST, port };
 }
 

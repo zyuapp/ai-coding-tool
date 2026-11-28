@@ -163,7 +163,7 @@ export function fileReviewHits(path: string, file: DiffFile | null, needle: stri
 export type ReviewFile = { path: string; version: string; file: DiffFile | null; coming: boolean };
 
 /** What a review has found so far: its matches in drawn order, and whether patches are still arriving. */
-export type ReviewCount = { hits: ReviewHit[]; counting: boolean };
+type ReviewCount = { hits: ReviewHit[]; counting: boolean };
 
 /**
  * Every match in a review, in the order it is drawn: by file, then by that file's name and rows. A

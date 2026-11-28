@@ -46,7 +46,7 @@ export type SessionPanelProps = {
   children?: ReactNode;
 };
 
-export const BRANCH_MENU = "session:branch";
+const BRANCH_MENU = "session:branch";
 
 /** The sidebar carries the few that want reading; the whole roster lives in the Subagents panel. */
 const SIDEBAR_LIMIT = 6;

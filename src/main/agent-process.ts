@@ -14,7 +14,7 @@ export type AgentProcess = {
 };
 
 /** What main hears back. Exit is reported once, whatever ended the process. */
-export type AgentProcessListener = {
+type AgentProcessListener = {
   message: (message: unknown) => void;
   exit: (code: number | null) => void;
 };

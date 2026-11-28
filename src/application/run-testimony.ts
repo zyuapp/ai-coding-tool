@@ -6,22 +6,11 @@ import type { FindingReport } from "../contracts/threads.js";
 import { isNews } from "../domain/attention.js";
 import type { FindingsThread } from "../domain/finding.js";
 import type { RunStatus } from "../domain/run.js";
-import type { ThreadOutcome } from "../domain/thread-run.js";
-import { threadOnScreen } from "./thread-attention.js";
 import { acknowledgedIn, notifiedIn, runsOf } from "./workspace-reducer/run-edits.js";
-import { afterward, type Step } from "./workspace-reducer/slice.js";
-import { editThread, findingIn, threadsOf, verdictIn } from "./workspace-reducer/thread-edits.js";
+import type { Step } from "./workspace-reducer/slice.js";
+import { editThread, findingIn, threadsOf } from "./workspace-reducer/thread-edits.js";
 import type { WorkspaceState } from "./workspace-state.js";
 import type { ActiveRun, RunTransitionState } from "./thread-run-state.js";
-
-/**
- * The verdict a settled turn leaves its thread, which is what ranks it. Only a thread the user was
- * not already looking at is marked unread by it; the one on screen they cannot have missed. A thread
- * already filed away is past ranking, so it is left none.
- */
-export function withVerdict(state: WorkspaceState, taskId: string, outcome: ThreadOutcome): WorkspaceState {
-  return afterward(state, { edits: [verdictIn(threadsOf(state), taskId, outcome, !threadOnScreen(state, taskId))] });
-}
 
 /** The run a scheduled tick is executing, and nothing else. Silence is only ever a schedule's to earn. */
 export function scheduledRun(state: RunTransitionState, taskId: string): ActiveRun | undefined {

@@ -235,7 +235,7 @@ export function createComputerReads(host: ComputerReadHost) {
 export type ComputerReads = ReturnType<typeof createComputerReads>;
 
 /** A bounded directory scan. */
-export async function listDirectories(prefix: string): Promise<string[]> {
+async function listDirectories(prefix: string): Promise<string[]> {
   if (!isComputerQuery({ kind: "directories", prefix })) throw new Error("Invalid directory prefix.");
   const expanded = prefix === "~" || prefix.startsWith("~/") ? path.join(homedir(), prefix.slice(1)) + (prefix.endsWith("/") ? path.sep : "") : prefix;
   if (!expanded || !path.isAbsolute(expanded)) return [];

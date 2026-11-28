@@ -63,7 +63,7 @@ function alreadyDrawn(state: WorkspaceState, input: TextInput): boolean {
 }
 
 /** What to draw, and which edits are still waiting, once the workspace has published `revision`. */
-export type OptimisticView = { state: WorkspaceState; edits: OptimisticEdit[] };
+type OptimisticView = { state: WorkspaceState; edits: OptimisticEdit[] };
 
 /**
  * Replays the pending edits, oldest first, over the authoritative state. An edit whose revision has

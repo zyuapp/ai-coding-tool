@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import { clampTitle } from "../../domain/thread.js";
 
 /** How much of a first message a title is read from. */
-export const TITLE_MESSAGE_LIMIT = 2_000;
+const TITLE_MESSAGE_LIMIT = 2_000;
 
 /**
  * The message is handed over as text to sum up, never as a request: a writer that took it for one
@@ -36,7 +36,7 @@ export function titleQuestion(text: string) {
 }
 
 /** The first line the writer answered with, stripped of quoting and cut to a title's length. */
-export function cleanTitle(text: string) {
+function cleanTitle(text: string) {
   const line = text.split("\n").map((part) => part.trim()).find(Boolean) ?? "";
   return clampTitle(line.replace(/^["'`]+|["'`]+$/g, "").replace(/\.+$/, ""));
 }

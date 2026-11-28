@@ -29,7 +29,7 @@ export type MemberFact =
   /** Its turn ended. `tell` is how the user is told, as a run here says it: why it surfaces and the failure it ended with. */
   | { kind: "ended"; status: TurnStatus; quiet: boolean; tell?: { surfacing: RunSurfacing | null; failure?: string | undefined } };
 
-export type HeardFacts = { notes: CoordinationNote[]; effects: WorkspaceEffect[] };
+type HeardFacts = { notes: CoordinationNote[]; effects: WorkspaceEffect[] };
 
 /**
  * What a coordinator hears of `member`'s facts, in order. Progress is not news: only a thread that is

@@ -2,7 +2,7 @@ import { useId, type ComponentPropsWithRef, type ReactNode } from "react";
 import { settingControl, type SettingId } from "../../domain/settings-catalog";
 import { useSettingMark } from "./SettingRow";
 
-export type SettingsPageProps = {
+type SettingsPageProps = {
   title: ReactNode;
   description?: ReactNode;
   /** One action over every section of the page, beside its title. */
@@ -27,7 +27,7 @@ export function SettingsPage({ title, description, action, className, children }
   );
 }
 
-export type SettingsSectionProps = Omit<ComponentPropsWithRef<"section">, "title"> & {
+type SettingsSectionProps = Omit<ComponentPropsWithRef<"section">, "title"> & {
   /** The catalog entry a search can land on the whole section by. It names the section unless `title` does. */
   setting?: SettingId;
   title?: ReactNode;

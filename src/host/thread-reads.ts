@@ -40,7 +40,7 @@ export async function queryLocalThreads(state: () => WorkspaceState, prepare: Pr
   return localThreadList(state(), "paired", local, prepared?.stored);
 }
 
-export function localThreadList(state: WorkspaceState, caller: string, query: ThreadListQuery, stored?: ReadonlySet<string>): ThreadSummary[] {
+function localThreadList(state: WorkspaceState, caller: string, query: ThreadListQuery, stored?: ReadonlySet<string>): ThreadSummary[] {
   const scope = resolveScope(state, caller, query.project);
   if ("error" in scope) throw new Error(scope.error);
   return threadSummaries(state, { ...query, scope, ...(stored ? { stored } : {}) }, Date.now());

@@ -5,7 +5,7 @@ import "./field.css";
 
 const joined = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
 
-export type SearchFieldProps = ComponentPropsWithRef<"input"> & {
+type SearchFieldProps = ComponentPropsWithRef<"input"> & {
   /** The field's accessible name, and its placeholder unless one is given. */
   label: string;
   /** `field` sits on a page, `menu` heads a menu or picker, `palette` is the whole head of a command palette. */
@@ -31,7 +31,7 @@ export function SearchField({ label, variant = "field", onClear, clearTip, wrapC
   );
 }
 
-export type FieldGroupProps = {
+type FieldGroupProps = {
   /** A visible name drawn above the control, tied to `htmlFor`. */
   label?: ReactNode;
   /** The id of the control the label names; the hint and error take ids from it. */
@@ -68,7 +68,7 @@ type TextFieldOwnProps = {
   wrapClassName?: string;
 };
 
-export type TextFieldProps = TextFieldOwnProps & (
+type TextFieldProps = TextFieldOwnProps & (
   | (Omit<ComponentPropsWithRef<"input">, "size"> & { multiline?: false })
   | (ComponentPropsWithRef<"textarea"> & { multiline: true })
 );
@@ -96,7 +96,7 @@ export function TextField(props: TextFieldProps) {
   return <FieldGroup label={label} htmlFor={id} hint={hint} error={error} className={wrapClassName}>{field}</FieldGroup>;
 }
 
-export type SelectProps = ComponentPropsWithRef<"select"> & {
+type SelectProps = ComponentPropsWithRef<"select"> & {
   /** The accessible name, for a select whose row or heading does not already name it. */
   label?: string;
   wrapClassName?: string;
@@ -112,7 +112,7 @@ export function Select({ label, wrapClassName, ...select }: SelectProps) {
   );
 }
 
-export type SwitchProps = Omit<ComponentPropsWithRef<"button">, "onChange" | "onClick" | "children" | "role" | "type"> & {
+type SwitchProps = Omit<ComponentPropsWithRef<"button">, "onChange" | "onClick" | "children" | "role" | "type"> & {
   on: boolean;
   onChange: (on: boolean) => void;
   label: string;
@@ -127,7 +127,7 @@ export function Switch({ on, onChange, label, className, ...button }: SwitchProp
   );
 }
 
-export type CheckboxProps = Omit<ComponentPropsWithRef<"input">, "type"> & {
+type CheckboxProps = Omit<ComponentPropsWithRef<"input">, "type"> & {
   label?: ReactNode;
   /** A tooltip on the whole hit area, since the input itself is not drawn. */
   tip?: string;

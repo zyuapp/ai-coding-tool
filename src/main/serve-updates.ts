@@ -26,14 +26,14 @@ export function updateTarget(platform: NodeJS.Platform, executable: string, envi
 }
 
 type ReleaseFile = { url: string; sha512: string; size: number };
-export type ReleaseManifest = { version: string; files: ReleaseFile[] };
+type ReleaseManifest = { version: string; files: ReleaseFile[] };
 
 function unquote(value: string) {
   return value.replace(/^(['"])(.*)\1$/, "$2");
 }
 
 /** Reads the `latest-*.yml` electron-builder publishes: its version and the files it lists. */
-export function parseReleaseManifest(text: string): ReleaseManifest | null {
+function parseReleaseManifest(text: string): ReleaseManifest | null {
   const version = /^version:\s*(\S+)\s*$/m.exec(text)?.[1];
   if (!version) return null;
   const files: Partial<ReleaseFile>[] = [];

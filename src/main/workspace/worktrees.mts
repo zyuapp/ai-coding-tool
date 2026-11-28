@@ -26,9 +26,9 @@ import { snapshotMessage, worktreeDirectoryName, worktreeIdFromDirectoryName, wo
 /** What this service makes: the checkout on disk, without the project link only workspace state has. */
 export type CreatedWorktree = Omit<Worktree, "projectId">;
 
-export const WORKTREE_INCLUDE_FILE = ".worktreeinclude";
+const WORKTREE_INCLUDE_FILE = ".worktreeinclude";
 
-export type WorktreeServiceOptions = {
+type WorktreeServiceOptions = {
   worktreesRoot: string;
   /** Roots the app used before, still its own: listed and manually removable, but never created in again. */
   legacyRoots?: string[];
@@ -55,7 +55,7 @@ export type ReleaseWorktreeRequest = {
 };
 
 /** What a released worktree left behind, so the thread can say where its work went. */
-export type WorktreeSnapshot = {
+type WorktreeSnapshot = {
   commit: string | null;
   shortCommit: string | null;
   ref: string | null;

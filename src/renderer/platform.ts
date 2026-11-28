@@ -1,9 +1,9 @@
 import type { DesktopPlatform, WindowMaterial } from "../contracts/ipc";
 
-export type WindowChrome = "inset" | "native";
+type WindowChrome = "inset" | "native";
 
 /** What the renderer does differently on each desktop. Supporting another one is one more row. */
-export type PlatformCapabilities = {
+type PlatformCapabilities = {
   /** `inset`: the platform draws its window controls over the renderer. `native`: they stay outside it. */
   windowChrome: WindowChrome;
   /** Mod is ⌘, and shortcuts are drawn with the platform's key glyphs. */

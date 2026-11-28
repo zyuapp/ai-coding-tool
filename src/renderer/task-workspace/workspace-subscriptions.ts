@@ -8,7 +8,7 @@ import { installFocusAppearance } from "../focus-appearance";
 import { installGlassTint, installWindowActivity, WINDOW_ACTIVITY_EVENT, windowInUse } from "../window-activity";
 import { onTerminalFindResults, onTerminalResize } from "./terminal-views";
 
-export type SubscriptionHost = {
+type SubscriptionHost = {
   restored: boolean;
   displayedState(): WorkspaceState;
   dispatch: (input: WorkspaceInput) => Promise<void>;

@@ -123,7 +123,7 @@ function warm(engine: HighlighterCore, lang: string) {
 /** Past this a block is not worth a grammar: the pause is longer than the colour is useful. */
 const HIGHLIGHT_LIMIT = 100_000;
 
-export function highlightBlock(code: string, lang: string | null): ThemedToken[][] | null {
+function highlightBlock(code: string, lang: string | null): ThemedToken[][] | null {
   if (!lang || !code || code.length > HIGHLIGHT_LIMIT) return null;
   const engine = highlighter;
   if (!engine || !engine.getLoadedLanguages().includes(lang)) return null;

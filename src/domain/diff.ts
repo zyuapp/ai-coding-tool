@@ -28,7 +28,7 @@ export type DiffRow =
   | { kind: DiffLineKind; key: string; text: string; oldLine: number | null; newLine: number | null };
 
 /** A contiguous run of lines, which is the largest block that can be tokenized as one piece. */
-export type DiffHunk = {
+type DiffHunk = {
   header: string;
   oldStart: number;
   oldLines: number;
@@ -276,7 +276,7 @@ export function isDiffRange(value: unknown): value is DiffRange {
 }
 
 /** A line of the two-column view: what the old side had beside what the new side has. */
-export type DiffPair = { kind: "pair"; key: string; left: DiffRow | null; right: DiffRow | null };
+type DiffPair = { kind: "pair"; key: string; left: DiffRow | null; right: DiffRow | null };
 
 export type SplitRow = Extract<DiffRow, { kind: "hunk" }> | DiffPair;
 

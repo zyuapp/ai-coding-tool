@@ -11,7 +11,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { Toolbar } from "../ui/PanelHeader";
 import "../ui/glass.css";
 
-export type SimulatorPanelProps = {
+type SimulatorPanelProps = {
   simulator: SimulatorState;
   /** The device this dock shows. */
   udid: string | null;

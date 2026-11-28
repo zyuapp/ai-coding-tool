@@ -31,7 +31,7 @@ type SendInput = Extract<WorkspaceInput, { type: (typeof SEND_INPUTS)[number] }>
  * What the reducer itself says of a send, never fields of the command: which decision it answers, and
  * whether it is a next step pressed on a coordinator's card, whose outcome that coordinator is waiting on.
  */
-export type SendSaid = { answers?: string; step?: true };
+type SendSaid = { answers?: string; step?: true };
 
 /**
  * A send, which any slice may make: every change it makes is the runs', the threads', the composers'

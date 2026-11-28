@@ -46,7 +46,7 @@ const questionFeatures = (coordinated: boolean) => [coordinated ? "--disable" : 
 /** A coordinator hands work only to threads the user can see, so it runs without Codex's own subagents, as it does without Claude's. */
 const COORDINATOR_WITHHELD_FEATURES = ["--disable", "multi_agent", "--disable", "multi_agent_v2"];
 
-export type ConfigSources = Pick<ProviderRunInput, "channel" | "policy" | "computerUse" | "coordinationRole">;
+type ConfigSources = Pick<ProviderRunInput, "channel" | "policy" | "computerUse" | "coordinationRole">;
 
 /**
  * The config overrides a Codex app server is spawned with. The app's own tools are served flat

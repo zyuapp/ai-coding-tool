@@ -26,7 +26,7 @@ export function desktopDictation(): DictationHost {
 }
 
 /** Stops the helper, if one was ever started. */
-export function stopDesktopDictation() {
+function stopDesktopDictation() {
   host?.stop();
 }
 

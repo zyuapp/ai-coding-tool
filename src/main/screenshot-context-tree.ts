@@ -1,6 +1,6 @@
 import type { ScreenshotPlatform } from "../domain/screenshot-context.js";
 
-export type ScreenshotTreeRow = { text: string; depth: number; role: string; index?: number };
+type ScreenshotTreeRow = { text: string; depth: number; role: string; index?: number };
 
 /** Only native role prefixes introduce nodes; paragraphs and list items can span physical lines. */
 export function screenshotTree(markdown: string, platform: ScreenshotPlatform) {

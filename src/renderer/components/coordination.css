@@ -100,9 +100,6 @@
 .decision-body > :is(.approval-command, .approval-change, .approval-raw) { margin: 6px 14px 10px; border-color: var(--line-soft); }
 
 /* A coordinator's threads in the session panel, each opening as a tab in its dock. */
-.coordination-heading { display: flex; align-items: center; height: 26px; }
-.subagent-heading > .coordination-count { color: var(--info-soft); font-size: var(--text-meta); font-weight: 550; }
-.subagent-heading > .coordination-count.waiting { color: var(--accent); }
 .coordination-row {
   width: 100%;
   min-width: 0;

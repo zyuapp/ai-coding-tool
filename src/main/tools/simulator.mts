@@ -5,7 +5,7 @@ import { MAX_SIMULATOR_TEXT, MAX_SWIPE_MS, SIMULATOR_ORIENTATIONS, simulatorLabe
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
 import type { ToolServer } from "./tool-server.mjs";
 
-export const SIMULATOR_SERVER_NAME = "aicodingtool-simulator";
+const SIMULATOR_SERVER_NAME = "aicodingtool-simulator";
 
 /** The device the thread's own Simulator panel shows: writes are commands, reads are the screen. */
 export type SimulatorBridge = {
@@ -61,7 +61,7 @@ async function act(bridge: SimulatorBridge, write: SimulatorWrite) {
   return readText(await bridge.read({ op: "snapshot", screenshot: false }));
 }
 
-export const SIMULATOR_TOOLS: readonly ToolDefinition<SimulatorBridge>[] = [
+const SIMULATOR_TOOLS: readonly ToolDefinition<SimulatorBridge>[] = [
   defineTool({
     name: "simulator_open",
     description: [

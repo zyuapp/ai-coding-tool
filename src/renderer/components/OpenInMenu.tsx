@@ -7,7 +7,7 @@ import { IconButton } from "../ui/Button";
 import { MenuNote } from "../ui/Menu";
 import { MenuList, type MenuSection } from "./PopoverMenu";
 
-export const OPEN_IN_MENU = "workspace:open-in";
+const OPEN_IN_MENU = "workspace:open-in";
 
 /** The heading each kind sits under, in the order the list draws them. */
 const GROUPS: { kind: ExternalAppKind; label: string }[] = [
@@ -23,7 +23,7 @@ const KIND_ICONS = {
   files: Folder,
 } as const;
 
-export type OpenInMenuProps = {
+type OpenInMenuProps = {
   openMenu: string | null;
   onSetOpenMenu: (menu: string | null) => void;
   /** Why the thread has no checkout to hand over yet, such as a worktree still being made; null when it has one. */

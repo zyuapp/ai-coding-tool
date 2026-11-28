@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /** Where the window sat, and whether the platform was holding it open at its largest. */
-export type WindowPlacement = {
+type WindowPlacement = {
   x?: number;
   y?: number;
   width: number;
@@ -13,7 +13,7 @@ export type WindowPlacement = {
   fullScreen?: boolean;
 };
 
-export type ScreenArea = { x: number; y: number; width: number; height: number };
+type ScreenArea = { x: number; y: number; width: number; height: number };
 
 export const DEFAULT_PLACEMENT: WindowPlacement = { width: 1240, height: 820 };
 
@@ -27,7 +27,7 @@ function isFinitePixel(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-export function isWindowPlacement(value: unknown): value is WindowPlacement {
+function isWindowPlacement(value: unknown): value is WindowPlacement {
   if (!value || typeof value !== "object") return false;
   const placement = value as Record<string, unknown>;
   if (!isFinitePixel(placement.width) || !isFinitePixel(placement.height)) return false;

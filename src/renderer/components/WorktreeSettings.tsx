@@ -17,7 +17,7 @@ import { platformCapabilities } from "../platform";
 
 type Dispatch = (command: WorktreeCommand) => void;
 
-export type WorktreeSettingsProps = {
+type WorktreeSettingsProps = {
   page: WorktreeSettingsPage;
   error: string | null;
   notice: string | null;

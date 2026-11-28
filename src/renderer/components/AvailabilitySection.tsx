@@ -2,7 +2,7 @@ import type { SettingId } from "../../domain/settings-catalog";
 import { SettingRow, SettingSwitch } from "./SettingRow";
 import { SettingsSection } from "./SettingsLayout";
 
-export type AvailabilitySectionProps = {
+type AvailabilitySectionProps = {
   /** The switch the section draws, which names both the heading and the row. */
   id: SettingId;
   description: string;

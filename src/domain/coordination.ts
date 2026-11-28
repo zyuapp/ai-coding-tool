@@ -43,7 +43,7 @@ export type CoordinationReport = {
   at: number;
 };
 
-export type DecisionOption = {
+type DecisionOption = {
   label: string;
   description?: string;
   recommended?: true;
@@ -210,7 +210,7 @@ export type ThreadProposal = {
  * pressing first, each said to the thread in the user's own words. `name` is what a button for it
  * is read as beside other threads' buttons: its label first, as voice control says it, then the thread.
  */
-export const NEXT_STEPS = [
+const NEXT_STEPS = [
   { id: "resolve-conflicts", label: "Resolve conflicts", name: (title: string) => `Resolve conflicts in ${title}'s pull request`, text: "The pull request has merge conflicts with its base branch. Resolve them and push." },
   { id: "fix-ci", label: "Fix CI", name: (title: string) => `Fix CI for ${title}`, text: "The pull request's checks are failing. Find out why, fix them, and push." },
   { id: "address-comments", label: "Address comments", name: (title: string) => `Address comments on ${title}'s pull request`, text: "The pull request has review comments asking for changes. Address each one, push, and reply on the pull request." },
@@ -319,7 +319,7 @@ export type RemoteLead = RemoteSender & { proposalId?: string };
  * or has had its role taken off there, when the thread stands on its own, and `backAt`, on this
  * computer's clock, when it last came back, before which nothing the thread did is that coordinator's news.
  */
-export type HeldLead = RemoteLead & { away?: true; backAt?: number };
+type HeldLead = RemoteLead & { away?: true; backAt?: number };
 
 /** The coordinator on another computer a thread works under, as the thread names it, unless one here outranks it. */
 export function remoteLeadOf(thread: Thread | undefined): HeldLead | undefined {
@@ -436,7 +436,7 @@ export function coordinationDecisions(lead: Thread, members: readonly Thread[]):
 }
 
 /** How a thread's latest turn left it stuck and in need of the user. */
-export type StuckVerdict = { state: "blocked" | "failed"; summary: string | null };
+type StuckVerdict = { state: "blocked" | "failed"; summary: string | null };
 
 /**
  * Whether a thread's latest turn left it stuck: blocked or failed as it reported, or failed as the
@@ -655,7 +655,7 @@ export function deliveryLabel(delivers: string): string {
   return DELIVERIES.find((delivery) => delivery.id === delivers)?.label ?? delivers;
 }
 
-export function isDelivery(value: unknown): value is Delivery {
+function isDelivery(value: unknown): value is Delivery {
   return DELIVERIES.some((delivery) => delivery.id === value);
 }
 
@@ -755,7 +755,7 @@ export function isThreadProposal(value: unknown): value is ThreadProposal {
 }
 
 /** Shape only, as a thread stores the coordinator elsewhere it works under. */
-export function isRemoteLead(value: unknown): value is RemoteLead {
+function isRemoteLead(value: unknown): value is RemoteLead {
   if (!isRemoteSender(value)) return false;
   const { proposalId } = value as RemoteLead;
   return proposalId === undefined || text(proposalId, 200);
@@ -798,7 +798,7 @@ export function isCoordinationReport(value: unknown): value is CoordinationRepor
   return isRecord(value) && isCoordinationState(value.state) && isReportSummary(value.summary) && finite(value.at);
 }
 
-export function isDecisionOption(value: unknown): value is DecisionOption {
+function isDecisionOption(value: unknown): value is DecisionOption {
   return isRecord(value) && text(value.label, MAX_OPTION_LABEL)
     && (value.description === undefined || text(value.description, MAX_OPTION_DESCRIPTION))
     && (value.recommended === undefined || value.recommended === true);

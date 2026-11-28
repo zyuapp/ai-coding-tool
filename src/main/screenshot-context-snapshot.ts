@@ -1,8 +1,8 @@
 import { MAX_SCREENSHOT_CONTEXT_TEXT, type AccessibilitySnapshot, type ScreenshotPlatform } from "../domain/screenshot-context.js";
 import { isDocumentRole, isProtectedRole, screenshotTree } from "./screenshot-context-tree.js";
 
-export const SCREENSHOT_CONTEXT_MAX_ELEMENTS = 2_000;
-export const SCREENSHOT_CONTEXT_MAX_DEPTH = 50;
+const SCREENSHOT_CONTEXT_MAX_ELEMENTS = 2_000;
+const SCREENSHOT_CONTEXT_MAX_DEPTH = 50;
 const MAX_RESULT_LENGTH = 1_000_000;
 const MAX_LINE_LENGTH = 1_200;
 

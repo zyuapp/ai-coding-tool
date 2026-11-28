@@ -8,7 +8,7 @@ import type { ThreadFilter, ThreadRequest } from "../contracts/threads.js";
 import { adoptPersistedMessages, type PersistenceQueue } from "./workspace-persistence.js";
 import { resolveThreadRead, type PreparedThreadRequest } from "./thread-reads.js";
 
-export type HistoryHost = {
+type HistoryHost = {
   state(): WorkspaceState;
   load(taskId: string): Promise<ConversationMessage[]>;
   /** Which of these threads have stored message text containing the lowercased search. */

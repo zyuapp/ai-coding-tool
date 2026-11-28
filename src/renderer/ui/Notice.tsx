@@ -4,9 +4,9 @@ import { IconButton } from "./Button";
 import "./glass.css";
 import "./notice.css";
 
-export type NoticeTone = "info" | "accent" | "warning" | "danger" | "neutral";
+type NoticeTone = "info" | "accent" | "warning" | "danger" | "neutral";
 
-export type NoticeProps = Omit<ComponentPropsWithRef<"div">, "children"> & {
+type NoticeProps = Omit<ComponentPropsWithRef<"div">, "children"> & {
   tone?: NoticeTone;
   icon?: ReactNode;
   /** A banner of glass over the composer, rather than a strip in the flow. */

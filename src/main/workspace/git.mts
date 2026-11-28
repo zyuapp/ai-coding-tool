@@ -12,7 +12,7 @@ const LONG_TIMEOUT_MS = 600_000;
 /** A worktree checkout can carry a large binary patch, so the pipe has to be bigger than the default. */
 const MAX_BUFFER = 64 * 1024 * 1024;
 
-export class GitError extends Error {
+class GitError extends Error {
   readonly args: string[];
   readonly exitCode: number | null;
 
@@ -81,7 +81,7 @@ export async function originUrl(root: string) {
   return (await tryGit(root, ["config", "--get", "remote.origin.url"]))?.trim() || null;
 }
 
-export async function isDirty(root: string) {
+async function isDirty(root: string) {
   return (await git(root, ["status", "--porcelain", "-z"])).length > 0;
 }
 

@@ -2,7 +2,7 @@ import type { ComponentPropsWithRef } from "react";
 import "./tone.css";
 import "./meter.css";
 
-export type MeterProps = Omit<ComponentPropsWithRef<"span">, "children"> & {
+type MeterProps = Omit<ComponentPropsWithRef<"span">, "children"> & {
   /** The share filled, from 0 to 1; anything outside is clamped. */
   value: number;
   tone?: "accent" | "info" | "success" | "warning" | "danger";

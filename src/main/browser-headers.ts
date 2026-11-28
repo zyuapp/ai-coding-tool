@@ -3,7 +3,7 @@
  * agent names Electron, and replacing only that string leaves `Sec-CH-UA` announcing Chromium at a
  * different version with no Google Chrome brand, which is a pair no real browser sends.
  */
-export type ChromeIdentity = {
+type ChromeIdentity = {
   userAgent: string;
   acceptLanguage: string;
   hints: Record<string, string>;

@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef } from "react";
 import "./kbd.css";
 
-export type KbdProps = Omit<ComponentPropsWithRef<"kbd">, "children"> & {
+type KbdProps = Omit<ComponentPropsWithRef<"kbd">, "children"> & {
   /** The keys in the order they are held, as they should read. */
   keys: readonly string[];
   /** A cap per key, or the keys run together as one chip inside a line of text. */

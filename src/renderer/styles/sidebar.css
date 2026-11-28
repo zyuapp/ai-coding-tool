@@ -103,12 +103,6 @@
 .sidebar-search:hover { background: var(--frame-control-hover); }
 .task-row:hover { background: var(--frame-row-hover); }
 
-.section-label {
-  padding: 24px 11px 8px;
-  color: var(--frame-label);
-  font-size: var(--text-meta);
-  font-weight: 600;
-}
 .sidebar-scroll { min-height: 0; flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-block: 6px 12px; scroll-padding-block: 16px; mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 .section-heading {
   display: grid;

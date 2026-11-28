@@ -74,7 +74,7 @@ async function report(work: () => Promise<string>) {
  * What a quiet schedule uses to say whether this tick was worth the user's attention. Both are
  * stateless: they name nothing about the run, because the window is what knows which run is calling.
  */
-export const FINDING_TOOLS: readonly ToolDefinition<FindingBridge>[] = [
+const FINDING_TOOLS: readonly ToolDefinition<FindingBridge>[] = [
   defineTool({
     name: "notify",
     description: "Surface this scheduled run to the user, saying what you found. Call it the moment you find something, not at the end: a run that is stopped afterwards keeps what it already raised. Call it once per finding; they accumulate. Nothing later retracts it, and a quiet run that never calls it settles without reaching anyone.",
@@ -102,7 +102,7 @@ export const FINDING_TOOLS: readonly ToolDefinition<FindingBridge>[] = [
   }),
 ];
 
-export const AUTOMATION_TOOLS: readonly ToolDefinition<AutomationBridge>[] = [
+const AUTOMATION_TOOLS: readonly ToolDefinition<AutomationBridge>[] = [
   defineTool({
     name: "schedule",
     description: "Turn this task into a recurring automation that re-runs a prompt on a schedule. Use when the user asks to repeat, babysit, poll, or watch something on a cadence. The task keeps one automation, so calling this again replaces it. Runs never overlap: a tick that arrives while the previous run is still going is dropped.",

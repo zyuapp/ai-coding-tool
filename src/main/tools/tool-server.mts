@@ -14,7 +14,7 @@ export type BriefDialect = {
 };
 
 /** What a server's brief may read of the run besides what it was offered. */
-export type BriefRun = { coordinationRole?: CoordinationRole | undefined; workspaceRoot: string; projectRoot?: string | undefined };
+type BriefRun = { coordinationRole?: CoordinationRole | undefined; workspaceRoot: string; projectRoot?: string | undefined };
 
 /** Whether the run is offered the server at all, or, given a name, that tool of it. */
 export type Offers = (tool?: string) => boolean;

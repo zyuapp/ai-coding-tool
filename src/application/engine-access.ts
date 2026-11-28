@@ -23,14 +23,14 @@ export type EngineEffect = EngineCommand;
 export type EngineInput = EngineCommand | EngineEvent;
 
 /** Engine work, and the toasts that offer an update and say how it went. */
-export type EngineTransition = { state: WorkspaceState; effects: Array<EngineEffect | ToastEffect>; result?: WorkspaceCommandResult };
+type EngineTransition = { state: WorkspaceState; effects: Array<EngineEffect | ToastEffect>; result?: WorkspaceCommandResult };
 
 /** Everything about engine access is named `engine.`, so one test sorts the whole family out of the way. */
 export function isEngineInput(input: { type: string }): input is EngineInput {
   return input.type.startsWith("engine.");
 }
 
-export function engineAccessOf(state: Pick<WorkspaceState, "engineStatus">, engine: AgentEngine): EngineAccess {
+function engineAccessOf(state: Pick<WorkspaceState, "engineStatus">, engine: AgentEngine): EngineAccess {
   return engineReadinessOf(state, engine).access;
 }
 
@@ -39,7 +39,7 @@ export function engineAccessOf(state: Pick<WorkspaceState, "engineStatus">, engi
  * Nothing is asked while every engine is fine, or while an earlier ask is still out, so coming back
  * to the window costs nothing on a machine with both engines in place.
  */
-export function refreshEngines(state: WorkspaceState): EngineTransition {
+function refreshEngines(state: WorkspaceState): EngineTransition {
   const asked = refreshedEnginesIn(enginesOf(state));
   return asked.effects.length ? { state: { ...state, ...asked.engines.view }, effects: asked.effects } : { state, effects: [] };
 }
@@ -69,7 +69,7 @@ function nothingBlocked(status: EngineStatus) {
 }
 
 /** The key a closed offer is remembered by, so the same release is not offered again but the next one is. */
-export function engineUpdateKey(engine: AgentEngine, target: string) {
+function engineUpdateKey(engine: AgentEngine, target: string) {
   return `engine-update:${engine}@${target}`;
 }
 

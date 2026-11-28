@@ -2,7 +2,7 @@ import { isModelId, type AgentModel } from "./agent-engine.js";
 import type { Continuation, RunStatus } from "./run.js";
 import type { LimitPause } from "./usage-limit.js";
 
-export type ChangeSnapshot = {
+type ChangeSnapshot = {
   files: string[];
   capturedAt: number;
 };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { AGENT_ENGINES, BUILT_IN_MODELS, capabilitiesFor, catalogHasModel, contextWindowLimit, defaultEffortFor, defaultModelFor, effortForModel, effortsFor, engineCatalog, engineHasEffort, engineHasModel, isAgentEffort, isAgentEngine, isModelId, modelEngine, modelLabel, modelSupportsManualCompaction, modelTakesEffort, modelsFor, resolveModel, type EngineStatus, type ModelSpec } from "../../src/domain/agent-engine.js";
+import { AGENT_ENGINES, BUILT_IN_MODELS, capabilitiesFor, catalogHasModel, contextWindowLimit, defaultEffortFor, defaultModelFor, effortForModel, effortsFor, engineCatalog, engineHasModel, isAgentEffort, isAgentEngine, isModelId, modelEngine, modelHasEffort, modelLabel, modelSupportsManualCompaction, modelTakesEffort, modelsFor, resolveModel, type EngineStatus, type ModelSpec } from "../../src/domain/agent-engine.js";
 
 const catalog = BUILT_IN_MODELS;
 
@@ -11,20 +11,16 @@ test("every engine defaults to a model and an effort it offers", () => {
   for (const engine of engines) {
     assert.ok(isAgentEngine(engine));
     assert.ok(engineHasModel(catalog, engine, defaultModelFor(engine)!));
-    assert.ok(engineHasEffort(catalog, engine, defaultEffortFor(engine)));
+    assert.ok(modelHasEffort(catalog, engine, defaultModelFor(engine)!, defaultEffortFor(engine)));
     for (const model of modelsFor(catalog, engine)) {
       for (const spec of effortsFor(catalog, engine, model.id)) assert.ok(isAgentEffort(spec.id));
     }
   }
 });
 
-test("models belong to their own engine and efforts may be shared", () => {
+test("models belong to their own engine", () => {
   assert.equal(engineHasModel(catalog, "codex", "opus"), false);
   assert.equal(engineHasModel(catalog, "claude", "gpt-6.2-sol"), false);
-  assert.equal(engineHasEffort(catalog, "claude", "ultra"), false);
-  assert.equal(engineHasEffort(catalog, "codex", "ultra"), true);
-  assert.equal(engineHasEffort(catalog, "codex", "max"), true);
-  assert.equal(engineHasEffort(catalog, "claude", "max"), true);
 });
 
 test("only catalogued ids pass the guards", () => {
@@ -94,7 +90,6 @@ test("an engine that names its own models replaces only its own list", () => {
   assert.equal(modelTakesEffort(own, "codex", "local/tiny"), false);
   assert.equal(effortForModel(own, "codex", "openai/gpt-9", "max"), "high");
   assert.equal(effortForModel(own, "codex", "openai/gpt-9", "medium"), "low");
-  assert.equal(engineHasEffort(own, "codex", "ultra"), false);
 });
 
 test("a status's catalogue is built once, so pickers read a stable one", () => {

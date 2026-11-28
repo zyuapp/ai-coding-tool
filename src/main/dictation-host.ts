@@ -32,7 +32,7 @@ type HelperMessage =
 type Waiter = { resolve: (value: string) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 
 /** The helper's file, and on Linux the runtime that runs it as a script. */
-export type DictationHelper = { file: string; runtime?: { command: string; env: Record<string, string> } };
+type DictationHelper = { file: string; runtime?: { command: string; env: Record<string, string> } };
 
 /**
  * On macOS, Core ML keeps one compiled model per process name, which a differently signed helper of that name
@@ -44,7 +44,7 @@ export function dictationHelper(nativeFolder: string, packaged: boolean, platfor
   return { file: path.join(nativeFolder, packaged ? "aic-dictation" : "aic-dictation-dev") };
 }
 
-export type DictationHostOptions = {
+type DictationHostOptions = {
   /** How to run the helper. */
   helper: DictationHelper;
   /** Asks for the microphone. A host without one can only transcribe recordings it is handed. */

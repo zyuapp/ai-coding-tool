@@ -59,7 +59,7 @@ const CODEX_MODELS = [
 ] as const;
 
 /** A model this build ships knowing. */
-export type BuiltInModel = (typeof CLAUDE_MODELS)[number]["id"] | (typeof CODEX_MODELS)[number]["id"];
+type BuiltInModel = (typeof CLAUDE_MODELS)[number]["id"] | (typeof CODEX_MODELS)[number]["id"];
 
 /**
  * A model id as an engine names it. An engine may report models this build never heard of, so any
@@ -240,7 +240,7 @@ export function engineStatusLine(engine: AgentEngine, readiness: EngineReadiness
 }
 
 /** A version an installed engine can move to, the one it is on, and the command that moves it when the app can run it. */
-export type EngineUpdate = { target: string; version?: string; command?: string };
+type EngineUpdate = { target: string; version?: string; command?: string };
 
 /** What this engine could update to, aiming for the newest release, or nothing when it is current or not installed. */
 export function engineUpdate(readiness: EngineReadiness): EngineUpdate | null {
@@ -302,7 +302,7 @@ function isReadableSpec(value: unknown): value is ModelSpec {
     && Array.isArray(spec.efforts) && spec.efforts.every((effort: unknown) => typeof effort === "object" && effort !== null && isAgentEffort((effort as EffortSpec).id) && typeof (effort as EffortSpec).label === "string");
 }
 
-export function modelCatalog(lists: Readonly<Record<AgentEngine, readonly ModelSpec[]>>): ModelCatalog {
+function modelCatalog(lists: Readonly<Record<AgentEngine, readonly ModelSpec[]>>): ModelCatalog {
   const entries = new Map<string, CatalogEntry>();
   const byId = new Map<string, CatalogEntry[]>();
   const models = byEngine((engine) => lists[engine].filter((spec) => {
@@ -440,11 +440,6 @@ export function modelSupportsManualCompaction(catalog: ModelCatalog, engine: Age
 /** An effort Claude does not offer lands on its default, so a foreign one never reaches the SDK. */
 export function claudeEffort(effort: AgentEffort): ClaudeEffort {
   return EFFORTS_THROUGH_MAX.some((spec) => spec.id === effort) ? effort as ClaudeEffort : "high";
-}
-
-/** True for an effort at least one of the engine's models takes; ask `modelHasEffort` about a model. */
-export function engineHasEffort(catalog: ModelCatalog, engine: AgentEngine, effort: AgentEffort) {
-  return modelsFor(catalog, engine).some((model) => model.efforts.some((spec) => spec.id === effort));
 }
 
 export function modelHasEffort(catalog: ModelCatalog, engine: AgentEngine, model: AgentModel, effort: AgentEffort, role?: CoordinationRole) {

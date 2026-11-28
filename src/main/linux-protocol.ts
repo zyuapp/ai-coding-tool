@@ -33,7 +33,7 @@ export function appImageDesktopEntry(appImage: string) {
   ].join("\n");
 }
 
-export type AppImageProtocolRegistration = {
+type AppImageProtocolRegistration = {
   appImage: string;
   home: string;
   iconSource: string;

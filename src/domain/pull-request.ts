@@ -5,10 +5,10 @@ export type PullRequestState = "draft" | "open" | "merged" | "closed";
 export type PullRequestChecks = "pending" | "passing" | "failing";
 
 /** What the pull request's review asks for before it can merge. */
-export type PullRequestReview = "approved" | "changes-requested" | "required";
+type PullRequestReview = "approved" | "changes-requested" | "required";
 
 /** What a pull request still needs before it can merge, each part left out when GitHub says nothing of it. */
-export type PullRequestNeeds = {
+type PullRequestNeeds = {
   checks?: PullRequestChecks;
   review?: PullRequestReview;
   /** Set while it cannot merge into its base without resolving conflicts first. */
@@ -85,7 +85,7 @@ export function linkMatches(link: PullRequestLink | undefined, pullRequest: Pull
 }
 
 /** A search for a pull request: its number, and the repository too when the search is a link. */
-export type PullRequestQuery = { number: number; repository: string | null };
+type PullRequestQuery = { number: number; repository: string | null };
 
 const NUMBER_QUERY = /^#?(\d+)$/;
 const LINK = /^(?:https?:\/\/)?([^/\s]+\/[^/\s]+\/[^/\s]+)\/pull\/(\d+)(?:[/?#]\S*)?$/i;

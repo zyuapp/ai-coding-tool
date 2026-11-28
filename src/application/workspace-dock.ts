@@ -201,7 +201,7 @@ export function dockTabAfterClosing(state: Pick<DockState, "docks" | "sideChats"
   return remaining[index - 1] ?? remaining[index] ?? DOCK_PICKER;
 }
 
-export function activeBrowserTab(dock: ThreadDock) {
+function activeBrowserTab(dock: ThreadDock) {
   return dock.browserTabs.find((tab) => tab.id === dock.browserTabId);
 }
 
@@ -210,7 +210,7 @@ export function browserTarget(dock: ThreadDock, tabId: string | undefined) {
   return tabId === undefined ? activeBrowserTab(dock) : dock.browserTabs.find((tab) => tab.id === tabId);
 }
 
-export function activeTerminal(dock: ThreadDock) {
+function activeTerminal(dock: ThreadDock) {
   return dock.terminals.find((terminal) => terminal.id === dock.terminalId);
 }
 

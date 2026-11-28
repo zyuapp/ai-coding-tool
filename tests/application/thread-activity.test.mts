@@ -6,7 +6,7 @@ import type { Subagent } from "../../src/domain/run.ts";
 import type { Workflow } from "../../src/domain/workflow.ts";
 import type { UsageLimit } from "../../src/domain/usage-limit.ts";
 import { reduce } from "../../src/application/workspace-reducer.ts";
-import { withVerdict } from "../../src/application/run-testimony.ts";
+import { threadOnScreen } from "../../src/application/thread-attention.ts";
 import { activeRun, automation, task, workspace } from "./workspace-reducer-fixtures.mts";
 
 const session: UsageLimit = { resetsAt: 10, window: "session" };
@@ -125,8 +125,8 @@ test("landing on a coordinator reads the threads under it, and they end turns un
   assert.equal(landed.threads.find((thread) => thread.id === "a")!.outcomeUnread, undefined);
   assert.equal(landed.threads.find((thread) => thread.id === "other")!.outcomeUnread, true);
   assert.equal(threadLists(landed).unreadCount, 1);
-  const ended = withVerdict(landed, "a", "failed").threads.find((thread) => thread.id === "a")!;
-  assert.deepEqual([ended.outcome, ended.outcomeUnread], ["failed", undefined]);
+  assert.equal(threadOnScreen(landed, "a"), true);
+  assert.equal(threadOnScreen(landed, "other"), false);
 });
 
 test("a thread waits on its checkout before it waits on its run", () => {

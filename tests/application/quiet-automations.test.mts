@@ -3,7 +3,7 @@ import { task, workspace } from "./workspace-reducer-fixtures.mts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import React, { act } from "react";
+import React from "react";
 
 import { whyTickCannotRun } from "../../src/application/findings.ts";
 import { reduce, type WorkspaceEffect, type WorkspaceInput } from "../../src/application/workspace-reducer.ts";

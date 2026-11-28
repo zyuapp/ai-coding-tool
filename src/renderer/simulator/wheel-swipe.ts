@@ -5,7 +5,7 @@ const EDGE = 0.02;
 /** How far a scroll has to go before the finger lands, so a nudge of the trackpad is never read as a tap. */
 const LANDING = 0.03;
 
-export type WheelTouch = (phase: "down" | "move" | "up", x: number, y: number) => void;
+type WheelTouch = (phase: "down" | "move" | "up", x: number, y: number) => void;
 
 /**
  * Turns a trackpad's scrolling into a finger dragging the screen: it lands where the pointer is,

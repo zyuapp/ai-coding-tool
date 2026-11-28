@@ -96,7 +96,7 @@ function writePathFor(toolName: string, input: unknown) {
 }
 
 /** Every skill runs through one tool, so the name carries the skill that was asked for. */
-export function toolDisplayName(toolName: string, input: unknown) {
+function toolDisplayName(toolName: string, input: unknown) {
   if (toolName !== "Skill" || !input || typeof input !== "object") return toolName;
   const skill = (input as Record<string, unknown>).skill;
   return typeof skill === "string" && skill ? `Skill: ${skill}` : toolName;

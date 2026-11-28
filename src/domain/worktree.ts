@@ -47,7 +47,7 @@ export type WorktreeDestination =
 /** Where a thread that moved itself goes once its run ends, and what its next turn there starts with. */
 export type MoveAfterRun = { destination: WorktreeDestination; then?: string };
 
-export const SNAPSHOT_REF_NAMESPACE = "refs/aicodingtool";
+const SNAPSHOT_REF_NAMESPACE = "refs/aicodingtool";
 
 export function worktreeRef(worktreeId: string) {
   return `${SNAPSHOT_REF_NAMESPACE}/${worktreeId}`;
@@ -58,7 +58,7 @@ const RELEASE_REASONS: Record<WorktreeRelease, string> = {
   deleted: "deleted manually",
 };
 
-export function releaseReason(release: WorktreeRelease) {
+function releaseReason(release: WorktreeRelease) {
   return RELEASE_REASONS[release];
 }
 

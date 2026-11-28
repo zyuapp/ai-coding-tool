@@ -35,7 +35,7 @@ const RELOCATE_AFTER_MS = 60_000;
 /** How often Tailscale is asked at most, however many computers are down. */
 const RELOCATE_EVERY_MS = 5 * 60_000;
 
-export type ComputerLinksOptions = {
+type ComputerLinksOptions = {
   file: string;
   /** What this computer calls itself to the others until the user chooses a name. */
   deviceName: string;

@@ -1,14 +1,14 @@
 import type { PastedText } from "../domain/conversation.js";
 
 /** A paste past either of these fills the composer rather than reading as a sentence, so it rides as a pill. */
-export const PASTE_PILL_LINES = 12;
-export const PASTE_PILL_CHARS = 900;
+const PASTE_PILL_LINES = 12;
+const PASTE_PILL_CHARS = 900;
 
 export function pasteRidesAsPill(text: string) {
   return text.trim().length > 0 && (lineCount(text) > PASTE_PILL_LINES || text.length > PASTE_PILL_CHARS);
 }
 
-export function lineCount(text: string) {
+function lineCount(text: string) {
   let lines = 1;
   for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) lines += 1;
   return lines;

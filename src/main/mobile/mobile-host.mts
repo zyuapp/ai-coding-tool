@@ -41,7 +41,7 @@ export type MobileHostOptions = {
 };
 
 /** Each is handed a signal a stop aborts, so a slow answer never holds the app open. */
-export type TailscaleHooks = {
+type TailscaleHooks = {
   read(port: number | null, knownName: string | null, signal?: AbortSignal): Promise<TailscaleState>;
   start(port: number, signal?: AbortSignal): Promise<TailscaleAction>;
   /** Takes Serve down only while it still points at this port. */

@@ -380,7 +380,7 @@ export type SubagentEvent = SubagentReport & { taskId: string };
 
 /** Native goal state is session-only and belongs to the thread, not the run that set it. */
 export type GoalReport = { type: "goal.changed"; goal: ActiveGoal | null };
-export type GoalEvent = GoalReport & { taskId: string };
+type GoalEvent = GoalReport & { taskId: string };
 
 /** What the agent process reports about work that answers to the thread rather than to a run. */
 export type ThreadEvent = WorkflowEvent | BackgroundEvent | SubagentEvent | GoalEvent | import("./session-resources.js").ResourceStoppedEvent;
@@ -576,7 +576,7 @@ export function isBrowserRead(value: unknown): value is BrowserRead {
 }
 
 /** The longest a run waits on a device to boot, which a first boot of a fresh device can take. */
-export const MAX_SIMULATOR_WAIT_MS = 300_000;
+const MAX_SIMULATOR_WAIT_MS = 300_000;
 
 export function isSimulatorRead(value: unknown): value is SimulatorRead {
   if (!value || typeof value !== "object") return false;
@@ -621,12 +621,6 @@ export function isAutomationResponse(value: unknown): value is AutomationRespons
   const response = value as Record<string, unknown>;
   if (response.type !== "automation.response" || !isString(response.requestId)) return false;
   return response.ok === true || (response.ok === false && isString(response.message, 100_000));
-}
-
-export function isAutomationAck(value: unknown): value is AutomationAck {
-  if (!value || typeof value !== "object") return false;
-  const ack = value as Record<string, unknown>;
-  return isString(ack.automationId) && isString(ack.runId) && typeof ack.started === "boolean";
 }
 
 /** More than any one model response could spend, so a larger count is a mistake rather than spend. */

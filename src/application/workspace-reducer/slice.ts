@@ -30,7 +30,7 @@ export type OwnPatch<Own> = Partial<Own> & { [Field in Exclude<keyof WorkspaceSt
  * State another owner keeps, as that owner's own functions left it. Each is a value only its owner's
  * functions make, naming only that owner's fields, so a slice changes it through them or not at all.
  */
-export type OwnerEdit<Facet = Record<never, never>> =
+type OwnerEdit<Facet = Record<never, never>> =
   | DocksEdit | ComposerEdit | ToastsEdit | ThreadsEdit<Facet> | RunsEdit | EnginesEdit | WorktreesEdit | NavigationEdit | DialogsEdit
   | ProjectsEdit | ComputersEdit | SettingsEdit | ComputerUseEdit | DesktopEdit | GitEdit
   | SideChatsEdit | AutomationsEdit | BrowserEdit;

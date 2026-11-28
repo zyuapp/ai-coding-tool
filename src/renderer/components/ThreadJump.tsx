@@ -11,7 +11,7 @@ import "../ui/glass.css";
 import { ThreadEngineIcon } from "./ThreadEngineIcon";
 
 /** What the panel asks of the workspace, which is every command it can send. */
-export type ThreadJumpActions = {
+type ThreadJumpActions = {
   setJumpQuery: (query: string) => unknown;
   stepJump: (delta: -1 | 1) => unknown;
   chooseJump: (threadId: string) => unknown;
@@ -19,7 +19,7 @@ export type ThreadJumpActions = {
   closeJump: () => unknown;
 };
 
-export type ThreadJumpProps = { jump: JumpView; actions: ThreadJumpActions };
+type ThreadJumpProps = { jump: JumpView; actions: ThreadJumpActions };
 
 /** The list of threads and settings a name matches, with one row picked and ready for the Enter key. */
 export function ThreadJump({ jump, actions }: ThreadJumpProps) {

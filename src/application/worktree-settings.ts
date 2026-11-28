@@ -42,7 +42,7 @@ export type WorktreeSettingsPage = {
   safeConfirmation: WorktreeSettingsView[] | null;
 };
 
-export function safeToDelete(worktree: Omit<WorktreeSettingsView, "safe">): boolean {
+function safeToDelete(worktree: Omit<WorktreeSettingsView, "safe">): boolean {
   const { changedFiles, comparison } = worktree.status;
   return worktree.available && Boolean(worktree.repository) && changedFiles === 0 && comparison?.ahead === 0 && !worktree.busy && !worktree.deleting;
 }

@@ -20,7 +20,7 @@ export type TerminalScreenSnapshot = { data: string; cols: number; rows: number;
 export type TerminalOutputRead = TerminalScreenSnapshot & { kind: "snapshot" | "output" };
 
 export const MAX_TERMINAL_INPUT = 64 * 1024;
-export const MAX_TERMINAL_DIMENSION = 1_000;
+const MAX_TERMINAL_DIMENSION = 1_000;
 
 export function isTerminalDimension(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_TERMINAL_DIMENSION;

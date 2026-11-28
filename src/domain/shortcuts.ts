@@ -10,7 +10,7 @@
  */
 export type ShortcutSurface = "any" | "browser" | "desktop";
 
-export type ShortcutAction = {
+type ShortcutAction = {
   id: string;
   group: string;
   label: string;
@@ -21,7 +21,7 @@ export type ShortcutAction = {
 };
 
 /** One keystroke, named so the same value survives a keyboard layout and a platform. */
-export type Keystroke = {
+type Keystroke = {
   key: string;
   /** The platform's own command key: ⌘ on macOS, Ctrl everywhere else. */
   mod: boolean;
@@ -85,7 +85,7 @@ function isBindableKey(key: string) {
  * The key a binding names, taken from the physical key rather than the character it produced, so
  * ⌥N is the N key and not the dead key macOS turns it into.
  */
-export function shortcutKey(code: string, key: string): string | null {
+function shortcutKey(code: string, key: string): string | null {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
   if (code in PUNCTUATION) return PUNCTUATION[code];
@@ -206,9 +206,9 @@ export const FIXED_SHORTCUTS: readonly ShortcutBinding[] = [
 
 const FIXED_BINDINGS = new Set(FIXED_SHORTCUTS.map((fixed) => fixed.binding));
 
-export const SHORTCUT_MODIFIER_REQUIRED = "A shortcut needs ⌘, ⌥, or ⌃ so it cannot swallow what you type.";
-export const SHORTCUT_RESERVED = "That keystroke belongs to the desktop.";
-export const SHORTCUT_TAKEN = "That keystroke is one the app already answers.";
+const SHORTCUT_MODIFIER_REQUIRED = "A shortcut needs ⌘, ⌥, or ⌃ so it cannot swallow what you type.";
+const SHORTCUT_RESERVED = "That keystroke belongs to the desktop.";
+const SHORTCUT_TAKEN = "That keystroke is one the app already answers.";
 
 /** Why a keystroke cannot be bound, or null when it can. */
 export function shortcutProblem(binding: string): string | null {

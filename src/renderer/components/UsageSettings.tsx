@@ -22,7 +22,7 @@ function UsageBar({ label, share }: { label: string; share: number | null }) {
   );
 }
 
-export type UsageSettingsProps = {
+type UsageSettingsProps = {
   usage: PlanUsageState;
   /** What this computer calls itself, which names it in the computer picker. */
   name?: string;

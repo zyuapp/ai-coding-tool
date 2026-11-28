@@ -1,5 +1,5 @@
 /** Whether a theme paints on a dark or a light ground, which native chrome and Mermaid follow. */
-export type ThemeVariant = "dark" | "light";
+type ThemeVariant = "dark" | "light";
 
 /** The ground the user asked for. "auto" hands the choice to the system's own appearance. */
 export type ThemeMode = ThemeVariant | "auto";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { isAutomationAck, isAutomationRequest, isAutomationResponse, isBackgroundEvent, isGoalEvent, isInternalRunCommand, isRunCommand, isRunEvent, isSubagentEvent, isThreadResponse, isWorkflowEvent } from "../../src/contracts/ipc.ts";
+import { isAutomationRequest, isAutomationResponse, isBackgroundEvent, isGoalEvent, isInternalRunCommand, isRunCommand, isRunEvent, isSubagentEvent, isThreadResponse, isWorkflowEvent } from "../../src/contracts/ipc.ts";
 import { isThreadRequest } from "../../src/contracts/thread-requests.ts";
 import { isExternalCommand } from "../../src/contracts/workspace-view-input.ts";
 
@@ -299,10 +299,6 @@ test("automation responses and acknowledgements are correlated and typed", () =>
   assert.equal(isAutomationResponse({ type: "automation.response", requestId: "request-1", ok: false }), false);
   assert.equal(isAutomationResponse({ type: "automation.response", ok: true, result: null }), false);
   assert.equal(isAutomationResponse({ type: "run.status", requestId: "request-1", ok: true }), false);
-
-  assert.equal(isAutomationAck({ automationId: "automation-1", runId: "run-1", started: true }), true);
-  assert.equal(isAutomationAck({ automationId: "automation-1", runId: "run-1" }), false);
-  assert.equal(isAutomationAck({ automationId: "automation-1", started: false }), false);
 });
 
 test("the external command surface covers reading and writing threads, and nothing else", () => {

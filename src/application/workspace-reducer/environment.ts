@@ -84,7 +84,7 @@ export function environmentFor(state: WorkspaceState, workspaceId: string | unde
 }
 
 /** Forgets one checkout's answer, so a directory that is gone leaves nothing behind it. */
-export function withoutEnvironment(environments: WorkspaceState["environments"], workspaceId: string) {
+function withoutEnvironment(environments: WorkspaceState["environments"], workspaceId: string) {
   if (!(workspaceId in environments)) return environments;
   const { [workspaceId]: _gone, ...rest } = environments;
   return rest;
@@ -94,7 +94,7 @@ export function withoutEnvironment(environments: WorkspaceState["environments"],
  * The answers worth keeping: one per checkout the app still has, plus the one just read. A checkout
  * the user deleted outside the app is forgotten here rather than kept for the rest of the session.
  */
-export function retainedEnvironments(state: Pick<WorkspaceState, "projects" | "worktrees" | "environments">, workspaceId: string, result: ChangedFilesResult) {
+function retainedEnvironments(state: Pick<WorkspaceState, "projects" | "worktrees" | "environments">, workspaceId: string, result: ChangedFilesResult) {
   const live = new Set([
     workspaceId,
     ...state.projects.map((project) => project.workspaceId),

@@ -3,7 +3,7 @@ import { errorMessage } from "../contracts/errors.js";
 import type { HostModule } from "./host-module.js";
 
 /** The microphone and speech model, each answer carried back under the hold it belongs to. */
-export const dictationEffects = {
+const dictationEffects = {
   "dictation.start": async (effect, { dispatch, desktop }) => {
     try {
       await desktop.startDictation(effect.id);

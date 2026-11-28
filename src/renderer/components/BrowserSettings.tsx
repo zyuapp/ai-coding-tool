@@ -5,7 +5,7 @@ import { ConfirmAction } from "../ui/ConfirmAction";
 import { AvailabilitySection } from "./AvailabilitySection";
 import { BrowserImportSection, type BrowserImportSettings } from "./BrowserImportSection";
 
-export type BrowserSettingsProps = {
+type BrowserSettingsProps = {
   /** Whether a run may drive the browser panel. The user's own tabs stay usable either way. */
   browserTools: boolean;
   /** How many sites a run may open without asking, which clearing the session takes back. */

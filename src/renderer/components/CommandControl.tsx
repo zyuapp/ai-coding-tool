@@ -3,7 +3,7 @@ import type { AppCommand } from "../../contracts/commands";
 import { REMOTE_UNSUPPORTED } from "../../contracts/computer-capabilities";
 import { Button, IconButton, type ButtonLook, type IconButtonProps } from "../ui/Button";
 
-export type CommandControls = {
+type CommandControls = {
   available: (command: AppCommand) => boolean;
   dispatch: (command: AppCommand) => void;
 };

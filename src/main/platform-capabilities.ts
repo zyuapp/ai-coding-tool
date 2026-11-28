@@ -1,6 +1,6 @@
-export type LinuxDisplayServer = "x11" | "xwayland" | "wayland" | "none";
+type LinuxDisplayServer = "x11" | "xwayland" | "wayland" | "none";
 
-export type DesktopCapability =
+type DesktopCapability =
   | { status: "available"; display: "macos" | LinuxDisplayServer }
   | { status: "unsupported"; message: string; display?: LinuxDisplayServer };
 

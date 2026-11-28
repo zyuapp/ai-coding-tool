@@ -10,7 +10,7 @@ import { chromiumKey, readCookieHosts, readCookies, type ChromiumKeys, type Cook
  * A browser this machine may have. `roots` are its user-data folders, every packaging of it
  * included. `keychain` names its macOS key; `libsecret` and `kwallet` name where Linux keeps it.
  */
-export type BrowserKind = {
+type BrowserKind = {
   key: string;
   name: string;
   family: CookieFamily;

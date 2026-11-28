@@ -76,7 +76,7 @@ function ComputerSwitch({ links, name, filter, onSetFilter, openMenu, onSetOpenM
   );
 }
 
-export type SidebarHeaderProps = {
+type SidebarHeaderProps = {
   canGoBack: boolean;
   canGoForward: boolean;
   /** The paired computers, whose switch the header shows only once there is one. */

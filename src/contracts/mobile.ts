@@ -11,7 +11,7 @@ import type { TaskMessageKind } from "./threads.js";
 import type { ToolFamily } from "../domain/tool-call.js";
 import type { DiffPatchResult, DiffSummaryResult } from "./ipc.js";
 import type { ThreadRole } from "../domain/thread-role.js";
-import { isBlankable, isCount, isRecord, isString, MAX_PATH_LENGTH, MAX_PROMPT_LENGTH } from "./phone-commands.js";
+import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import { isPhoneCommand, type PhoneCommandType } from "./workspace-view-input.js";
 
 /**
@@ -522,7 +522,7 @@ export type MobileResumeRequest = {
 };
 
 /** One command on its way through the desktop's own reducer, answered by exactly one acknowledgement. */
-export type MobileCommandRequest = {
+type MobileCommandRequest = {
   kind: "command";
   requestId: string;
   command: MobileCommand;
@@ -535,19 +535,19 @@ export type MobileQueryRequest = {
   query: MobileQuery;
 };
 
-export type MobilePongMessage = { kind: "pong"; at: number };
+type MobilePongMessage = { kind: "pong"; at: number };
 
 /**
  * The phone asking whether the line still carries anything, which the Mac answers with a ping of
  * its own. A phone back from sleep cannot tell a live socket from a dead one any other way.
  */
-export type MobileProbeMessage = { kind: "ping"; at: number };
+type MobileProbeMessage = { kind: "ping"; at: number };
 
 /**
  * Where this phone takes notices while the app is closed, or null once it no longer does. Sent only
  * to a computer whose snapshot says it takes one.
  */
-export type MobilePushTokenMessage = { kind: "push-token"; push: PhonePush | null };
+type MobilePushTokenMessage = { kind: "push-token"; push: PhonePush | null };
 
 export type MobileClientMessage = MobilePairRequest | MobileResumeRequest | MobileCommandRequest | MobileQueryRequest | MobilePongMessage | MobileProbeMessage | MobilePushTokenMessage;
 
@@ -557,7 +557,7 @@ export type MobileClientMessage = MobilePairRequest | MobileResumeRequest | Mobi
  */
 type Sequenced = { sequence: Count };
 
-export type MobilePairedMessage = Sequenced & {
+type MobilePairedMessage = Sequenced & {
   kind: "paired";
   deviceId: string;
   deviceName: string;
@@ -565,7 +565,7 @@ export type MobilePairedMessage = Sequenced & {
   token: string;
 };
 
-export type MobileSnapshotMessage = Sequenced & {
+type MobileSnapshotMessage = Sequenced & {
   kind: "snapshot";
   sessionId: string;
   view: MobileView;
@@ -609,15 +609,15 @@ export type MobileVocabulary = {
   roles?: MobileRoleTerm[];
 };
 
-export type MobilePatchMessage = Sequenced & { kind: "patch"; patch: MobilePatch };
+type MobilePatchMessage = Sequenced & { kind: "patch"; patch: MobilePatch };
 
-export type MobileAckMessage = Sequenced & { kind: "ack"; requestId: string } & ({ ok: true } | { ok: false; message: string });
+type MobileAckMessage = Sequenced & { kind: "ack"; requestId: string } & ({ ok: true } | { ok: false; message: string });
 
-export type MobileAnswerMessage = Sequenced & { kind: "answer"; requestId: string } & ({ ok: true; result: unknown } | { ok: false; message: string });
+type MobileAnswerMessage = Sequenced & { kind: "answer"; requestId: string } & ({ ok: true; result: unknown } | { ok: false; message: string });
 
-export type MobileErrorMessage = Sequenced & { kind: "error"; code: MobileErrorCode; message: string };
+type MobileErrorMessage = Sequenced & { kind: "error"; code: MobileErrorCode; message: string };
 
-export type MobilePingMessage = Sequenced & { kind: "ping"; at: number };
+type MobilePingMessage = Sequenced & { kind: "ping"; at: number };
 
 export type MobileServerMessage = MobilePairedMessage | MobileSnapshotMessage | MobilePatchMessage | MobileAckMessage | MobileAnswerMessage | MobileErrorMessage | MobilePingMessage;
 
@@ -674,12 +674,6 @@ export function isMobileRequest(value: unknown): value is MobileRequest {
   if (value.op === "command") return isPhoneCommand(value.command);
   if (value.op === "query") return isMobileQuery(value.query);
   return false;
-}
-
-export function isMobileResponse(value: unknown): value is MobileResponse {
-  if (!isRecord(value)) return false;
-  if (value.type !== "mobile.response" || !isString(value.requestId)) return false;
-  return value.ok === true || (value.ok === false && isBlankable(value.message, MAX_PROMPT_LENGTH));
 }
 
 /**

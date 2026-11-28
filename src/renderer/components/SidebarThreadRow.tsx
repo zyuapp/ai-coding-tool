@@ -25,7 +25,7 @@ import type { ThreadDropTarget } from "../../domain/project";
 import { threadMoveBlock } from "../../application/thread-order";
 
 /** What a row offers beside its menu: dismissing, in Priority, or nothing more. */
-export type RowAction = "dismiss" | "none";
+type RowAction = "dismiss" | "none";
 
 const OUTCOME_LABELS: Record<ThreadOutcome, string> = {
   finished: "Finished",
@@ -108,7 +108,7 @@ function activityMeta(thread: Thread, host: ThreadHost | undefined, projectLabel
 }
 
 /** A row's meta line: the computer it lives on, marked as one, ahead of whatever else the line says. */
-export function hostMeta(host: ThreadHost | undefined, ...parts: string[]): ReactNode {
+function hostMeta(host: ThreadHost | undefined, ...parts: string[]): ReactNode {
   const rest = parts.join(" · ");
   if (!host) return rest;
   return <><HostMark name={host.name} offline={host.offline} reconnecting={host.reconnecting} />{rest && ` · ${rest}`}</>;
@@ -131,7 +131,7 @@ function ThreadSpinner({ label }: { label: string }) {
   return <span ref={ref} className="task-spinner" role="img" aria-label={label} />;
 }
 
-export type ThreadRowsOptions = {
+type ThreadRowsOptions = {
   projects: Project[];
   currentId: string | null;
   runningThreadIds: Set<string>;

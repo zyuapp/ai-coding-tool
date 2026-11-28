@@ -11,7 +11,7 @@ export function ChooseFolderButton({ disabled, onClick }: { disabled?: boolean; 
   return <Button icon={<FolderOpen size={14} aria-hidden="true" />} disabled={disabled} onClick={onClick}>Choose folder…</Button>;
 }
 
-export type ProjectEditDialogProps = {
+type ProjectEditDialogProps = {
   editor: ProjectEditorView;
   onSave: (edit: { name: string | null; root: string }) => void;
   onClose: () => void;

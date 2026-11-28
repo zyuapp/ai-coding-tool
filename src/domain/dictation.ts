@@ -10,7 +10,7 @@ export type DictationPhase = "starting" | "recording" | "transcribing";
  * One recording. `key` is the draft its words go to, fixed when it began. A hands-free recording keeps
  * listening after the press ends; `send` sends the draft once its words land.
  */
-export type DictationSession = { id: string; key: string; phase: DictationPhase; handsFree: boolean; send: boolean };
+type DictationSession = { id: string; key: string; phase: DictationPhase; handsFree: boolean; send: boolean };
 
 export type DictationState = {
   model: DictationModel;
@@ -29,7 +29,7 @@ export const NO_DICTATION: DictationState = { model: "unsupported", message: nul
 export const DICTATION_TAP_MS = 250;
 
 /** The longest recording a phone may send: two minutes of 16 kHz, 16-bit mono WAV. */
-export const MAX_DICTATION_SECONDS = 120;
+const MAX_DICTATION_SECONDS = 120;
 export const MAX_DICTATION_AUDIO_BYTES = 16_000 * 2 * MAX_DICTATION_SECONDS + 4_096;
 const MAX_DICTATION_BASE64_LENGTH = Math.ceil(MAX_DICTATION_AUDIO_BYTES / 3) * 4;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -40,7 +40,7 @@ export function isDictationAudio(value: unknown): value is string {
 
 export const DICTATION_UNSUPPORTED = "Dictation needs Linux or a Mac with Apple silicon.";
 export const DICTATION_MISSING = "Download the speech model in Settings → General to dictate.";
-export const DICTATION_DOWNLOADING = "The speech model is still downloading.";
+const DICTATION_DOWNLOADING = "The speech model is still downloading.";
 export const DICTATION_HEARD_NOTHING = "Didn't catch anything.";
 
 /** Why a hold cannot start, or null when it can. */

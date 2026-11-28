@@ -69,7 +69,7 @@ export function computerOfThread(state: Pick<WorkspaceState, "computers" | "thre
   return taskId === undefined ? null : holderOf(state, (held) => held.threads.some((thread) => thread.id === taskId));
 }
 
-export function computerOfProject(state: Pick<WorkspaceState, "computers" | "projects">, projectId: string | undefined): PairedComputer | null {
+function computerOfProject(state: Pick<WorkspaceState, "computers" | "projects">, projectId: string | undefined): PairedComputer | null {
   return projectId === undefined ? null : holderOf(state, (held) => held.projects.some((project) => project.id === projectId));
 }
 
@@ -421,7 +421,7 @@ const NO_ACTIVITY = new Set<string>();
  * Which of a paired computer's threads are working and which wait on an approval, as it says. One
  * whose line is down claims no work going on, as its sidebar rows do.
  */
-export function remoteActivity(computer: Pick<PairedComputer, "status">, holder: WorkspaceState): ThreadActivity {
+function remoteActivity(computer: Pick<PairedComputer, "status">, holder: WorkspaceState): ThreadActivity {
   const activity = threadActivity(holder);
   return computer.status === "connected" ? activity : { ...activity, working: NO_ACTIVITY, monitoring: NO_ACTIVITY };
 }
@@ -436,7 +436,7 @@ export function lastWorkingIds(holder: WorkspaceState): Set<string> {
 }
 
 /** Everything the sidebar needs from the paired computers, gathered once per state. */
-export type RemoteCollections = {
+type RemoteCollections = {
   threads: Thread[];
   projects: Project[];
   worktrees: Worktree[];
@@ -454,7 +454,7 @@ export type RemoteCollections = {
   unreadCount: number;
 };
 
-export const NO_REMOTE_COLLECTIONS: RemoteCollections = { threads: [], projects: [], worktrees: [], worktreeThreadIds: new Set(), busy: new Set(), monitoring: new Set(), ranked: new Set(), blocked: new Set(), stoppable: new Set(), threadHosts: new Map(), projectHosts: new Map(), sideChatAttention: new Set(), unreadCount: 0 };
+const NO_REMOTE_COLLECTIONS: RemoteCollections = { threads: [], projects: [], worktrees: [], worktreeThreadIds: new Set(), busy: new Set(), monitoring: new Set(), ranked: new Set(), blocked: new Set(), stoppable: new Set(), threadHosts: new Map(), projectHosts: new Map(), sideChatAttention: new Set(), unreadCount: 0 };
 
 export function remoteCollections(computers: ComputersState): RemoteCollections {
   const shown = shownComputers(computers);

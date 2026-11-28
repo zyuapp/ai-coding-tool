@@ -4,7 +4,7 @@ import type { WorktreeMoveView } from "../../application/workspace-view";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 
-export type WorktreeMoveDialogProps = {
+type WorktreeMoveDialogProps = {
   move: WorktreeMoveView;
   onConfirm: () => void;
   onClose: () => void;

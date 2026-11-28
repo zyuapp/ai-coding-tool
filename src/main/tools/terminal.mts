@@ -5,7 +5,7 @@ import { describeTerminal, DEFAULT_TERMINAL_LINES, MAX_TERMINAL_LINES, type Term
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
 import type { ToolServer } from "./tool-server.mjs";
 
-export const TERMINAL_SERVER_NAME = "aicodingtool-terminal";
+const TERMINAL_SERVER_NAME = "aicodingtool-terminal";
 
 /** The terminal panel, which a run may only read: the shell is the user's, and a run has Bash of its own. */
 export type TerminalBridge = {
@@ -43,7 +43,7 @@ async function report(work: () => Promise<string>) {
   }
 }
 
-export const TERMINAL_TOOLS: readonly ToolDefinition<TerminalBridge>[] = [
+const TERMINAL_TOOLS: readonly ToolDefinition<TerminalBridge>[] = [
   defineTool({
     name: "terminal_list",
     description: "List the terminals the AICodingTool terminal panel has open, with the folder each runs in and whether its shell is still alive.",

@@ -29,7 +29,7 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-export type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -243,7 +243,7 @@ export async function answerMobileRequest(host: MobileBridgeHost, request: Mobil
  * patches built rather than the newest projection: a patch may leave out what moved too little to
  * draw, and the next one is measured against what the phones actually have.
  */
-export type MobileViewHolder = { current: MobileView | null };
+type MobileViewHolder = { current: MobileView | null };
 
 export function noMobileView(): MobileViewHolder {
   return { current: null };
@@ -274,7 +274,7 @@ export function nextMobileUpdate(held: MobileViewHolder, state: WorkspaceState, 
 export type RemoteEffect = Extract<WorkspaceEffect, { type: `remote.${string}` }>;
 
 /** Each one answers with the whole bridge state, so the reducer never infers what a change did to it. */
-export async function runRemoteEffect(effect: RemoteEffect, desktop: RuntimeDesktop): Promise<MobileServerState> {
+async function runRemoteEffect(effect: RemoteEffect, desktop: RuntimeDesktop): Promise<MobileServerState> {
   switch (effect.type) {
     case "remote.set-enabled": return desktop.setMobileEnabled(effect.enabled);
     /** The offer the QR draws is read back from the bridge state, which is all settings draws. */
@@ -285,7 +285,7 @@ export async function runRemoteEffect(effect: RemoteEffect, desktop: RuntimeDesk
 }
 
 /** What main pushes about the bridge, and the phone messages it forwards for the window to answer. */
-export function subscribeToMobile(host: MobileBridgeHost, desktop: RuntimeDesktop): () => void {
+function subscribeToMobile(host: MobileBridgeHost, desktop: RuntimeDesktop): () => void {
   void desktop.mobileState()
     .then((remote) => host.dispatch({ type: "remote.changed", remote }))
     .catch((error) => host.dispatch({ type: "action.failed", message: errorMessage(error) }));

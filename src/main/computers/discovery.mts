@@ -10,7 +10,7 @@ const STATUS_TIMEOUT = 10_000;
 const PROBE_TIMEOUT = 3_000;
 
 /** Whether a peer answers as this app's own bridge. */
-export async function servesApp(host: string, request: typeof fetch = fetch): Promise<boolean> {
+async function servesApp(host: string, request: typeof fetch = fetch): Promise<boolean> {
   try {
     const response = await request(`https://${host}${MOBILE_HEALTH_PATH}`, { cache: "no-store", signal: AbortSignal.timeout(PROBE_TIMEOUT) });
     return response.ok && await response.text() === MOBILE_HEALTH_RESPONSE;

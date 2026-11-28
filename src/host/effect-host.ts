@@ -7,7 +7,7 @@ import { errorMessage } from "../contracts/errors.js";
 export type EnvironmentRefreshEffect = Extract<WorkspaceEffect, { type: "refresh-environment" }>;
 
 /** The scan running per checkout, and the one follow-up a tick during it left behind. */
-export type EnvironmentRefreshes = { current: Map<string, EnvironmentRefreshEffect | null> };
+type EnvironmentRefreshes = { current: Map<string, EnvironmentRefreshEffect | null> };
 
 /** What performing an effect takes: the door back into the reducer, and the desktop it acts on. */
 export type EffectHost = {

@@ -12,7 +12,7 @@ import { shortcutTip } from "./TooltipLayer";
 
 const CANCEL_TIP = shortcutTip("Cancel", "Escape");
 
-export type ShortcutSettingsProps = {
+type ShortcutSettingsProps = {
   shortcuts: ShortcutSetting[];
   /** The action waiting for a keystroke, while the window hands every one of them over. */
   capturingShortcut: string | null;

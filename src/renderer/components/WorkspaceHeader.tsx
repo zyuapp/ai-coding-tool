@@ -3,7 +3,7 @@ import type { InstalledApp } from "../../contracts/ipc";
 import type { Thread } from "../../domain/thread";
 import { CommandButton } from "./CommandControl";
 import { HostMark } from "./HostMark";
-import { OpenInMenu, type OpenInMenuProps } from "./OpenInMenu";
+import { OpenInMenu } from "./OpenInMenu";
 import { PopoverMenu } from "./PopoverMenu";
 import { RenameInput, useRenaming } from "./SidebarRename";
 import { threadMenuEntries } from "./thread-menu";
@@ -12,7 +12,7 @@ import type { ThreadRole } from "../../domain/thread-role";
 import { SweepBand } from "./SweepBand";
 import { Button, IconButton } from "../ui/Button";
 
-export type WorkspaceHeaderProps = {
+type WorkspaceHeaderProps = {
   currentThread?: Thread;
   folder: string;
   /** What the folder is called, which is the project's name rather than the directory's. */
@@ -52,7 +52,7 @@ export type WorkspaceHeaderProps = {
   onChooseFolder: () => void;
 };
 
-function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onSetOpenMenu, openIn, onRenameThread, onForkThread, onArchiveThread, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll }: Pick<WorkspaceHeaderProps, "currentThread" | "folder" | "folderLabel" | "host" | "openMenu" | "onSetOpenMenu" | "onRenameThread" | "onForkThread" | "onArchiveThread" | "onSetThreadRole" | "coordinators" | "onSetCoordinator" | "notifications" | "onSetMuted" | "stoppable" | "onStopAll"> & { openIn: Pick<OpenInMenuProps, "blocked" | "apps" | "onListApps" | "onOpenInApp"> }) {
+function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onSetOpenMenu, onRenameThread, onForkThread, onArchiveThread, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll }: Pick<WorkspaceHeaderProps, "currentThread" | "folder" | "folderLabel" | "host" | "openMenu" | "onSetOpenMenu" | "onRenameThread" | "onForkThread" | "onArchiveThread" | "onSetThreadRole" | "coordinators" | "onSetCoordinator" | "notifications" | "onSetMuted" | "stoppable" | "onStopAll">) {
   const name = useRenaming((threadId, value) => { if (value.trim()) onRenameThread(threadId, value); });
   return (
     <div className="thread-heading-line">
@@ -127,7 +127,6 @@ export function WorkspaceHeader({ currentThread, folder, folderLabel, host, side
             host={host}
             openMenu={openMenu}
             onSetOpenMenu={onSetOpenMenu}
-            openIn={openIn}
             onRenameThread={onRenameThread}
             onForkThread={onForkThread}
             onArchiveThread={onArchiveThread}

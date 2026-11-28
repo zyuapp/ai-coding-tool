@@ -61,7 +61,7 @@ export function startsTitleWord(title: string, query: string): boolean {
 }
 
 /** Matches on the handle and on each word of the title, so `@mode` finds "Sink the mode choices". */
-export function threadHandleMatches(option: ThreadHandleOption, query: string): boolean {
+function threadHandleMatches(option: ThreadHandleOption, query: string): boolean {
   if (query === "") return true;
   if (option.handle.includes(query.toLowerCase())) return true;
   return startsTitleWord(option.title, query);

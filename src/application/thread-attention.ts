@@ -7,7 +7,7 @@ import { coordinatedThreadIds, coordinatedThreads, coordinatorOf, leadIdOf } fro
 import type { Thread } from "../domain/thread.js";
 import { dockFor, tabHolderOf, type DockState } from "./workspace-dock.js";
 
-export type ScreenState = Pick<DockState, "currentId" | "sideChats" | "docks"> & { threads: readonly Thread[]; computers?: { active: string | null } };
+type ScreenState = Pick<DockState, "currentId" | "sideChats" | "docks"> & { threads: readonly Thread[]; computers?: { active: string | null } };
 
 /**
  * Whether the user is looking at a thread. A thread under the current coordinator is, since its

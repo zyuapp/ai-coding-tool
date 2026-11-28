@@ -1,8 +1,8 @@
 import { isExecutionPolicy, type ExecutionPolicy } from "./run.js";
 
-export const MAX_AUTOMATION_PROMPT = 100_000;
-export const MAX_AUTOMATION_SCHEDULE = 200;
-export const MAX_AUTOMATION_TIMEZONE = 100;
+const MAX_AUTOMATION_PROMPT = 100_000;
+const MAX_AUTOMATION_SCHEDULE = 200;
+const MAX_AUTOMATION_TIMEZONE = 100;
 export const MAX_SURFACE_WHEN = 500;
 export const MAX_ENDS_WHEN = 500;
 

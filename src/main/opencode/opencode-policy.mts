@@ -13,7 +13,7 @@ export const APP_SERVER_NAME = "aicodingtool";
 export const COMPUTER_USE_SERVER_NAME = "cua-driver";
 
 /** How OpenCode names a tool an MCP server offers. */
-export function openCodeToolName(server: string, tool: string) {
+function openCodeToolName(server: string, tool: string) {
   return `${server}_${tool}`;
 }
 
@@ -37,7 +37,7 @@ function modeRules(policy: ExecutionPolicy): PermissionRule[] {
   }
 }
 
-export type PolicySources = { policy: ExecutionPolicy; channel: RunChannel; coordinationRole?: CoordinationRole };
+type PolicySources = { policy: ExecutionPolicy; channel: RunChannel; coordinationRole?: CoordinationRole };
 
 /**
  * The rules a session runs under: the mode's, then the app's tools each granted as Claude grants them,

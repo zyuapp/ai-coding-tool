@@ -4,7 +4,7 @@ import type { Thread } from "../domain/thread.js";
 import type { Worktree } from "../domain/worktree.js";
 
 /** Where a thread's runs happen, including the two transitions that temporarily have no checkout. */
-export type ThreadLocation =
+type ThreadLocation =
   | { kind: "local" }
   | { kind: "creating" }
   | { kind: "releasing" }

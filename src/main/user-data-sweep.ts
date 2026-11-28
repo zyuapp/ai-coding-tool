@@ -7,7 +7,7 @@ const CONTEXT_SUFFIX = ".context.json";
 /** How long an attachment nothing names stays: a composer or a paired device may still be about to send it. */
 export const ORPHAN_ATTACHMENT_MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type SweepResult = { files: number; bytes: number };
+type SweepResult = { files: number; bytes: number };
 
 /**
  * Removes attachments no stored message names, with their context sidecars, once they are older than

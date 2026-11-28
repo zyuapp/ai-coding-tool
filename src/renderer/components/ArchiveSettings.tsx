@@ -7,14 +7,14 @@ import { Button } from "../ui/Button";
 import { SearchField } from "../ui/Field";
 import { ConfirmAction } from "../ui/ConfirmAction";
 
-export type ArchiveSettingsProps = {
+type ArchiveSettingsProps = {
   archivedThreads: Thread[];
   onRestoreThread: (threadId: string) => void;
   onClearArchive: () => void;
 };
 
 /** How many archived threads the page lists before it offers a filter. */
-export const ARCHIVE_FILTER_FROM = 8;
+const ARCHIVE_FILTER_FROM = 8;
 
 function daysLeft(archivedAt: number) {
   const remaining = Math.ceil((archivedAt + ARCHIVE_RETENTION_MS - Date.now()) / 86_400_000);

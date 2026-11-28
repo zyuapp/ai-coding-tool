@@ -23,8 +23,6 @@ export function useRenaming(onCommit: (id: string, value: string) => void) {
   };
 }
 
-export type Renaming = ReturnType<typeof useRenaming>;
-
 /**
  * A name being typed in place, over the row it belongs to, selected whole so typing replaces it.
  * Enter and blur keep what was typed and Escape leaves it, so both lists rename the same way. A

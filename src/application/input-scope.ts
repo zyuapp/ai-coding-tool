@@ -37,7 +37,7 @@ export function inputScope(state: WorkspaceState, input: WorkspaceInput): InputS
 }
 
 /** Names the current thread in a command that would otherwise act on whatever thread is current when it runs. */
-export function withNamedThread(state: WorkspaceState, input: WorkspaceInput): WorkspaceInput {
+function withNamedThread(state: WorkspaceState, input: WorkspaceInput): WorkspaceInput {
   const current = state.currentId;
   if (current === null || state.computers.active !== null) return input;
   switch (input.type) {

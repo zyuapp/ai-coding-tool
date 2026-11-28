@@ -36,7 +36,7 @@ const readOrigin: ReadOrigin = async (root) => {
   return { originUrl: origin, branch, sha };
 };
 
-export type CodexProviderOptions = {
+type CodexProviderOptions = {
   imageOutput?: ImageOutput;
   connect?: CodexConnect;
   /** Reads the checkout a thread runs in; a test hands it an answer instead of a repository. */

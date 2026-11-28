@@ -67,7 +67,7 @@ function xcode() {
   }, () => null);
 }
 
-export async function simulatorAvailability(): Promise<SimulatorAvailability> {
+async function simulatorAvailability(): Promise<SimulatorAvailability> {
   if (!simulatorSupported()) return { status: "unsupported", reason: "The simulator is only on macOS." };
   if (unavailable) return { status: "unsupported", reason: unavailable };
   if (!existsSync(helperPath())) return { status: "unsupported", reason: "This build of the app has no simulator helper." };
@@ -520,11 +520,11 @@ export async function unwatchSimulator(udid: string) {
   if (helper) await request({ op: "unwatch", udid }).catch(() => undefined);
 }
 
-export function startSimulatorHost(onFrame: (frame: SimulatorFrame) => void) {
+function startSimulatorHost(onFrame: (frame: SimulatorFrame) => void) {
   frameListener = onFrame;
 }
 
-export function stopSimulatorHost() {
+function stopSimulatorHost() {
   frameListener = null;
   watchers.clear();
   /** A new window starts with every device upright in its record, so the devices are turned to match when next used. */

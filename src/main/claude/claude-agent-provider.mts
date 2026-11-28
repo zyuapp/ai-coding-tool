@@ -113,7 +113,7 @@ function sessionKey(input: ProviderRunInput, brief: RunBrief) {
   return JSON.stringify([...brief.identity, grantsTool("workspace", input), drivesChrome(input)]);
 }
 
-export type ClaudeProviderOptions = {
+type ClaudeProviderOptions = {
   /** Starts a Claude session; a test hands it a scripted one. */
   queryFactory?: QueryFactory;
   /** The sessions this engine's threads keep warm; shared with the other engines of its channel. */

@@ -72,7 +72,7 @@ export function diffReread(state: WorkspaceState, taskId: string): Step {
 }
 
 /** Every review of a thread's checkout, as follow-ups: its own dock's, and a coordinator's that has its tab as the subject. */
-export function reviewsReread(state: WorkspaceState, taskId: string, workspaceId: string): Step {
+function reviewsReread(state: WorkspaceState, taskId: string, workspaceId: string): Step {
   const owners = Object.entries(state.diffs).filter(([owner]) => (dockSubject(state, owner, DIFF_PANEL) ?? owner) === taskId);
   const read = inTurn(state, {}, owners.map(([owner, diff]) => (next: WorkspaceState) => diffReadFrom(next, owner, workspaceId, diff.range)));
   return { ...read, effects: followUps(read.effects ?? []) };

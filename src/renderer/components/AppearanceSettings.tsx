@@ -20,7 +20,7 @@ import { MenuGroup, MenuItem, MenuNote, MenuScroll, MenuSearch, MenuSurface, use
 import { SettingsSection } from "./SettingsLayout";
 import { Segmented } from "../ui/Button";
 
-export type AppearanceSettingsProps = {
+type AppearanceSettingsProps = {
   /** The theme in effect, by id, whose ground is the one the theme tiles are drawn on. */
   theme: string;
   /** The ground the user asked for, which "auto" hands back to the system's own appearance. */

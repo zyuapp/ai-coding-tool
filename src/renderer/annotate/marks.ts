@@ -44,7 +44,7 @@ export function pointAt(event: { clientX: number; clientY: number; currentTarget
 }
 
 /** Corners in on-screen pixels: a box spans them, an arrow runs tail-to-tip along them. */
-export function cornersOf(shape: Annotation, frame: Frame) {
+function cornersOf(shape: Annotation, frame: Frame) {
   return {
     from: { x: shape.x * frame.width, y: shape.y * frame.height },
     to: { x: (shape.x + shape.width) * frame.width, y: (shape.y + shape.height) * frame.height },

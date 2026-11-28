@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
-  catchesStart, caughtStartComputer, remoteTurnStop, stopIntentOf, withoutCaughtStart, withoutLapsedStops, withRunAnswered, withStartLanded, withStopAll, withStopsKept, withTurnBegun,
+  catchesStart, caughtStartComputer, remoteTurnStop, stopIntentOf, withoutCaughtStart, withoutLapsedStops, withStartLanded, withStopAll, withStopsKept, withTurnBegun,
 } from "../../src/application/outstanding-stops.ts";
 import type { PairedComputer } from "../../src/application/state/computers.ts";
+import { runAnsweredIn, runsOf } from "../../src/application/workspace-reducer/run-edits.ts";
+import { afterward } from "../../src/application/workspace-reducer/slice.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import { COMPUTER_CAPABILITIES } from "../../src/contracts/computer-capabilities.ts";
 import type { Thread } from "../../src/domain/thread.ts";
@@ -42,7 +44,7 @@ test("a run is the stop's until its end answers it", () => {
   assert.equal(stopIntentOf(state, { runId: "run-1", cancelling: true }), "stop-all", "Stop all's stop is the one it is heard as");
   assert.equal(stopIntentOf(state, { runId: "run-2", cancelling: true }), "user");
   assert.equal(stopIntentOf(state, { runId: "run-2" }), undefined);
-  assert.equal(stopIntentOf(withRunAnswered(state, "run-1"), { runId: "run-1" }), undefined);
+  assert.equal(stopIntentOf(afterward(state, { edits: [runAnsweredIn(runsOf(state), "run-1")] }), { runId: "run-1" }), undefined);
 });
 
 test("only the agent's own turn within the answer window answers a hushed session, and any turn spends it", () => {

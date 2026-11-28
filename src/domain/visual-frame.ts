@@ -33,7 +33,7 @@ export const VISUAL_FRAME_CSP = [
 /** The custom properties a visual is styled with, which the skill documents by the same names. */
 export type VisualTheme = { scheme: string; vars: Record<string, string> };
 
-export type VisualFrameMessage = { type: "size"; height: number } | { type: "error"; message: string };
+type VisualFrameMessage = { type: "size"; height: number } | { type: "error"; message: string };
 
 export function isVisualFrameUrl(url: string) {
   return url.startsWith(VISUAL_FRAME_URL);

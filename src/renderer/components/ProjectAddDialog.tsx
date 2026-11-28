@@ -7,7 +7,7 @@ import { Dialog } from "../ui/Dialog";
 import { FieldGroup, Select, TextField } from "../ui/Field";
 import { ChooseFolderButton } from "./ProjectEditDialog";
 
-export type ProjectAddDialogProps = {
+type ProjectAddDialogProps = {
   add: ProjectAddState;
   links: ComputerLink[];
   name: string;

@@ -6,7 +6,7 @@ import { SettingsPage, SettingsSection } from "./SettingsLayout";
 import { Button } from "../ui/Button";
 import { platformCapabilities } from "../platform";
 
-export type ComputerUseSettingsProps = {
+type ComputerUseSettingsProps = {
   /** Whether a run may see and operate other applications. */
   computerUse: boolean;
   onSetComputerUse: (enabled: boolean) => void;

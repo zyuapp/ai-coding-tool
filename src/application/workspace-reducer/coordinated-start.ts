@@ -8,7 +8,7 @@ import type { Thread } from "../../domain/thread.js";
 import { catalogOf } from "../state/engines.js";
 
 /** A thread as its run starts under a coordinator, what it is told first, and what the run is sent. */
-export type CoordinatedStart = { thread: Thread; prompt: string };
+type CoordinatedStart = { thread: Thread; prompt: string };
 
 /**
  * A thread `located` in the checkout its run starts in, as coordination leaves it. A new thread a

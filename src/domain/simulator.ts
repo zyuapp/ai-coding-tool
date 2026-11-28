@@ -70,7 +70,7 @@ export function untilted(u: number, v: number, orientation: SimulatorOrientation
   }
 }
 
-export type SimulatorButton = "home" | "lock";
+type SimulatorButton = "home" | "lock";
 
 /** Positions are fractions of the screen from its top left, so they hold whatever the device's size. */
 export type SimulatorInput =
@@ -203,7 +203,7 @@ export function screenCornerRadius(name: string) {
   return name.startsWith("iPad") ? 0.024 : 0.137;
 }
 
-export type SimulatorGroup = { label: string; running: boolean; devices: SimulatorDevice[] };
+type SimulatorGroup = { label: string; running: boolean; devices: SimulatorDevice[] };
 
 /**
  * The devices a picker lists, narrowed by what is typed: the ones running first, then the rest under

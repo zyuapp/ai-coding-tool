@@ -40,7 +40,7 @@ function rowKeyOf(hit: ReviewHit): string {
   return `${hit.path}\n${hit.key ?? ""}`;
 }
 
-export type ReviewFindInput = {
+type ReviewFindInput = {
   /** The bar, when it is this review being searched. */
   find: FindView | null;
   files: DiffFileSummary[];

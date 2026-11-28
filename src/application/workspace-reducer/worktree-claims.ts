@@ -142,7 +142,7 @@ export function withUsedWorktree(state: WorkspaceState, created: Worktree | unde
 }
 
 /** {@link withUsedWorktree}, on the checkouts an input is changing. */
-export function usedWorktreeIn(edit: WorktreesEdit, created: Worktree | undefined, worktreeId: string | undefined): WorktreesEdit {
+function usedWorktreeIn(edit: WorktreesEdit, created: Worktree | undefined, worktreeId: string | undefined): WorktreesEdit {
   if (!worktreeId) return edit;
   const { worktrees } = edit.view;
   const known = created && !worktrees.some((item) => item.id === created.id) ? [...worktrees, created] : worktrees;

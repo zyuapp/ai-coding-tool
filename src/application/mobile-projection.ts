@@ -1,7 +1,7 @@
 import type { QueuedMessage, WorkspaceState } from "./workspace-state.js";
 import { deriveView } from "./workspace-view.js";
 import { clipText, labelOf, threadSummaries, threadTranscript } from "./thread-projection.js";
-import { projectName, type Project } from "../domain/project.js";
+import { projectName } from "../domain/project.js";
 import type { Thread } from "../domain/thread.js";
 import { hasUnreadAttention, newestUnreadFinding } from "../domain/attention.js";
 import { DEFAULT_BRANCH_RANGE } from "../domain/diff.js";
@@ -62,7 +62,6 @@ import type {
   MobileUsageWindow,
   MobileView,
   MobileVocabulary,
-  MobileWorktreeChoice,
 } from "../contracts/mobile.js";
 
 /**
@@ -72,7 +71,7 @@ import type {
  */
 
 /** How many threads the list carries. Far more than a phone scrolls, and still bounded. */
-export const MOBILE_THREAD_LIMIT = 100;
+const MOBILE_THREAD_LIMIT = 100;
 
 /** How many messages of the open thread travel. Each one is cut to length by the transcript itself. */
 export const MOBILE_TRANSCRIPT_MESSAGES = 40;
@@ -84,35 +83,19 @@ export const MOBILE_HISTORY_PAGE = 100;
 export const MOBILE_MESSAGE_TEXT_LIMIT = 40_000;
 
 /** How many of the open thread's workflows, processes and subagents travel, live ones first. */
-export const MOBILE_BACKGROUND_LIMIT = 100;
+const MOBILE_BACKGROUND_LIMIT = 100;
 
 /** How much of a background item's line is carried; the phone shows two lines of it. */
 export const MOBILE_BACKGROUND_DETAIL_LIMIT = 300;
 
 /** How much of an approval's tool input is carried. Enough to judge it, never a whole file. */
-export const MOBILE_APPROVAL_DETAIL_LIMIT = 4_000;
+const MOBILE_APPROVAL_DETAIL_LIMIT = 4_000;
 
 /** How many open decisions the open thread carries; the phone answers them one at a time. */
-export const MOBILE_DECISION_LIMIT = 20;
+const MOBILE_DECISION_LIMIT = 20;
 
 /** How much of a suggestion's prompt is carried. The phone shows it only on request. */
 export const MOBILE_SUGGESTION_PROMPT_LIMIT = 4_000;
-
-export function emptyMobileView(): MobileView {
-  return {
-    groups: [],
-    activity: { priority: [], running: [], threads: [], snoozed: [] },
-    theme: { dark: "aicodingtool-dark", light: "aicodingtool-light", mode: "dark" },
-    engines: NO_ENGINES,
-    upkeep: [],
-    dictation: false,
-    usage: NO_USAGE,
-    archived: 0,
-    thread: null,
-    draft: null,
-    error: null,
-  };
-}
 
 const NO_ENGINES: MobileEngines = {};
 
@@ -121,7 +104,7 @@ const NO_USAGE: MobileUsage = { engines: [], composer: null };
 const projectedEngines = new WeakMap<EngineStatus, MobileEngines>();
 
 /** The engines as a phone reads them, kept per status so a view that did not read the engines again carries the same ones. */
-export function projectMobileEngines(status: EngineStatus | null): MobileEngines {
+function projectMobileEngines(status: EngineStatus | null): MobileEngines {
   if (!status) return NO_ENGINES;
   let engines = projectedEngines.get(status);
   if (!engines) {
@@ -153,7 +136,7 @@ export const MOBILE_VOCABULARY: MobileVocabulary = {
 };
 
 /** The computer's engines as a phone's pickers read them: the models they offer, and each engine's readiness. */
-export type MobileEngineView = { catalog: ModelCatalog; access: Readonly<Record<AgentEngine, EngineReadiness>> };
+type MobileEngineView = { catalog: ModelCatalog; access: Readonly<Record<AgentEngine, EngineReadiness>> };
 
 const engineViews = new WeakMap<MobileEngines, MobileEngineView>();
 
@@ -234,7 +217,7 @@ export function projectMobileView(state: WorkspaceState, at: number): MobileView
     usage: projectMobileUsage(state, view, at),
     archived: workspaceViewCollections(state).archivedThreads.length,
     thread,
-    draft: thread ? null : projectMobileDraft(state, view),
+    draft: thread ? null : projectMobileDraft(view),
     error: state.actionError,
   };
 }
@@ -297,7 +280,7 @@ function projectMobileActivity(state: WorkspaceState, here: Pick<ThreadActivity,
 }
 
 /** The desktop's family in both faces, so a phone on "auto" can pick its own without asking. */
-export function projectMobileTheme(state: Pick<WorkspaceState, "theme" | "themeMode">): MobileTheme {
+function projectMobileTheme(state: Pick<WorkspaceState, "theme" | "themeMode">): MobileTheme {
   const family = themeOrDefault(state.theme).family;
   return { dark: themeFor(family, "dark").id, light: themeFor(family, "light").id, mode: state.themeMode };
 }
@@ -307,7 +290,7 @@ export function projectMobileTheme(state: Pick<WorkspaceState, "theme" | "themeM
  * A thread holds its slot when it starts, speaks or finishes, so the list never reshuffles under
  * a thumb; only waiting on the user lifts a row. `entries` arrive newest first already.
  */
-export function rankGroup(entries: MobileThreadEntry[], threadsById: Map<string, Thread>): MobileThreadEntry[] {
+function rankGroup(entries: MobileThreadEntry[], threadsById: Map<string, Thread>): MobileThreadEntry[] {
   const blocked: MobileThreadEntry[] = [];
   const rest: MobileThreadEntry[] = [];
   for (const entry of entries) (entry.status === "awaiting-approval" ? blocked : rest).push(entry);
@@ -317,7 +300,7 @@ export function rankGroup(entries: MobileThreadEntry[], threadsById: Map<string,
 }
 
 /** What the desktop's empty composer is pointed at, which is all a thread yet to exist amounts to. */
-function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriveView>): MobileDraftView {
+function projectMobileDraft(view: ReturnType<typeof deriveView>): MobileDraftView {
   const project = view.currentProject;
   return {
     projectId: project?.id ?? null,

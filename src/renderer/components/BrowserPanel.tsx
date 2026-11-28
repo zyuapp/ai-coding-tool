@@ -12,7 +12,7 @@ import { TextField } from "../ui/Field";
 import { Notice } from "../ui/Notice";
 import { Toolbar } from "../ui/PanelHeader";
 
-export type BrowserPanelProps = {
+type BrowserPanelProps = {
   tab: BrowserTab;
   /** The navigation this page is waiting on the user to answer, when it has one. */
   approval: BrowserApproval | null;

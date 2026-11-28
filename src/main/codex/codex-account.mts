@@ -2,7 +2,7 @@ import type { EngineAccess } from "../../domain/agent-engine.js";
 import { CLIENT_INFO, codexAppServer, connectAppServer, type AppServerClient, type AppServerCommand, type NotificationParams } from "./app-server-client.mjs";
 
 /** What the account check asks of its connection. The real client fits; a scripted one can stand in for it. */
-export type AccountClient = Pick<AppServerClient, "initialize" | "request" | "on" | "close" | "exited">;
+type AccountClient = Pick<AppServerClient, "initialize" | "request" | "on" | "close" | "exited">;
 export type AccountConnect = (command: AppServerCommand) => AccountClient;
 
 /** How long the browser has to bring the sign-in back before it is given up on. */

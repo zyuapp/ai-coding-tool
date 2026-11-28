@@ -26,7 +26,7 @@ import "./coordination.css";
  * The threads a coordinator suggested, and those it asked for on other computers, with what its
  * threads run on so a suggestion naming another model can say so.
  */
-export type SuggestionsProps = {
+type SuggestionsProps = {
   taskId: string;
   threadModel: ThreadModelChoice | null;
   proposals: readonly ProposalView[];

@@ -9,7 +9,6 @@
 import { createConversationMessage } from "./conversation.js";
 import { MAX_FINDINGS, MAX_HANDLED_ISSUES, type AutomationFinding } from "./finding.js";
 import type { Thread } from "./thread.js";
-import type { ThreadOutcome } from "./thread-run.js";
 
 export function unreadFindings(thread: Thread): AutomationFinding[] {
   return (thread.findings ?? []).filter((finding) => !finding.read);
@@ -87,13 +86,13 @@ export function withFinding(thread: Thread, report: { headline: string; detail?:
 }
 
 /** Landing on the thread takes the marks off. The findings stay, the way a verdict stays. */
-export function withReadFindings(thread: Thread): Thread {
+function withReadFindings(thread: Thread): Thread {
   if (!unreadFindings(thread).length) return thread;
   return { ...thread, findings: thread.findings!.map((finding) => finding.read ? finding : { ...finding, read: true as const }) };
 }
 
 /** Filing the thread away is what retires what it found. */
-export function withoutFindings(thread: Thread): Thread {
+function withoutFindings(thread: Thread): Thread {
   if (!thread.findings) return thread;
   const { findings: _filed, ...rest } = thread;
   return rest;
@@ -162,9 +161,6 @@ export function withClosedIssues(thread: Thread, reportedIssues: string[]): Thre
   }
   return { ...thread, handledIssues: still };
 }
-
-/** What a row's status mark stands for: an approval, a verdict or news, work going on, or a usage-limit wait. */
-export type AttentionTone = ThreadOutcome | "approval" | "unread" | "working" | "paused" | "monitoring";
 
 export const MEMBER_BLOCKED_LABEL = "A thread needs your approval";
 

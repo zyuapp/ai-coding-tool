@@ -8,7 +8,7 @@ export function NavList({ label, className, ...rest }: Omit<ComponentPropsWithRe
   return <nav {...rest} aria-label={label} className={joined("nav-list", className)} />;
 }
 
-export type NavItemProps = Omit<ComponentPropsWithRef<"button">, "aria-pressed"> & {
+type NavItemProps = Omit<ComponentPropsWithRef<"button">, "aria-pressed"> & {
   selected: boolean;
   icon?: ReactNode;
   /** How many the item holds, quiet against the trailing edge. */

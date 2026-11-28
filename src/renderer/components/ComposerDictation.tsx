@@ -35,7 +35,7 @@ const SLACK_PX = 24;
  * after a hold writes the words into the draft; letting go after a tap keeps listening hands-free,
  * until the next press writes them. Letting go away from it, or Escape, drops the recording.
  */
-export function useTalkPress(dictation: ComposerDictation | undefined) {
+function useTalkPress(dictation: ComposerDictation | undefined) {
   const holding = useRef(false);
   const pressedAt = useRef(0);
   const [away, setAway] = useState(false);

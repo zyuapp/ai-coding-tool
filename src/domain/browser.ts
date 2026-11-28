@@ -10,7 +10,7 @@ export type BrowserTab = {
 };
 
 /** An element a snapshot offers to act on. `ref` is only valid until the next snapshot of that tab. */
-export type BrowserElement = {
+type BrowserElement = {
   ref: string;
   role: string;
   name: string;

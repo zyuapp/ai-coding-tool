@@ -73,7 +73,7 @@ export type RosterActivity = { working: ReadonlySet<string>; blocked: ReadonlySe
  * A thread under a coordinator as the computer holding it last said it stands: doing work, which one
  * waiting on the user's approval is not, waiting on an approval, and ranked as running.
  */
-export type RosterMember = CoordinationMember & { working: boolean; blocked: boolean; ranked: boolean };
+type RosterMember = CoordinationMember & { working: boolean; blocked: boolean; ranked: boolean };
 
 /** Where a coordinator's threads stand, which its row, its wake, and what Dismiss files away read. */
 export type CoordinatorRoster = {
@@ -136,10 +136,10 @@ export function unheardWork(state: Pick<WorkspaceState, "computers">, lead: Thre
 export type RemoteWork = { thread: Thread; computer: PairedComputer; runId?: string; processIds: string[] };
 
 /** A thread's workflows and subagents that keep working once its run is stopped, so are stopped one by one. */
-export type SessionWork = { taskId: string; processIds: string[] };
+type SessionWork = { taskId: string; processIds: string[] };
 
 /** The work Stop all stops under a coordinator, its own included. */
-export type CoordinatorWork = {
+type CoordinatorWork = {
   /** The coordinator and each thread under it on this computer. */
   threads: readonly Thread[];
   /**
@@ -201,7 +201,7 @@ export function stoppableCoordinators(state: Pick<WorkspaceState, "threads" | "c
 const NO_STARTS: readonly string[] = [];
 
 /** Whether a finished thread under a coordinator is waiting behind it. A resolved thread is filed away, so whatever a later run left on it is no reason to lead. */
-export function membersWantAttention(members: readonly Thread[]): boolean {
+function membersWantAttention(members: readonly Thread[]): boolean {
   return members.some((thread) => thread.resolvedAt === undefined && wantsAttention(thread));
 }
 

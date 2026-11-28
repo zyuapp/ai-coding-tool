@@ -8,7 +8,7 @@ import { windowCaptureCapability } from "./platform-capabilities.js";
 import { captureFrontmostWindow } from "./window-screenshot.js";
 
 /** What the keyboard needs from main: the window an action lands in, and bringing it back to the user. */
-export type KeyboardHost = {
+type KeyboardHost = {
   window: () => BrowserWindow | null;
   reveal: () => void;
 };

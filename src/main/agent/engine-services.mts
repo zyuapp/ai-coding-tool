@@ -5,7 +5,7 @@ import type { SubagentMetadata } from "../../domain/run.js";
 
 type Workspace = { workspaceRoot: string; projectless: boolean };
 
-export type OpenUrl = (url: string) => Promise<void>;
+type OpenUrl = (url: string) => Promise<void>;
 
 /** What the app asks of an engine outside a run. Each answer loads the engine's own code when first asked. */
 export type EngineServices = {

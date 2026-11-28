@@ -16,10 +16,10 @@ import type { WorkspaceState } from "./workspace-state.js";
  * A thread row of the jump panel: the thread, whether it is working right now, and the number of its
  * pull request when that is what the query named.
  */
-export type ThreadJumpRow = ThreadJumpOption & { kind: "thread"; running: boolean; namedPullRequest: number | null };
+type ThreadJumpRow = ThreadJumpOption & { kind: "thread"; running: boolean; namedPullRequest: number | null };
 
 /** A settings row of the jump panel: the page to open, and the control on it to land on. */
-export type SettingJumpRow = SettingsJumpOption & { kind: "setting" };
+type SettingJumpRow = SettingsJumpOption & { kind: "setting" };
 
 /** One row of the panel. Threads come first, so the settings a query names sit under them. */
 export type JumpRow = ThreadJumpRow | SettingJumpRow;

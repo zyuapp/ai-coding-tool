@@ -15,7 +15,7 @@ import type { RunFeedsState } from "./state/runs.js";
  * Where a live run stands. Only a retrying run carries the notice it retries under, and a run awaiting
  * approval is the only one whose approval is shown. `withRunPhase` is the one way a run changes phase.
  */
-export type RunPhase =
+type RunPhase =
   | { status: "running" | "compacting" | "awaiting-approval"; retry?: never }
   | { status: "retrying"; retry: RetryNotice };
 
@@ -188,7 +188,7 @@ export function withActiveRun<T extends RunFeedsState>(state: T, threadId: strin
 }
 
 /** A run moved to another phase: what the phase it left carried goes with it. */
-export function withRunPhase<T extends RunFeedsState>(state: T, threadId: string, phase: RunPhase): T {
+function withRunPhase<T extends RunFeedsState>(state: T, threadId: string, phase: RunPhase): T {
   const run = state.activeRuns[threadId];
   if (!run) return state;
   const { status: _left, retry: _retry, ...record } = run;
@@ -209,7 +209,7 @@ export function withRunStatus<T extends Pick<RunFeedsState, "runStatuses">>(stat
   return { ...state, runStatuses } as T;
 }
 
-export function withStreamingTail<T extends RunFeedsState>(state: T, threadId: string, tail: StreamingTail | null): T {
+function withStreamingTail<T extends RunFeedsState>(state: T, threadId: string, tail: StreamingTail | null): T {
   if (tail) return { ...state, streamingTails: { ...state.streamingTails, [threadId]: tail } } as T;
   if (!(threadId in state.streamingTails)) return state;
   const { [threadId]: _cleared, ...streamingTails } = state.streamingTails;
@@ -418,7 +418,7 @@ function applyWorkflowEvent<T extends RunFeedsState>(state: T, event: WorkflowEv
  * A thread's turn ending, however it ends: it reads as stopped or idle, its run is closed, and it keeps how and when it ended.
  * Text the run ended on is its answer.
  */
-export function withTurnEnded<T extends RunTransitionState>(state: T, taskId: string, status: Extract<RunEvent, { type: "run.status" }>["status"]): T {
+function withTurnEnded<T extends RunTransitionState>(state: T, taskId: string, status: Extract<RunEvent, { type: "run.status" }>["status"]): T {
   return updateThread(withRunStatus(state, taskId, turnEndStatus(status)), taskId, (thread) => endedTurn(thread, status));
 }
 

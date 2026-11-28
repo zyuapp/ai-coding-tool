@@ -8,7 +8,7 @@ import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mj
 import type { ToolServer } from "./tool-server.mjs";
 import { COORDINATOR_START_INPUT, newThreadFields } from "./threads.mjs";
 
-export const COORDINATION_SERVER_NAME = "aicodingtool-coordination";
+const COORDINATION_SERVER_NAME = "aicodingtool-coordination";
 
 /** What a thread working under a coordinator, or the coordinator itself, says for itself, answered by the window that keeps it. */
 export type CoordinationBridge = {

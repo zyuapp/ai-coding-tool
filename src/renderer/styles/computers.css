@@ -23,7 +23,6 @@
 .task-away { color: var(--warning); }
 .task-row.offline:hover { background: transparent; }
 .task-row.offline.active { color: var(--muted-strong); }
-.computer-notice { background: var(--wash); }
 .computer-code { display: grid; gap: 8px; margin-top: 10px; }
 .computer-code label { display: grid; gap: 5px; color: var(--muted); font-size: var(--text-meta); }
 .computer-code input { width: 12ch; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }

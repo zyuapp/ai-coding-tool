@@ -1,6 +1,6 @@
 import { markdownTable } from "markdown-table";
 
-export type ColumnAlign = "left" | "right" | "center" | null;
+type ColumnAlign = "left" | "right" | "center" | null;
 
 const WIDE = /\p{Extended_Pictographic}|[ᄀ-ᅟ⺀-〾ぁ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{20000}-\u{3FFFD}]/u;
 const ZERO = /^\p{Mn}|^\p{Me}|^\p{Cf}/u;

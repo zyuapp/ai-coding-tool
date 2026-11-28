@@ -59,7 +59,7 @@ export function memberCheckouts(state: Omit<MemberState, "environments" | "membe
 /** A pull request one or more of a coordinator's threads have as their own. */
 export type MemberPullRequest = { pullRequest: OwnPullRequest; threads: Thread[] };
 
-export type MemberPullRequestsView = {
+type MemberPullRequestsView = {
   /** Changes whenever a checkout joins, leaves, or moves branch, which is when to ask again. */
   asking: string;
   /** True once no checkout's answer can change again, past which polling is only cost. */

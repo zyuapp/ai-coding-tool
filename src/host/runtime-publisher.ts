@@ -5,7 +5,7 @@ import { errorMessage } from "../contracts/errors.js";
 import type { WorkspaceRuntime } from "./workspace-runtime.js";
 
 /** One thing that watches the runtime's state: a window, or a paired computer on the other end of a socket. */
-export type RuntimeSubscriber = (update: WorkspaceUpdate) => void;
+type RuntimeSubscriber = (update: WorkspaceUpdate) => void;
 
 /**
  * Numbers the runtime's states and hands each subscriber the difference between one and the next.

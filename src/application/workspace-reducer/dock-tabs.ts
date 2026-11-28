@@ -11,7 +11,7 @@ import type { SideChat } from "../state/side-chats.js";
 import { withoutThreadKeys } from "../removals.js";
 
 /** The caret goes to the tab a side chat is drawn in, because its composer is not the thread's own. */
-export function focusedTab<S extends Pick<WorkspaceState, "dockFocus">>(state: S, owner: string, tab: string): S {
+function focusedTab<S extends Pick<WorkspaceState, "dockFocus">>(state: S, owner: string, tab: string): S {
   return { ...state, dockFocus: { owner, tab, count: (state.dockFocus?.count ?? 0) + 1 } };
 }
 
@@ -127,16 +127,11 @@ export function focusDockTabIn(edit: DocksEdit, owner: string, tab: string): { d
   return { docks: focused, effects: page?.url ? [] : TAKE_KEYS };
 }
 
-/** Brings a tab to the front of its own dock, so a page or a shell nobody asked to see still lands somewhere. */
-export function showDockTab(state: WorkspaceState, owner: string, tab: string): WorkspaceState {
-  return withDock(state, owner, { open: true, tab });
-}
-
 /**
  * Hands a dock tab the keyboard. The view watches the count rather than being told to focus, and the
  * window takes the keys back on its way, because only a page can hold them itself.
  */
-export function focusDockTab(state: WorkspaceState, owner: string, tab: string): WorkspaceTransition {
+function focusDockTab(state: WorkspaceState, owner: string, tab: string): WorkspaceTransition {
   const focused = focusedTab(state, owner, tab);
   const page = dockFor(focused, owner).browserTabs.find((item) => item.id === tab);
   return settled(focused, page?.url ? [] : TAKE_KEYS);

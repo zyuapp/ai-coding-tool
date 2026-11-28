@@ -6,9 +6,8 @@
 import { docksOf, editDock, focusDockTabIn, showDockTabIn } from "./dock-tabs.js";
 import { refreshThreadEnvironment } from "./environment.js";
 import { followUps } from "./shared.js";
-import { afterward, andThen, applied, ownFields, type Step } from "./slice.js";
+import { andThen, ownFields, type Step } from "./slice.js";
 import { readIn, rowReadIn, threadsOf } from "./thread-edits.js";
-import type { WorkspaceTransition } from "./types.js";
 import { projectFor } from "../thread-location.js";
 import { withoutMatching } from "../removals.js";
 import { dockFor, type WorkspaceState } from "../workspace-state.js";
@@ -37,7 +36,7 @@ export function navigationOf(state: NavigationView): NavigationEdit {
 }
 
 /** The window on a thread, the draft's project and the folder following it there. */
-export function onThreadIn(edit: NavigationEdit, taskId: string, projectId: string | null, folder: string | undefined): NavigationEdit {
+function onThreadIn(edit: NavigationEdit, taskId: string, projectId: string | null, folder: string | undefined): NavigationEdit {
   return new NavigationChange({ ...edit.view, currentId: taskId, draftProjectId: projectId, lastFolder: folder ?? edit.view.lastFolder });
 }
 
@@ -53,7 +52,7 @@ export function visitsForgottenIn(edit: NavigationEdit, removed: Set<string>): N
 }
 
 /** The place in history back or forward lands on. */
-export function historyAtIn(edit: NavigationEdit, index: number): NavigationEdit {
+function historyAtIn(edit: NavigationEdit, index: number): NavigationEdit {
   return new NavigationChange({ ...edit.view, historyIndex: index });
 }
 

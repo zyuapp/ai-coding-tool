@@ -7,7 +7,7 @@ import "./menu-trigger.css";
 
 const joined = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
 
-export type MenuSurfaceProps = ComponentPropsWithRef<"div"> & {
+type MenuSurfaceProps = ComponentPropsWithRef<"div"> & {
   /** Reserves the tick column on every row, so ticking one never moves a label. Set whenever any row in the list can be ticked. */
   checkable?: boolean;
   /** Drawn against the window rather than inside its container, as `useMenuAnchor` places it. */
@@ -33,7 +33,7 @@ export function MenuScroll({ className, ...rest }: ComponentPropsWithRef<"div">)
   return <div {...rest} className={joined("menu-scroll", className)} />;
 }
 
-export type MenuItemProps = Omit<ComponentPropsWithRef<"button">, "role" | "disabled"> & {
+type MenuItemProps = Omit<ComponentPropsWithRef<"button">, "role" | "disabled"> & {
   /** Defaults to menuitem, or menuitemcheckbox once `checked` is given. */
   role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option" | "button";
   /** Draws the tick in the leading column. Undefined for a row that is never ticked. */
@@ -123,7 +123,7 @@ export function MenuEdgeAction({ edge = "bottom", className, ...item }: MenuItem
   return edge === "top" ? <>{action}<MenuSeparator /></> : <><MenuSeparator />{action}</>;
 }
 
-export type MenuTriggerProps = Omit<ComponentPropsWithoutRef<"button">, "type"> & {
+type MenuTriggerProps = Omit<ComponentPropsWithoutRef<"button">, "type"> & {
   ref?: Ref<HTMLElement>;
   /** A summary opens the details it heads, and follows that element's open state. */
   as?: "button" | "summary";
@@ -154,7 +154,7 @@ export function MenuTrigger({ as = "button", variant = "pill", icon, tone, chose
   </Tag>;
 }
 
-export type MenuSearchProps = {
+type MenuSearchProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -252,7 +252,7 @@ const EDGE = 8;
 /** The gap between a row and a menu hung off it. */
 const ANCHOR_GAP = 4;
 
-export type MenuAnchorOptions = {
+type MenuAnchorOptions = {
   /** Which of the anchor's edges the menu lines up with. */
   align?: "start" | "end";
   /** Sizes the menu to the anchor, kept between these widths; without it the menu takes its own width. */

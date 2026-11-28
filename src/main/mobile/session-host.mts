@@ -2,18 +2,18 @@ import { randomUUID } from "node:crypto";
 import type { MobileCommand, MobileQuery, MobileRequest, MobileResponse, MobileView } from "../../contracts/mobile.js";
 
 /** Shorter than a phone's own patience, so a lost answer comes back as a refusal rather than a hang. */
-export const MOBILE_REQUEST_TIMEOUT = 8_000;
+const MOBILE_REQUEST_TIMEOUT = 8_000;
 /** A recording may take its computer two minutes to write down, and loading the speech model first. */
-export const MOBILE_TRANSCRIBE_TIMEOUT = 130_000;
+const MOBILE_TRANSCRIBE_TIMEOUT = 130_000;
 /** Codex starts a server to list its skills, which may take the whole twenty seconds it is given. */
-export const MOBILE_COMMANDS_TIMEOUT = 22_000;
+const MOBILE_COMMANDS_TIMEOUT = 22_000;
 
 type Pending = {
   settle: (response: MobileResponse) => void;
   timer: ReturnType<typeof setTimeout>;
 };
 
-export type MobileRelayHost = {
+type MobileRelayHost = {
   /** Hands one request to the window. False when there is no window to hand it to. */
   send(request: MobileRequest): boolean;
 };

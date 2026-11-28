@@ -25,7 +25,7 @@ type ListRowOwn = {
 
 type ListRowAs<T extends "button" | "div" | "a"> = ListRowOwn & Omit<ComponentPropsWithRef<T>, keyof ListRowOwn | "children">;
 
-export type ListRowProps =
+type ListRowProps =
   | ({ as?: "button" } & ListRowAs<"button">)
   | ({ as: "div" } & ListRowAs<"div">)
   | ({ as: "a" } & ListRowAs<"a">);
@@ -45,7 +45,7 @@ export function ListRow({ as = "button", leading, title, detail, detailId, trail
   );
 }
 
-export type ListHeadingProps = Omit<ComponentPropsWithRef<"div">, "children"> & {
+type ListHeadingProps = Omit<ComponentPropsWithRef<"div">, "children"> & {
   label: ReactNode;
   /** How many rows the list holds, as a count chip beside the label. */
   count?: ReactNode;

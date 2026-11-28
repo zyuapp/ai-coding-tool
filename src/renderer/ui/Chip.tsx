@@ -2,10 +2,10 @@ import type { ComponentPropsWithRef, ElementType } from "react";
 import "./tone.css";
 import "./chip.css";
 
-export type ChipVariant = "count" | "tag" | "link";
+type ChipVariant = "count" | "tag" | "link";
 export type ChipTone = "accent" | "danger" | "info" | "success" | "warning";
 
-export type ChipProps<T extends ElementType = "span"> = {
+type ChipProps<T extends ElementType = "span"> = {
   variant: ChipVariant;
   tone?: ChipTone;
   /** The element drawn: a span by default, an anchor for a link. */

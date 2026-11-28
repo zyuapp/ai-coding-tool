@@ -10,7 +10,7 @@ import { mcpToolName } from "../tools/tool-names.mjs";
 const ALWAYS_WITHHELD = ["AskUserQuestion", "EnterWorktree", "ExitWorktree"];
 
 /** One of the app's own tools, by the server it is filed under. */
-export type WithheldTool = { server: string; tool: string };
+type WithheldTool = { server: string; tool: string };
 
 /**
  * The one place a tool is granted or withheld by surface. A channel reaches every tool the agent has
@@ -21,7 +21,7 @@ export type WithheldTool = { server: string; tool: string };
  * files, Bash, computer use, project MCP servers, and the whole thread surface — it shares with the
  * main channel. Grant a write here only if closing the chat also undoes it (see `sideChatsClosed`).
  */
-export const WITHHELD_BY_CHANNEL: Record<RunChannel, readonly WithheldTool[]> = {
+const WITHHELD_BY_CHANNEL: Record<RunChannel, readonly WithheldTool[]> = {
   main: [],
   side: [
     { server: AUTOMATION_SERVER_NAME, tool: "schedule" },

@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 10_000;
 
 /** Patches past this are not worth drawing, and the file is offered to an editor instead. */
-export const PATCH_LIMIT = 2_000_000;
+const PATCH_LIMIT = 2_000_000;
 
 /** How much unchanged code surrounds each hunk. Three is what Git and every review tool default to. */
 const CONTEXT = 3;

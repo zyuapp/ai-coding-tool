@@ -18,7 +18,7 @@ const coordinatorInstructions = (reads: string) => [
   "To run a thread on another computer, name it with computer; it starts once the user allows it there.",
 ].join("\n");
 
-export const MEMBER_INSTRUCTIONS = [
+const MEMBER_INSTRUCTIONS = [
   "This thread works under a coordinator thread in AI Coding Tool. Its brief is in your first message; stay within it.",
   "Before you end the turn in which you finish your brief, get blocked, or fail, call report_status as done, blocked, or failed: your closing message is not a report. A done report names what you delivered: the pull request URL, the commits, or the report.",
   "If you can't reach something you need, say exactly what's missing and stop. Don't substitute, mock, or guess. Say it with report_status as blocked.",

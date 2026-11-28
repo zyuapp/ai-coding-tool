@@ -44,7 +44,7 @@ export const DEFAULT_TERMINAL_LINES = 100;
 /** The most any read returns, however much the caller asks for. */
 export const MAX_TERMINAL_LINES = 2_000;
 /** How much text a read returns at most, whatever the line count works out to. */
-export const MAX_TERMINAL_BYTES = 100_000;
+const MAX_TERMINAL_BYTES = 100_000;
 
 export function terminalLineLimit(lines: number | undefined) {
   if (lines === undefined) return DEFAULT_TERMINAL_LINES;

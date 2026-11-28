@@ -60,11 +60,6 @@ export function editorClosedIn(edit: ProjectsEdit): ProjectsEdit {
   return new ProjectsChange({ ...edit.view, projectEdit: null });
 }
 
-/** A project with no workspace of its own, adopting the one just opened for its folder. */
-export function adoptedIn(edit: ProjectsEdit, projectId: string, workspaceId: string): ProjectsEdit {
-  return new ProjectsChange({ ...edit.view, projects: edit.view.projects.map((item) => item.id === projectId ? { ...item, workspaceId } : item) });
-}
-
 /** A folder opened, with the window on a fresh draft there. */
 export function projectOpened(state: WorkspaceState, workspace: WorkspaceRecord, unlisted?: true): Step {
   const opened = openedIn(projectsOf(state), workspace, unlisted);

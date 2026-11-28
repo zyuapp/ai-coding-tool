@@ -23,7 +23,7 @@ function useEscape(onEscape: () => void) {
   }, [onEscape]);
 }
 
-export type DialogProps = {
+type DialogProps = {
   /** The accessible name. Defaults to the title. */
   label?: string;
   title?: ReactNode;
@@ -91,7 +91,7 @@ export function Dialog({ label, title, onClose, onEscape, initialFocus, classNam
   );
 }
 
-export type ViewerProps = {
+type ViewerProps = {
   label: string;
   className?: string;
   /** Controls drawn over the view beside the close button, such as zoom. */

@@ -15,7 +15,7 @@ const TITLE_MODEL = "gpt-6-luna";
 const EXEC_TIMEOUT_MS = 60_000;
 
 /** One-shot, read-only, ephemeral, and blind to the user's own Codex config, so a title touches nothing. */
-export function codexTitleArgs(schemaFile: string, outputFile: string, images: string[]) {
+function codexTitleArgs(schemaFile: string, outputFile: string, images: string[]) {
   return [
     "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
     "-s", "read-only",

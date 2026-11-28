@@ -18,7 +18,7 @@ export type ThreadJumpOption = {
 };
 
 /** How many rows the panel draws, which is also how far a query has to read. */
-export const THREAD_JUMP_ROWS = 12;
+const THREAD_JUMP_ROWS = 12;
 
 /**
  * The threads a query names, best match first and newest first within a match. A query that names a

@@ -12,7 +12,7 @@ const ACTIVE_HIGHLIGHT = "find-active";
  * One match on screen. `owner` is the value of the marking attribute on the element holding it, and
  * `occurrence` counts matches within that owner — within the root when there is no marking.
  */
-export type DrawnMatch = { range: Range; owner: string | null; occurrence: number };
+type DrawnMatch = { range: Range; owner: string | null; occurrence: number };
 
 /**
  * Every match drawn under `root`, in the order the text is read. `owns` names the attribute that

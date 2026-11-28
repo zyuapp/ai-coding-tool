@@ -12,7 +12,7 @@ const PREVIOUS_TIP = shortcutTip("Previous match", "Shift+Enter");
 const NEXT_TIP = shortcutTip("Next match", "Enter");
 const CLOSE_TIP = shortcutTip("Close", "Escape");
 
-export type FindBarProps = {
+type FindBarProps = {
   find: FindView;
   /** What is being searched, as the bar says it: "thread", "page", "terminal", "review", or a panel's own name. */
   label: string;

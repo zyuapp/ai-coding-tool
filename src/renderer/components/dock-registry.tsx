@@ -55,7 +55,7 @@ export type DockLauncher = {
   open: () => void;
 };
 
-export type BadgeTone = "attention" | "working";
+type BadgeTone = "attention" | "working";
 
 export type DockTab = { id: string; title: string; icon: IconType; badge?: number; badgeLabel?: string; badgeTone?: BadgeTone; pinned?: boolean; unread?: boolean };
 
@@ -83,7 +83,7 @@ export function unreviewedFileCount(diff: DiffState) {
   return diff.result?.status === "available" ? diff.result.files.filter((file) => !diff.viewed[file.path]).length : 0;
 }
 
-export type DockRegistry = { panels: DockPanel[]; launchers: DockLauncher[] };
+type DockRegistry = { panels: DockPanel[]; launchers: DockLauncher[] };
 
 /** The schedule of the dock's own thread, or of the thread tab it is about. */
 function automationPanel(workspace: Workspace, scheduled: Workspace["threadTabs"][number] | undefined) {

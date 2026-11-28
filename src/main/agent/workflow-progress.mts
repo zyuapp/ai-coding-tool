@@ -4,7 +4,7 @@ import type { WorkflowAgent, WorkflowAgentState, WorkflowPhase } from "../../dom
  * The workflow tree the agent SDK sends on `task_progress`. It is absent from the SDK's own types,
  * and every field here is read defensively so a shape change costs the panel a field, not the run.
  */
-export type WorkflowProgressSnapshot = {
+type WorkflowProgressSnapshot = {
   phases: WorkflowPhase[];
   agents: WorkflowAgent[];
 };

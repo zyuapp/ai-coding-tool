@@ -42,7 +42,7 @@ export type KeyValueStorage = {
   setItem(key: string, value: string): void;
 };
 
-export type TaskStoreSaveResult =
+type TaskStoreSaveResult =
   | { ok: true; values: SerializedThreadStore }
   | { ok: false; reason: "load-required" | "corrupt" | "storage"; error?: string };
 

@@ -4,7 +4,7 @@ import { SETTINGS_JUMP_OPTIONS, type SettingsJumpOption } from "./settings-catal
 import { startsTitleWord } from "./thread-handles.js";
 
 /** How many settings rows the panel draws, which leaves the rest of it to threads. */
-export const SETTINGS_JUMP_ROWS = 5;
+const SETTINGS_JUMP_ROWS = 5;
 
 /** A name beats a keyword, so "font" offers the font controls before anything merely tagged with it. */
 const RANKS = MATCH_RANKS + 1;

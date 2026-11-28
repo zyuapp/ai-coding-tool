@@ -224,7 +224,7 @@ function reportStands(thread: Thread, pickup: RunPickup | undefined) {
  * A human who joins a scheduled run owns it from then on: what it finds is an answer to them, and the
  * app quitting under it cuts their turn off. A quiet run starts its turn there; one already open has.
  */
-export function withAttendedRun(state: WorkspaceState, taskId: string): WorkspaceState {
+function withAttendedRun(state: WorkspaceState, taskId: string): WorkspaceState {
   return afterward(state, attendedRun(state, taskId));
 }
 
@@ -276,7 +276,7 @@ export function cancelling(state: WorkspaceState, active: ActiveRun): Step {
 }
 
 /** The kill is the agent process's to make; the row only says a stop is on its way. */
-export function stoppingProcess(state: WorkspaceState, taskId: string, processId: string): WorkspaceTransition {
+function stoppingProcess(state: WorkspaceState, taskId: string, processId: string): WorkspaceTransition {
   return applied(state, processStopped(state, taskId, processId));
 }
 
@@ -287,19 +287,11 @@ export function processStopped(state: WorkspaceState, taskId: string, processId:
 }
 
 /**
- * Queued messages put back in the thread's composer, ahead of whatever is drafted there, with
- * everything they carry. The caller has already taken them out of the queue.
- */
-export function handedBack(state: WorkspaceState, taskId: string, messages: QueuedMessage[]): WorkspaceState {
-  return afterward(state, { edits: [handedBackIn(composerOf(state), taskId, messages)] });
-}
-
-/**
  * Queued messages that will never reach the thread. A decision one answers is open again, to be
  * answered anew, and a coordinator here that sent one hears it was not delivered. The caller has
  * already taken them out of the queue.
  */
-export function withUndelivered(state: WorkspaceState, taskId: string, messages: readonly QueuedMessage[]): WorkspaceState {
+function withUndelivered(state: WorkspaceState, taskId: string, messages: readonly QueuedMessage[]): WorkspaceState {
   return afterward(state, { edits: [undeliveredIn(threadsOf(state), taskId, messages)] });
 }
 
@@ -408,6 +400,6 @@ export function resolveWorkspaceEffect(pendingId: string, thread: Thread | undef
   };
 }
 
-export function withSideChat(state: WorkspaceState, chatId: string, update: (chat: SideChat) => SideChat): WorkspaceState {
+function withSideChat(state: WorkspaceState, chatId: string, update: (chat: SideChat) => SideChat): WorkspaceState {
   return { ...state, sideChats: state.sideChats.map((chat) => chat.id === chatId ? update(chat) : chat) };
 }

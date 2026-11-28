@@ -7,7 +7,7 @@ import { applied } from "./workspace-reducer/slice.js";
 import type { WorkspaceTransition } from "./workspace-reducer/types.js";
 import type { PendingRun, WorkspaceState } from "./workspace-state.js";
 
-export const UPDATE_RESUME_PROMPT = "The app restarted to install an update, which cut off your last turn. Check whether anything it was doing was left half-done, then continue where you left off.";
+const UPDATE_RESUME_PROMPT = "The app restarted to install an update, which cut off your last turn. Check whether anything it was doing was left half-done, then continue where you left off.";
 
 /**
  * The threads whose turn is going when the app quits to update. One waiting on the user for an

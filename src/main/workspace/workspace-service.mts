@@ -14,7 +14,7 @@ type RegistryFile = {
   workspaces: WorkspaceRecord[];
 };
 
-export type WorkspaceServiceOptions = {
+type WorkspaceServiceOptions = {
   registryPath: string;
   projectlessRoot: string;
 };

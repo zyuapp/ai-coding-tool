@@ -40,7 +40,7 @@ export function matchSubagents(subagents: Subagent[], status: SubagentStatus | n
     && (!needle || `${subagent.description} ${subagent.lastToolName ?? ""} ${subagent.summary ?? ""}`.toLowerCase().includes(needle)));
 }
 
-export function countByStatus(subagents: Subagent[]) {
+function countByStatus(subagents: Subagent[]) {
   const counts: Record<SubagentStatus, number> = { working: 0, idle: 0, failed: 0, stopped: 0, completed: 0 };
   for (const subagent of subagents) counts[subagent.status] += 1;
   return counts;

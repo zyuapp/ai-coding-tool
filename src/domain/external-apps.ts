@@ -5,7 +5,7 @@ import type { Platform } from "./editors.js";
 /** What an application is for, which is how the list groups them. */
 export type ExternalAppKind = "editor" | "terminal" | "files";
 
-export type AppLaunch = {
+type AppLaunch = {
   command: string;
   args: string[];
 };

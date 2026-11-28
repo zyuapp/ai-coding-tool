@@ -11,7 +11,7 @@ import type { TerminalUpdate } from "../domain/terminal.js";
 import type { WorkspaceRecord } from "../domain/workspace.js";
 
 /** Everything main pushes at the runtime, named by the channel each one travelled on when the runtime was a window. */
-export type DesktopEventMap = {
+type DesktopEventMap = {
   "run:event": AgentEvent;
   "automation:fire": AutomationFire;
   "automation:changed": AutomationView[];

@@ -8,7 +8,7 @@ import { createWorkspaceRuntime } from "../host/workspace-runtime.js";
 import { loadViewPreferences } from "../host/view-preferences-store.js";
 import type { JsonStorage } from "./json-storage.js";
 
-export type WorkspaceRuntimeHostOptions = {
+type WorkspaceRuntimeHostOptions = {
   /** The window showing the workspace, which every update and surface effect is sent to. */
   view: () => BrowserWindow | null;
   trusted: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean;

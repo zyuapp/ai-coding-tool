@@ -14,7 +14,7 @@ import { SweepBand } from "./SweepBand";
 import { Button, ButtonLink } from "../ui/Button";
 import "../ui/glass.css";
 
-export type ThreadTabStripActions = {
+type ThreadTabStripActions = {
   onToggleChanges: () => void;
   onOpenAutomations: () => void;
   onSetBranchMenuOpen: (open: boolean) => void;

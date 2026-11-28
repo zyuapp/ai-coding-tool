@@ -60,7 +60,7 @@ async function describeFiles(paths: unknown[]) {
 }
 
 /** Every call the window makes, with the checks its arguments pass before anything runs. */
-export function windowDesktopCalls(host: WindowDesktopHost): { [Name in WindowDesktopCall]: Relayed<Name> } {
+function windowDesktopCalls(host: WindowDesktopHost): { [Name in WindowDesktopCall]: Relayed<Name> } {
   return {
     openFolder: { args: [], run: () => host.desktop.openFolder() },
     projectlessWorkspace: { args: [], run: () => host.desktop.projectlessWorkspace() },

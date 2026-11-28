@@ -16,7 +16,7 @@ const SHUTTER = "/System/Library/Components/CoreAudio.component/Contents/SharedS
  * The shutter, played beside the capture rather than after it. `screencapture` is told not to make
  * a sound of its own, so this stays one choice rather than two that can disagree.
  */
-export function playShutter() {
+function playShutter() {
   if (process.platform !== "darwin" || !existsSync(SHUTTER)) return;
   try {
     const player = spawn("/usr/bin/afplay", [SHUTTER], { detached: true, stdio: "ignore" });

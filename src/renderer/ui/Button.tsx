@@ -2,7 +2,7 @@ import { useRef, type ComponentPropsWithRef, type ElementType, type KeyboardEven
 import "./button.css";
 
 export type ButtonVariant = "primary" | "inverse" | "secondary" | "soft" | "danger" | "ghost" | "link";
-export type ButtonSize = "sm" | "md" | "lg";
+type ButtonSize = "sm" | "md" | "lg";
 
 /** How a button looks, apart from its DOM props. */
 export type ButtonLook = {
@@ -45,7 +45,7 @@ export function Button({ variant = "secondary", size = "md", pill, icon, busy, a
   );
 }
 
-export type ButtonLinkProps<T extends ElementType = "a"> = Pick<ButtonLook, "variant" | "size" | "pill" | "icon" | "tone"> & {
+type ButtonLinkProps<T extends ElementType = "a"> = Pick<ButtonLook, "variant" | "size" | "pill" | "icon" | "tone"> & {
   /** The anchor drawn: a plain `<a>` by default, or a component that renders one. */
   as?: T;
   className?: string;
@@ -100,16 +100,16 @@ export function IconButton({ label, tip, variant = "ghost", size = "sm", round, 
   );
 }
 
-export type ToggleButtonProps = Omit<ButtonProps, "variant" | "tone"> & { pressed: boolean; tone?: "accent" | "neutral" };
+type ToggleButtonProps = Omit<ButtonProps, "variant" | "tone"> & { pressed: boolean; tone?: "accent" | "neutral" };
 
 /** A button that stays down while what it turns on is on. */
 export function ToggleButton({ pressed, tone = "neutral", ...rest }: ToggleButtonProps) {
   return <Button {...rest} variant="ghost" aria-pressed={pressed} data-toggle={tone} />;
 }
 
-export type SegmentedOption<T extends string> = { value: T; label: ReactNode; tip?: string; tone?: string };
+type SegmentedOption<T extends string> = { value: T; label: ReactNode; tip?: string; tone?: string };
 
-export type SegmentedProps<T extends string> = {
+type SegmentedProps<T extends string> = {
   label: string;
   options: readonly SegmentedOption<T>[];
   value: T;

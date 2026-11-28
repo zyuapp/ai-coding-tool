@@ -152,7 +152,7 @@ export function persistedStoreState(stored: ThreadStoreData): PersistenceState {
   };
 }
 
-export function hasPersistenceDelta(delta: TaskStoreDelta) {
+function hasPersistenceDelta(delta: TaskStoreDelta) {
   return Boolean(delta.tasks.length || delta.removedTasks || delta.projects || delta.worktrees || "lastFolder" in delta);
 }
 

@@ -72,7 +72,7 @@ export function clearedDraftIn(edit: ComposerEdit, key: string): ComposerEdit {
 }
 
 /** A composer that has just sent: text, annotations, pastes, images, and attached files all go. */
-export function clearedDraft<S extends ComposerState>(state: S, key: string): S {
+function clearedDraft<S extends ComposerState>(state: S, key: string): S {
   return withFiles(withImages(withPastes(withAnnotations(withPrompt(state, key, ""), key, []), key, []), key, []), key, []);
 }
 

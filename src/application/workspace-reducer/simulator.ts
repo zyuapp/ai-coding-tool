@@ -51,9 +51,8 @@ export function reconcileSimulators(previous: WorkspaceState, transition: Worksp
   return { ...transition, effects: [...transition.effects, ...released.map((udid): WorkspaceEffect => ({ type: "simulator.release", udid }))] };
 }
 
-export const SIMULATOR_UNSUPPORTED = "The simulator needs Xcode on a Mac.";
-export const SIMULATOR_NOT_OPEN = "Open the simulator first.";
-export const SIMULATOR_STARTING = "The simulator is still starting.";
+const SIMULATOR_NOT_OPEN = "Open the simulator first.";
+const SIMULATOR_STARTING = "The simulator is still starting.";
 
 type Own = SimulatorSliceState;
 

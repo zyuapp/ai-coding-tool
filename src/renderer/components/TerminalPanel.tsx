@@ -7,7 +7,7 @@ import { ConfirmAction } from "../ui/ConfirmAction";
 import { Notice } from "../ui/Notice";
 import { fitTerminalView, focusTerminalView, hideTerminalView, onTerminalInput, showTerminalView } from "../task-workspace/terminal-views";
 
-export type TerminalPanelProps = {
+type TerminalPanelProps = {
   terminal: TerminalSession;
   computer?: Pick<ComputerLink, "id" | "name" | "status" | "error"> | null;
   /** False whenever something else is over the panel, so a hidden terminal keeps the size it had. */

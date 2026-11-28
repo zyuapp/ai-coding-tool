@@ -8,7 +8,7 @@ const TITLE_MAX = 120;
 const BODY_MAX = 300;
 const SEND_TIMEOUT_MS = 10_000;
 
-export type PushTargets = {
+type PushTargets = {
   pushTargets(): Array<PairedDevice & { push: PhonePush }>;
   setPush(deviceId: string, push: PhonePush | null): void;
 };
@@ -22,7 +22,7 @@ function clip(text: string, max: number) {
  * The relay's request for one phone. A thread's notices share a group, and each replaces the one
  * before, so a phone shows where a thread stands rather than everything it went through.
  */
-export function pushRequest(device: PairedDevice & { push: PhonePush }, notice: ThreadNotice) {
+function pushRequest(device: PairedDevice & { push: PhonePush }, notice: ThreadNotice) {
   return {
     token: device.push.token,
     environment: device.push.environment,

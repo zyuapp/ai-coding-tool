@@ -42,7 +42,7 @@ export function engineBinaryPath({ command }: EngineCommand): string | undefined
 }
 
 /** How an install is brought up to date: what the user would type, and the program and arguments the app runs. */
-export type EngineUpdater = { command: string; file: string; args: string[] };
+type EngineUpdater = { command: string; file: string; args: string[] };
 
 type HomebrewKeg = { kind: "formula" | "cask"; name: string; prefix: string };
 

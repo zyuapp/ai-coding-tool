@@ -4,7 +4,7 @@ import { AGENT_ENGINES, byEngine, engineLabel, engineNotice, isFavorite, modelsF
 export const EVERY_ENGINE_READY: Readonly<Record<AgentEngine, EngineReadiness>> = byEngine((): EngineReadiness => ({ access: "ready" }));
 
 /** What an engine's first heading says stands in the way of its models. */
-export type LibraryHint =
+type LibraryHint =
   | { kind: "sign-in" }
   | { kind: "notice"; notice: EngineNotice };
 
@@ -12,7 +12,7 @@ export type LibraryHint =
  * One heading of the library: an engine's models, or one provider's for an engine that runs models
  * from many. `first` marks an engine's first heading, which alone carries its hint.
  */
-export type LibraryGroup = {
+type LibraryGroup = {
   key: string;
   engine: AgentEngine;
   label: string;
@@ -26,7 +26,7 @@ export type LibraryGroup = {
 /** Favorites, every model, or one heading by its key. */
 export type LibraryFilter = "favorites" | "all" | (string & {});
 
-export type LibraryOptions = {
+type LibraryOptions = {
   /** The thread's engine, or the draft's. One only a newer build knows leaves no heading when locked. */
   engine: EngineId;
   /** Set once the thread has an engine for good, which hides every other engine's models. */

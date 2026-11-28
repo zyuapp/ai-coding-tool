@@ -61,7 +61,7 @@ const OVERVIEW_LIMIT = 5;
 const OVERVIEW_LABELS: Record<OverviewGroup, string> = { needs: "Needs you", review: "Ready for review", working: "Working", done: "Done", resolved: "Resolved" };
 
 /** What the Overview's header needs to pick what a coordinator's threads run on, with the same readiness the composer shows. */
-export type OverviewHeaderProps = {
+type OverviewHeaderProps = {
   taskId: string;
   /** None while the coordinator names no model and its engine has yet to name one. */
   threadModel: ThreadModelChoice | null;
@@ -75,7 +75,7 @@ export type OverviewHeaderProps = {
 };
 
 /** What the Overview shows of a coordinator's memory, and the edits the user makes to it. */
-export type OverviewMemoryProps = CoordinatorMemoryView & {
+type OverviewMemoryProps = CoordinatorMemoryView & {
   taskId: string;
   onSetPurpose: (purpose: string | null) => void;
   onAdd: (text: string) => void;
@@ -391,7 +391,7 @@ function StopAllButton({ taskId, stoppable }: { taskId: string; stoppable: boole
 }
 
 /** What the coordinator's new threads run on, picked with the composer's own chips. */
-export function OverviewHeader({ taskId, threadModel, engineAccess, favoriteModels, onModelFavorite, onSetThreadModel, onEngineRead, onSignIn, onOpenEngineSettings }: OverviewHeaderProps) {
+function OverviewHeader({ taskId, threadModel, engineAccess, favoriteModels, onModelFavorite, onSetThreadModel, onEngineRead, onSignIn, onOpenEngineSettings }: OverviewHeaderProps) {
   const catalog = useModelCatalog();
   if (!threadModel) return null;
   const { model, effort } = threadModel;
@@ -479,7 +479,7 @@ const ThreadRow = memo(function ThreadRow({ view: { thread, status, summary, hos
  * turns into an undo once pointed at, so reopening never looks like running it again. Its icon is
  * even-sized, as its buttons are, so it sits centred on whole pixels rather than a half one.
  */
-export function ResolutionButton({ taskId, title, status, className, size = 14 }: {
+function ResolutionButton({ taskId, title, status, className, size = 14 }: {
   taskId: string;
   title: string;
   status: CoordinatedThreadStatus;

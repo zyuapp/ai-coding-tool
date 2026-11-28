@@ -15,7 +15,7 @@ import "../ui/glass.css";
 
 const PROJECT_MENU = "activity:project";
 
-export type ProjectFilterProps = {
+type ProjectFilterProps = {
   projects: Project[];
   projectHosts: Map<string, ThreadHost>;
   project: string | null;
@@ -106,7 +106,7 @@ const ACTIVITY_SECTIONS = [
   { key: "snoozed", label: "Snoozed" },
 ] as const satisfies ReadonlyArray<{ key: keyof ActivitySections & SidebarSection; label: string }>;
 
-export type SidebarActivityProps = {
+type SidebarActivityProps = {
   /** The threads ranked by what wants the user. */
   activityThreads: ActivitySections;
   sections: SidebarSections;
