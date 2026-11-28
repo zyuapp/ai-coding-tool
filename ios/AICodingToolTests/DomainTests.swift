@@ -178,14 +178,26 @@ final class DomainTests: XCTestCase {
         XCTAssertTrue(Format.archiveConsequence(running: true, restorable: false).contains("on your computer"))
     }
 
-    func testSlashMenuOpensOnlyForTheDraftsFirstWord() {
-        XCTAssertEqual(SlashCommands.query(in: "/Rev"), "rev")
-        XCTAssertEqual(SlashCommands.query(in: "/"), "")
-        XCTAssertNil(SlashCommands.query(in: "/review now"), "arguments close it")
-        XCTAssertNil(SlashCommands.query(in: "/tmp/file"), "a path is not a command")
-        XCTAssertNil(SlashCommands.query(in: "see /review"))
+    func testSlashMenuOpensForTheWordAtTheCaret() {
+        XCTAssertEqual(SlashCommands.token(in: "/Rev")?.query, "rev")
+        XCTAssertEqual(SlashCommands.token(in: "/")?.query, "")
+        XCTAssertEqual(SlashCommands.token(in: "see /rev")?.query, "rev", "mid-draft after a space")
+        XCTAssertNil(SlashCommands.token(in: "/review now"), "arguments close it")
+        XCTAssertNil(SlashCommands.token(in: "/tmp/file"), "a path is not a command")
+        XCTAssertNil(SlashCommands.token(in: "see a/b"), "a slash inside a word is not a command")
+        let draft = "fix /rev then ship"
+        let caret = draft.index(draft.startIndex, offsetBy: 8)
+        let token = SlashCommands.token(in: draft, caret: caret)
+        XCTAssertEqual(token?.query, "rev", "the caret, not the draft's end, picks the word")
+        XCTAssertNil(SlashCommands.token(in: draft, caret: draft.index(draft.startIndex, offsetBy: 3)))
         let commands = [SlashCommand(name: "code-review", description: "", argumentHint: "", aliases: ["review"]), SlashCommand(name: "visualize", description: "", argumentHint: "")]
         XCTAssertEqual(SlashCommands.matching(commands, "rev").map(\.name), ["code-review"], "an alias matches")
+        let picked = SlashCommands.inserting(commands[0], into: draft, at: token!)
+        XCTAssertEqual(picked.draft, "fix /code-review then ship")
+        XCTAssertEqual(picked.draft[picked.caret...], "then ship")
+        let atEnd = SlashCommands.inserting(commands[1], into: "see /vi", at: SlashCommands.token(in: "see /vi")!)
+        XCTAssertEqual(atEnd.draft, "see /visualize ")
+        XCTAssertEqual(atEnd.caret, atEnd.draft.endIndex)
     }
 
     func testApprovalPreviewReadsTheActionFromTheToolInput() {

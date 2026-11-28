@@ -25,13 +25,21 @@ struct CommandDiscovery: Decodable, Sendable {
     var commands: [SlashCommand]?
 }
 
+/// The `/word` the caret sits at the end of: what follows the "/", and where the token lies in the draft.
+struct SlashToken: Equatable {
+    var query: String
+    var range: Range<String.Index>
+}
+
 enum SlashCommands {
-    /// What follows the "/" that starts the draft, while it is still one word; nil once there is none.
-    static func query(in draft: String) -> String? {
-        guard draft.hasPrefix("/") else { return nil }
-        let word = draft.dropFirst()
-        guard !word.contains(where: { $0.isWhitespace || $0 == "/" }) else { return nil }
-        return word.lowercased()
+    /// The `/word` ending at the caret, or at the draft's end without one. A "/" only starts one at the
+    /// draft's start or after whitespace, which keeps paths and URLs from opening the menu.
+    static func token(in draft: String, caret: String.Index? = nil) -> SlashToken? {
+        let end = caret.flatMap { $0 <= draft.endIndex ? String.Index($0, within: draft) : nil } ?? draft.endIndex
+        let head = draft[..<end]
+        guard let slash = head.lastIndex(where: { $0 == "/" || $0.isWhitespace }), head[slash] == "/" else { return nil }
+        guard slash == draft.startIndex || draft[draft.index(before: slash)].isWhitespace else { return nil }
+        return SlashToken(query: draft[draft.index(after: slash)..<end].lowercased(), range: slash..<end)
     }
 
     /// The commands whose name or an alias starts with the query, in the computer's order.
@@ -41,6 +49,12 @@ enum SlashCommands {
         }
     }
 
-    /// The draft once a command is picked, ready for its arguments.
-    static func inserting(_ command: SlashCommand) -> String { "/\(command.name) " }
+    /// The draft with the token replaced by the picked command, and the caret after it, ready for its arguments.
+    static func inserting(_ command: SlashCommand, into draft: String, at token: SlashToken) -> (draft: String, caret: String.Index) {
+        let rest = draft[token.range.upperBound...]
+        let spaced = rest.first?.isWhitespace == true
+        let before = String(draft[..<token.range.lowerBound]) + "/\(command.name)" + (spaced ? String(rest.prefix(1)) : " ")
+        let result = before + (spaced ? rest.dropFirst() : rest)
+        return (result, result.index(result.startIndex, offsetBy: before.count))
+    }
 }

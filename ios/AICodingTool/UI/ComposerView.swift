@@ -30,6 +30,7 @@ struct ComposerView<Above: View>: View {
 
     @Environment(\.palette) private var palette
     @State private var draft = ""
+    @State private var selection: TextSelection?
     @State private var given: String?
     @State private var images: [PickedImage] = []
     @State private var tray: ComposerTray?
@@ -68,8 +69,15 @@ struct ComposerView<Above: View>: View {
     private var queueing: Bool { running && typed }
     private var canTalk: Bool { model.canDictate && !blocked }
     private var usage: MobileComposerUsage? { model.view.usage?.composer }
-    /// What follows the "/" starting the draft, when there is a menu to read.
-    private var commandQuery: String? { !blocked && commandScope != nil ? SlashCommands.query(in: draft) : nil }
+    /// The `/word` at the caret, when there is a menu to read.
+    private var commandToken: SlashToken? {
+        guard !blocked, commandScope != nil else { return nil }
+        switch selection?.indices {
+        case nil: return SlashCommands.token(in: draft)
+        case .selection(let range) where range.isEmpty: return SlashCommands.token(in: draft, caret: range.lowerBound)
+        default: return nil
+        }
+    }
 
     var body: some View {
         let summary = model.catalog.summary(settings)
@@ -114,9 +122,11 @@ struct ComposerView<Above: View>: View {
                     .fitsShortScreens()
             }
             above
-            if tray == nil, let commandQuery, let commandScope, model.commands(for: commandScope)?.isEmpty != true {
-                CommandPicker(commands: model.commands(for: commandScope), query: commandQuery) { command in
-                    draft = SlashCommands.inserting(command)
+            if tray == nil, let commandToken, let commandScope, model.commands(for: commandScope)?.isEmpty != true {
+                CommandPicker(commands: model.commands(for: commandScope), query: commandToken.query) { command in
+                    let picked = SlashCommands.inserting(command, into: draft, at: commandToken)
+                    draft = picked.draft
+                    selection = TextSelection(insertionPoint: picked.caret)
                     commandsPicked += 1
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -149,8 +159,8 @@ struct ComposerView<Above: View>: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: heard)
         .sensoryFeedback(.selection, trigger: talkCancelling)
         .sensoryFeedback(.selection, trigger: commandsPicked)
-        .animation(.touch, value: commandQuery == nil)
-        .onChange(of: commandQuery == nil || !model.live ? nil : commandScope) { _, scope in
+        .animation(.touch, value: commandToken == nil)
+        .onChange(of: commandToken == nil || !model.live ? nil : commandScope) { _, scope in
             if let scope { model.readCommands(for: scope) }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -247,7 +257,7 @@ struct ComposerView<Above: View>: View {
                 }
             }
             if !blocked {
-                TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, axis: .vertical)
+                TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: $selection, axis: .vertical)
                     .lineLimit(1...7)
                     .focused($focused)
                     .foregroundStyle(palette.ink)
