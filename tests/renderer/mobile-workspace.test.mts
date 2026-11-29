@@ -6,16 +6,15 @@ import { executeWorkspaceInput } from "../../src/application/workspace-execution
 import { emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { NEW_THREAD_DRAFT } from "../../src/application/state/composer.ts";
-import { answerMobileRequest, MOBILE_DRAFT_BUSY, MOBILE_EDIT_LATE, MOBILE_EDIT_MARGIN_MS, MOBILE_EDIT_TOO_LATE, MOBILE_EDIT_WAIT_MS, MOBILE_NO_CHECKOUT, MOBILE_NO_COMMANDS, MOBILE_QUEUED_NOT_WORDS, MOBILE_REFUSED, nextMobileUpdate, noMobileView, type MobileBridgeHost } from "../../src/host/mobile-bridge.ts";
+import { answerMobileRequest, MOBILE_DRAFT_BUSY, MOBILE_DRAFT_LEFT, MOBILE_EDIT_LATE, MOBILE_EDIT_MARGIN_MS, MOBILE_EDIT_TOO_LATE, MOBILE_EDIT_WAIT_MS, MOBILE_NO_CHECKOUT, MOBILE_NO_COMMANDS, MOBILE_QUEUED_NOT_WORDS, MOBILE_REFUSED, nextMobileUpdate, noMobileView, type MobileBridgeHost } from "../../src/host/mobile-bridge.ts";
 import { QUEUED_NOT_YOURS, QUEUED_SENT } from "../../src/application/state/runs.ts";
 import { emptyMobileServerState, type MobileServerState, type MobileSessionView } from "../../src/domain/mobile.ts";
-import type { MobileRequest, MobileView } from "../../src/contracts/mobile.ts";
+import type { MobileCommand, MobileRequest, MobileView } from "../../src/contracts/mobile.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED } from "../../src/contracts/computer-capabilities.ts";
 import { activeRun, required } from "../application/workspace-reducer-fixtures.mts";
 import { projectMobileView } from "../../src/application/mobile-projection.ts";
-import { attachmentSendFor } from "../../src/application/composer-attachments.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -121,6 +120,7 @@ for (const [kind, text] of [["with words", "From my phone"], ["photo-only", unde
     }));
     assert.equal(response.ok, true);
     assert.deepEqual(driver.inputs, [{ type: "view.set-prompt", prompt: text ?? "" }, { type: "attachments.send", attachments: [PHOTO] }]);
+    assert.equal(projectMobileView(driver.current(), NOW).draft?.starting, text ?? "", "the phone was shown nothing of the message on its way");
 
     const started = written(driver.current());
     const thread = required(started.threads[0]);
@@ -161,15 +161,22 @@ test("a phone's images to a thread carry their words and leave the desktop's dra
   assert.equal(driver.current().prompts["task-1"], "typed on the desktop");
 });
 
-test("a phone's photo-only send names its words, so it never waits on the desktop's draft", async () => {
-  const driver = host(workspace({ threads: [task("task-1")], currentId: "task-1" }));
-  const response = await answerMobileRequest(driver.bridge, request({
-    type: "mobile.request", requestId: "req-1", sessionId: "session-1", op: "command",
-    command: { type: "attachments.send", attachments: [{ id: "photo", source: "data:image/png;base64,AQID", annotations: [] }] },
-  }));
-  assert.equal(response.ok, true);
-  assert.deepEqual(driver.inputs, [{ type: "attachments.send", text: "", attachments: [{ id: "photo", source: "data:image/png;base64,AQID", annotations: [] }] }]);
-  assert.equal(attachmentSendFor(driver.current().attachmentSends).draftKey, undefined);
+test("what a phone asks of the new thread's draft never falls to a thread the computer has since opened", async () => {
+  const opened = workspace({ threads: [task("task-1")], currentId: "task-1", prompts: { "task-1": "typed on the desktop" } });
+  const driver = host(opened);
+  const asked: MobileCommand[] = [
+    { type: "task.set-role", role: "coordinator" },
+    { type: "task.set-policy", policy: "autonomous" },
+    { type: "view.set-prompt", prompt: "For a new thread" },
+    { type: "task.send" },
+    { type: "attachments.send", text: "For a new thread", attachments: [PHOTO] },
+  ];
+  for (const command of asked) {
+    const response = await answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: command.type, sessionId: "session-1", op: "command", command }));
+    assert.equal(!response.ok && response.message, MOBILE_DRAFT_LEFT, `${command.type} reached the thread the computer had open`);
+  }
+  assert.deepEqual(driver.inputs, []);
+  assert.equal(driver.current(), opened);
 });
 
 test("the settings screen's commands describe the bridge's work and never do it", () => {

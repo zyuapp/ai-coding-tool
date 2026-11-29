@@ -114,11 +114,12 @@ final class PhoneConnection {
         settle?.cancel()
     }
 
-    /// Answers with the id the computer acknowledges the command by. `words` ride with an edit until the computer answers it.
+    /// Answers with the id the computer acknowledges the command by. `words` ride with an edit until the
+    /// computer answers it, and `draft` with a new thread's send in case the computer turns it down.
     @discardableResult
-    func send(_ command: PhoneCommand, words: String? = nil) -> String {
+    func send(_ command: PhoneCommand, words: String? = nil, draft: String? = nil) -> String {
         let requestId = UUID().uuidString.lowercased()
-        dispatch(.dispatch(requestId: requestId, command: command, at: Self.now, words: words))
+        dispatch(.dispatch(requestId: requestId, command: command, at: Self.now, words: words, draft: draft))
         return requestId
     }
 

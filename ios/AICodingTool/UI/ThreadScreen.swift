@@ -214,17 +214,14 @@ struct ThreadScreen: View {
             .animation(.glide, value: thread.background?.contains(where: \.live) == true)
         } else if let draft {
             VStack(spacing: 0) {
-                DraftWelcome(engine: model.catalog.engineLabel(draft.settings.engine), computer: model.state.computerName, project: draft.projectName, recent: recent(in: draft.projectId)) { thread in
-                    model.openThread(thread.id, title: thread.title, project: thread.projectName)
-                }
-                ComposerView(model: model, draftKey: "draft", running: false, settings: draft.settings, question: nil, returned: draftReturned, onSend: { text, sources in
-                    if sources.isEmpty {
-                        model.send(.setPrompt(text))
-                        model.send(.send(nil, text: nil))
-                    } else {
-                        model.send(.sendImages(nil, text: text, sources: sources))
+                if let words = draft.starting {
+                    DraftStarting(words: words)
+                } else {
+                    DraftWelcome(engine: model.catalog.engineLabel(draft.settings.engine), computer: model.state.computerName, project: draft.projectName, recent: recent(in: draft.projectId)) { thread in
+                        model.openThread(thread.id, title: thread.title, project: thread.projectName)
                     }
-                }, onSteer: nil, onStop: nil, onAnswer: nil, quick: QuickSettings(locked: false, onPolicy: { model.send(.setPolicy(nil, policy: $0)) }, onModel: { model.send(.setModel(nil, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(nil, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(nil, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: nil, checkout: "|\(draft.projectId ?? "")", engine: draft.settings.engine)) {
+                }
+                ComposerView(model: model, draftKey: "draft", running: false, settings: draft.settings, question: nil, returned: draftReturned, onSend: { model.sendDraft($0, sources: $1) }, onSteer: nil, onStop: nil, onAnswer: nil, quick: QuickSettings(locked: false, onPolicy: { model.send(.setPolicy(nil, policy: $0)) }, onModel: { model.send(.setModel(nil, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(nil, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(nil, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: nil, checkout: "|\(draft.projectId ?? "")", engine: draft.settings.engine)) {
                     StartOptions(draft: draft, onPickProject: { sheet = .project }, onPickPlace: { sheet = .startIn }, onCoordinate: { model.send(.setCoordinator(nil, $0)) })
                 }
             }
@@ -332,6 +329,26 @@ struct ThreadScreen: View {
             try? await Task.sleep(for: .milliseconds(350))
             sheet = next
         }
+    }
+}
+
+/// A new thread's first message on its way: sent, with its thread yet to start on the computer.
+private struct DraftStarting: View {
+    var words: String
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                MessageView(message: MobileMessage(kind: "user", text: words, at: 0), answer: false)
+                WorkingLine(label: "Starting")
+            }
+            .padding(.horizontal, Space.page)
+            .padding(.top, Space.m)
+            .padding(.bottom, Space.l)
+        }
+        .defaultScrollAnchor(.top, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

@@ -448,20 +448,21 @@ private struct QueuedRow: View {
     }
 }
 
-/// The line under a transcript while its thread works.
+/// The line under a transcript while its thread works, or is on its way to.
 struct WorkingLine: View {
+    var label = "Working"
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(spacing: Space.s) {
             Spinner(size: 13, color: palette.accent)
-            Text("Working")
+            Text(label)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(palette.muted)
                 .shimmer(palette.ink)
         }
         .padding(.vertical, Space.xs)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Working")
+        .accessibilityLabel(label)
     }
 }

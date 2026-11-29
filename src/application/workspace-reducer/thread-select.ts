@@ -56,11 +56,18 @@ function historyAtIn(edit: NavigationEdit, index: number): NavigationEdit {
   return new NavigationChange({ ...edit.view, historyIndex: index });
 }
 
-/** No thread on screen, and a fresh draft in `projectId`, in the checkout it names if any, with nothing else of the last draft's placement. */
+/**
+ * No thread on screen, and a fresh draft in `projectId`, in the checkout it names if any, with nothing
+ * else of the last draft's placement. A draft on screen that is pointed somewhere else is the same
+ * draft, so it keeps the part its thread was given.
+ */
 export function freshDraftIn(edit: NavigationEdit, projectId: string | null, worktreeId: string | null, folder: string | undefined): NavigationEdit {
+  const { view } = edit;
+  const repointed = view.currentId === null && (projectId !== view.draftProjectId || worktreeId !== view.draftWorktreeId);
   return new NavigationChange({
-    ...edit.view, currentId: null, draftProjectId: projectId, draftBranch: null, draftWorktree: false, draftWorktreeId: worktreeId, draftRole: null,
-    lastFolder: folder ?? edit.view.lastFolder,
+    ...view, currentId: null, draftProjectId: projectId, draftBranch: null, draftWorktree: false, draftWorktreeId: worktreeId,
+    draftRole: repointed ? view.draftRole : null,
+    lastFolder: folder ?? view.lastFolder,
   });
 }
 

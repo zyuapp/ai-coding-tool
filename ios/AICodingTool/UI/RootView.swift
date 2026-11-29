@@ -27,6 +27,7 @@ struct RootView: View {
             }
             .onChange(of: model.live) { _, _ in model.reconsiderOpening() }
             .onChange(of: model.state.refill?.requestId) { _, _ in model.takeRefill() }
+            .onChange(of: model.state.returned?.requestId) { _, _ in model.takeReturned() }
     }
 
     @ViewBuilder private var content: some View {

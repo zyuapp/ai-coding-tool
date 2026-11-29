@@ -7,7 +7,7 @@ import type { WorkspaceCommandResult } from "../contracts/workspace-result.js";
 import type { AppCommand } from "../contracts/commands.js";
 import type { CommandDiscoveryResult } from "../contracts/ipc.js";
 import { isMobileQuery, isMobileRequest, type MobileQuery, type MobileRequest, type MobileResponse, type MobileView, type MobileViewUpdate } from "../contracts/mobile.js";
-import { isPhoneCommand, isWorkspaceViewInput } from "../contracts/workspace-view-input.js";
+import { commandTakesThread, isPhoneCommand, isWorkspaceViewInput } from "../contracts/workspace-view-input.js";
 import type { RuntimeDesktop } from "./runtime-desktop.js";
 import type { MobileServerState } from "../domain/mobile.js";
 import { threadWorkspaceId, threadWorkspaceRoot } from "../application/thread-location.js";
@@ -176,9 +176,22 @@ async function answerEdit(host: MobileBridgeHost, command: Extract<AppCommand, {
 /** What a phone is refused with when it sends from the new thread's draft before the last send from there has started. */
 export const MOBILE_DRAFT_BUSY = "The last message from this new thread is still on its way. Send again once its thread opens.";
 
-/** Whether a phone's command writes or sends the new thread's draft, which the computer has open. */
-function touchesDraft(state: WorkspaceState, command: AppCommand): boolean {
-  if (promptKey(state) !== NEW_THREAD_DRAFT) return false;
+/** What a phone is refused with when what it asked of the new thread's draft arrives after the computer opened a thread. */
+export const MOBILE_DRAFT_LEFT = "Your computer opened another thread. Start the new thread again.";
+
+/**
+ * Whether a phone's command is for the new thread's draft. A phone names the thread in everything it
+ * asks of one, so a command naming none was asked of the draft, and never falls to whichever thread
+ * the computer has open by the time it arrives. A send with its own words starts a thread wherever
+ * the computer stands.
+ */
+function forDraft(command: AppCommand): boolean {
+  if (!commandTakesThread(command.type) || (command as { taskId?: string }).taskId !== undefined) return false;
+  return !(command.type === "task.send" && command.text !== undefined);
+}
+
+/** Whether a phone's command writes or sends the new thread's draft. */
+function touchesDraft(command: AppCommand): boolean {
   if (command.type === "view.set-prompt" || command.type === "attachments.send") return command.taskId === undefined;
   return command.type === "task.send" && command.taskId === undefined && command.text === undefined;
 }
@@ -193,9 +206,9 @@ function draftSending(state: WorkspaceState): boolean {
  * One from the new thread's draft goes as the composer's own draft send does: its words become the
  * draft's, so the thread starts where the draft points and opens once it runs.
  */
-function phoneCommands(state: WorkspaceState, command: AppCommand): AppCommand[] {
+function phoneCommands(command: AppCommand): AppCommand[] {
   if (command.type !== "attachments.send") return [command];
-  if (command.taskId === undefined && promptKey(state) === NEW_THREAD_DRAFT) {
+  if (command.taskId === undefined) {
     const { text, ...send } = command;
     return [{ type: "view.set-prompt", prompt: text ?? "" }, send];
   }
@@ -221,13 +234,14 @@ export async function answerMobileRequest(host: MobileBridgeHost, request: Mobil
     const taskId = "taskId" in request.command ? request.command.taskId : undefined;
     if (taskId !== undefined && !phoneReachesThread(host.state(), taskId)) return failed(`No thread has the ID ${taskId}.`);
     /** The draft holds one send's words, so nothing may rewrite or send it until the last send from it has started. */
-    if (touchesDraft(host.state(), request.command) && draftSending(host.state())) return failed(MOBILE_DRAFT_BUSY);
+    if (forDraft(request.command) && promptKey(host.state()) !== NEW_THREAD_DRAFT) return failed(MOBILE_DRAFT_LEFT);
+    if (touchesDraft(request.command) && draftSending(host.state())) return failed(MOBILE_DRAFT_BUSY);
     if (request.command.type === "task.edit-queued") {
       const edited = await answerEdit(host, request.command, request.answerBy);
       if (!edited.ok) return failed(edited.message);
       return ok(projectMobileView(host.state(), Date.now()));
     }
-    for (const command of phoneCommands(host.state(), request.command)) {
+    for (const command of phoneCommands(request.command)) {
       const execution = host.execute(command);
       const accepted = execution.accepted instanceof Promise ? await execution.accepted : execution.accepted;
       if (!accepted.ok) return failed(accepted.message);

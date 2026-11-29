@@ -382,6 +382,8 @@ struct MobileDraftView: Codable, Equatable, Sendable {
     var worktrees: [MobileWorktreeChoice]
     /// Whether the project has a repository, which is what a checkout is cut from.
     var canWorktree: Bool
+    /// The words of a first message sent from here whose thread has yet to start. Absent from older desktops.
+    var starting: String?
 }
 
 /// The desktop's theme as a phone can wear it: the family's dark and light faces, and which of them

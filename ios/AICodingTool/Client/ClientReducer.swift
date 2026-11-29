@@ -37,6 +37,8 @@ struct OutboxEntry: Codable, Equatable, Sendable {
     var instance: String?
     /// An edit's words, which go back to the thread's draft once the computer says the message left its queue.
     var words: String?
+    /// The words a new thread's send starts it with, which the prompt before it carried to the computer.
+    var draft: String?
 }
 
 /// Words the computer took out of a queue, for the draft of the thread they came from.
@@ -51,6 +53,8 @@ struct ReturnedCommand: Equatable, Sendable {
     var requestId: String
     var command: PhoneCommand
     var message: String
+    /// The words a new thread's send was to start it with, which the command itself does not carry.
+    var draft: String?
 }
 
 struct MobileClientState: Equatable, Sendable {
@@ -100,7 +104,7 @@ enum MobileClientEvent: Sendable {
     case received(MobileServerMessage)
     case skipped(sequence: Int)
     case closed
-    case dispatch(requestId: String, command: PhoneCommand, at: Double, words: String? = nil)
+    case dispatch(requestId: String, command: PhoneCommand, at: Double, words: String? = nil, draft: String? = nil)
     case remind
     case settled
     case wake(stale: Bool)
@@ -202,8 +206,8 @@ enum MobileClient {
             return (next, [])
         case .closed:
             return closed(state)
-        case .dispatch(let requestId, let command, let at, let words):
-            return dispatch(state, requestId: requestId, command: command, at: at, words: words)
+        case .dispatch(let requestId, let command, let at, let words, let draft):
+            return dispatch(state, requestId: requestId, command: command, at: at, words: words, draft: draft)
         case .remind:
             return state.connection == .live ? flush(state, owed: state.outbox.filter(\.sent)) : (state, [])
         case .settled:
@@ -263,7 +267,7 @@ enum MobileClient {
         return (next, [.connect(delayMs: backoffDelay(next.attempt))])
     }
 
-    private static func dispatch(_ state: MobileClientState, requestId: String, command: PhoneCommand, at: Double, words: String?) -> (MobileClientState, [MobileClientEffect]) {
+    private static func dispatch(_ state: MobileClientState, requestId: String, command: PhoneCommand, at: Double, words: String?, draft: String?) -> (MobileClientState, [MobileClientEffect]) {
         let live = state.connection == .live
         let kept = live || command.kind.map(viewCommands.contains) != true ? state.outbox : withoutTrailingMoves(state.outbox)
         var next = state
@@ -271,7 +275,7 @@ enum MobileClient {
             next.notice = "Too much is already waiting for your computer. Wait for it to catch up."
             return (next, [])
         }
-        let entry = OutboxEntry(requestId: requestId, command: command, sent: live, queuedAt: at, writes: live ? 1 : 0, instance: live ? state.instance : nil, words: words)
+        let entry = OutboxEntry(requestId: requestId, command: command, sent: live, queuedAt: at, writes: live ? 1 : 0, instance: live ? state.instance : nil, words: words, draft: draft)
         next.outbox = kept + [entry]
         return (next, live ? [.send(.command(requestId: requestId, command: command))] : [])
     }
@@ -382,12 +386,11 @@ enum MobileClient {
     }
 
     /// Hands the last of `dropped` back to the screen that sent it, so a card waiting on it lets go and
-    /// words come back. A draft's send carries no words of its own, so it never hides the refusal of
-    /// the words that went just before it.
+    /// words come back. A new thread's send comes back with the words it was to start with.
     private static func givenBack(_ state: MobileClientState, _ dropped: [OutboxEntry], message: String) -> MobileClientState {
-        guard let last = dropped.last(where: { !($0.command.kind == .taskSend && $0.command.taskId == nil && $0.command.text == nil) }) else { return state }
+        guard let last = dropped.last else { return state }
         var next = state
-        next.returned = ReturnedCommand(requestId: last.requestId, command: last.command, message: message)
+        next.returned = ReturnedCommand(requestId: last.requestId, command: last.command, message: message, draft: last.draft)
         return next
     }
 

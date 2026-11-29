@@ -38,6 +38,7 @@ final class PhoneModel {
     /// Unsent words by thread, kept for as long as the app runs.
     @ObservationIgnored private var drafts: [String: String] = [:]
     @ObservationIgnored private var refilledFrom: String?
+    @ObservationIgnored private var returnedFrom: String?
     /// The draft last filled from outside its composer, so a composer showing it reads it again, and
     /// takes the keyboard when the words are ones to rewrite.
     private(set) var refilled: (id: UUID, key: String, focus: Bool)?
@@ -296,6 +297,35 @@ final class PhoneModel {
         let typed = draft(for: key).trimmingCharacters(in: .whitespacesAndNewlines)
         keepDraft(typed.isEmpty ? words : "\(typed) \(words)", for: key)
         refilled = (UUID(), key, false)
+    /// Starts a new thread from the draft the computer has open. Words alone become the draft's own and
+    /// are sent as it; pictures carry their words with them.
+    func sendDraft(_ text: String, sources: [String]) {
+        guard sources.isEmpty else {
+            send(.sendImages(nil, text: text, sources: sources))
+            return
+        }
+        send(.setPrompt(text))
+        connection.send(.send(nil, text: nil), draft: text)
+    }
+
+    /// Words the computer turned down go back to the draft they left, whichever screen is showing,
+    /// unless something has been typed there since.
+    func takeReturned() {
+        guard let returned = state.returned, returned.requestId != returnedFrom else { return }
+        returnedFrom = returned.requestId
+        let command = returned.command
+        let words: String? = switch command.kind {
+        case .viewSetPrompt: command.taskId == nil ? command.json["prompt"]?.stringValue : nil
+        case .taskSend: command.text ?? returned.draft
+        case .attachmentsSend: command.text
+        default: nil
+        }
+        let key = command.taskId ?? "draft"
+        guard let words, !words.isEmpty, draft(for: key).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        keepDraft(words, for: key)
+        refilled = (UUID(), key, false)
+    }
+
     }
 
     /// A queued message on its way out of the queue. The edit is kept with the outbox, so it outlives

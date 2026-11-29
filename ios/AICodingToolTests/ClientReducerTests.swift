@@ -153,11 +153,13 @@ final class ClientReducerTests: XCTestCase {
         XCTAssertEqual(live.returned?.requestId, "allow")
     }
 
-    func testDraftSendRefusalKeepsTheWordsBeforeIt() {
-        var state = run(paired(), [.dispatch(requestId: "words", command: .setPrompt("hello"), at: 1), .dispatch(requestId: "go", command: .send(nil, text: nil), at: 1)]).0
-        state = run(state, [.received(.ack(sequence: 2, requestId: "words", ok: false, message: "Busy.")), .received(.ack(sequence: 3, requestId: "go", ok: false, message: "Busy."))]).0
-        XCTAssertEqual(state.returned?.requestId, "words")
-        XCTAssertEqual(state.notice, "Busy.")
+    func testRefusedDraftSendComesBackWithItsWords() {
+        let sent = run(paired(), [.dispatch(requestId: "words", command: .setPrompt("hello"), at: 1), .dispatch(requestId: "go", command: .send(nil, text: nil), at: 1, draft: "hello")]).0
+        let both = run(sent, [.received(.ack(sequence: 2, requestId: "words", ok: false, message: "Busy.")), .received(.ack(sequence: 3, requestId: "go", ok: false, message: "Busy."))]).0
+        XCTAssertEqual(both.returned?.draft, "hello")
+        XCTAssertEqual(both.notice, "Busy.")
+        let sendOnly = run(sent, [.received(.ack(sequence: 2, requestId: "words", ok: true, message: "")), .received(.ack(sequence: 3, requestId: "go", ok: false, message: "Moved."))]).0
+        XCTAssertEqual(sendOnly.returned?.draft, "hello")
     }
 
     func testRestartHandsBackWhatItDropped() {

@@ -65,6 +65,11 @@ export function commandLeaves(type: AppCommand["type"]): boolean {
   return declarations[type].leaves === true;
 }
 
+/** Whether a command may name the thread it acts on, which one naming none leaves to whatever is on screen. */
+export function commandTakesThread(type: AppCommand["type"]): boolean {
+  return Object.hasOwn(declarations[type].fields, "taskId");
+}
+
 /** The wire advertises the same actions and fields this validator accepts. New optional fields
  * become capabilities automatically; a changed meaning needs a new field or command name. */
 export function workspaceCommandDefinitions(): ReadonlyArray<{ type: AppCommand["type"]; fields: readonly string[] }> {

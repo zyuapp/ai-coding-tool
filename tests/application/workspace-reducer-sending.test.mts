@@ -736,6 +736,7 @@ test("a draft made a coordinator starts as one, and the next draft starts withou
   const external = reduce(drafted, { type: "task.send", text: "Look into it", attachments: [] });
   assert.equal(external.state.pendingRuns[effectAt(external, "resolve-run-workspace").pendingId].role, undefined, "a send that is not the composer's own leaves the draft's role alone");
   assert.equal(reduce(drafted, { type: "task.new" }).state.draftRole, null, "a new draft starts without a role");
+  assert.equal(reduce(drafted, { type: "task.new", projectId: "project-1" }).state.draftRole, "coordinator", "pointing the draft at another project took its role away");
 });
 
 test("another thread's message to an archived thread is refused, here or from a paired computer", () => {

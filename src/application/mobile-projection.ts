@@ -14,6 +14,8 @@ import { computerOfThread } from "./computers.js";
 import { selectedComputer, type PairedComputer } from "./state/computers.js";
 import { isUsersOwn } from "../domain/message-origin.js";
 import { drainingQueued } from "./state/runs.js";
+import { NEW_THREAD_DRAFT } from "./state/composer.js";
+import { attachmentSendFor } from "./composer-attachments.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
 import { describeToolCall } from "../domain/tool-call.js";
 import { deliveryLabel, isCoordinator } from "../domain/coordination.js";
@@ -217,7 +219,7 @@ export function projectMobileView(state: WorkspaceState, at: number): MobileView
     usage: projectMobileUsage(state, view, at),
     archived: workspaceViewCollections(state).archivedThreads.length,
     thread,
-    draft: thread ? null : projectMobileDraft(view),
+    draft: thread ? null : projectMobileDraft(state, view),
     error: state.actionError,
   };
 }
@@ -300,8 +302,9 @@ function rankGroup(entries: MobileThreadEntry[], threadsById: Map<string, Thread
 }
 
 /** What the desktop's empty composer is pointed at, which is all a thread yet to exist amounts to. */
-function projectMobileDraft(view: ReturnType<typeof deriveView>): MobileDraftView {
+function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriveView>): MobileDraftView {
   const project = view.currentProject;
+  const starting = draftStarting(state);
   return {
     projectId: project?.id ?? null,
     projectName: project ? projectName(project) : null,
@@ -310,7 +313,16 @@ function projectMobileDraft(view: ReturnType<typeof deriveView>): MobileDraftVie
     worktreeName: view.draftWorktreeName,
     worktrees: view.draftWorktreeChoices,
     canWorktree: Boolean(project?.workspaceId),
+    ...(starting === undefined ? {} : { starting: clipText(starting, MOBILE_MESSAGE_TEXT_LIMIT) }),
   };
+}
+
+/** The words of the draft's first message while it is on its way: its pictures being written out, or its run finding where to start. */
+function draftStarting(state: WorkspaceState): string | undefined {
+  const pending = Object.values(state.pendingRuns).find((run) => run.draftKey === NEW_THREAD_DRAFT);
+  if (pending) return pending.text;
+  const send = attachmentSendFor(state.attachmentSends);
+  return send.busy && send.draftKey === NEW_THREAD_DRAFT ? state.prompts[NEW_THREAD_DRAFT] ?? "" : undefined;
 }
 
 function locationOf(view: ReturnType<typeof deriveView>): MobileLocation {

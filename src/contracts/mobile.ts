@@ -312,6 +312,8 @@ export type MobileDraftView = {
   worktrees: MobileWorktreeChoice[];
   /** Whether the project has a repository, which is what a checkout is cut from. */
   canWorktree: boolean;
+  /** The words of a first message sent from here whose thread has yet to start. Absent from older desktops. */
+  starting?: string;
 };
 
 /**
