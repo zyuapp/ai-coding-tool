@@ -234,8 +234,8 @@ export async function answerMobileRequest(host: MobileBridgeHost, request: Mobil
     if (!isPhoneCommand(request.command) || !isWorkspaceViewInput(request.command)) return failed(MOBILE_REFUSED);
     const taskId = "taskId" in request.command ? request.command.taskId : undefined;
     if (taskId !== undefined && !phoneReachesThread(host.state(), taskId)) return failed(`No thread has the ID ${taskId}.`);
-    /** The draft holds one send's words, so nothing may rewrite or send it until the last send from it has started. */
     if (forDraft(request.command) && promptKey(host.state()) !== NEW_THREAD_DRAFT) return failed(MOBILE_DRAFT_LEFT);
+    /** The draft holds one send's words, so nothing may rewrite or send it until the last send from it has started. */
     if (touchesDraft(request.command) && draftSending(host.state())) return failed(MOBILE_DRAFT_BUSY);
     if (request.command.type === "task.edit-queued") {
       const edited = await answerEdit(host, request.command, request.answerBy);

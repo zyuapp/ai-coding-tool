@@ -297,11 +297,6 @@ final class PhoneModel {
         }
     }
 
-    /// Spoken words follow whatever that draft holds, whether or not its thread is still on screen.
-    func addSpokenWords(_ words: String, to key: String) {
-        let typed = draft(for: key).trimmingCharacters(in: .whitespacesAndNewlines)
-        keepDraft(typed.isEmpty ? words : "\(typed) \(words)", for: key)
-        refilled = (UUID(), key, false)
     /// Starts a new thread from the draft the computer has open. Words alone become the draft's own and
     /// are sent as it; pictures carry their words with them.
     func sendDraft(_ text: String, sources: [String]) {
@@ -331,6 +326,11 @@ final class PhoneModel {
         refilled = (UUID(), key, false)
     }
 
+    /// Spoken words follow whatever that draft holds, whether or not its thread is still on screen.
+    func addSpokenWords(_ words: String, to key: String) {
+        let typed = draft(for: key).trimmingCharacters(in: .whitespacesAndNewlines)
+        keepDraft(typed.isEmpty ? words : "\(typed) \(words)", for: key)
+        refilled = (UUID(), key, false)
     }
 
     /// A queued message on its way out of the queue. The edit is kept with the outbox, so it outlives
