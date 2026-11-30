@@ -27,7 +27,7 @@ func talkBarHeight(_ level: Float, tallest: CGFloat) -> CGFloat {
 
 /// Stands where the composer's settings were while dictation is listening or being written down: the
 /// elapsed time, the voice as a wave flowing toward the microphone, and what letting go will do.
-/// Hands-free, it leads with the button that cancels.
+/// Hands-free, or once writing down has taken more than a moment, it leads with the button that cancels.
 struct TalkStrip: View {
     var phase: TalkPhase
     var levels: [Float]
@@ -40,13 +40,15 @@ struct TalkStrip: View {
 
     @Environment(\.palette) private var palette
     @State private var pulse = false
+    @State private var slow = false
 
     var body: some View {
         let listening = phase != .transcribing
         let freed = handsFree && listening
+        let leaving = freed || (!listening && slow)
         let tint = cancelling ? palette.danger : listening ? palette.accent : palette.muted
         HStack(spacing: 10) {
-            if freed {
+            if leaving {
                 Button(action: onCancel) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.bold))
@@ -99,10 +101,16 @@ struct TalkStrip: View {
                     .transition(.opacity)
             }
         }
-        .padding(.leading, freed ? -6 : 6)
+        .padding(.leading, leaving ? -6 : 6)
         .frame(minHeight: 44)
-        .animation(.touch, value: freed)
-        .accessibilityElement(children: freed ? .contain : .combine)
+        .animation(.touch, value: leaving)
+        .task(id: listening) {
+            slow = false
+            guard !listening else { return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { slow = true }
+        }
+        .accessibilityElement(children: leaving ? .contain : .combine)
         .accessibilityLabel(!listening ? "Writing down what you said" : freed ? "Listening hands-free" : "Listening. Let go to add the words to your message, or swipe up to cancel.")
     }
 

@@ -55,6 +55,8 @@ struct ComposerView<Above: View>: View {
     @State private var talkHeld = false
     /// A tap left the microphone listening, until the next press adds the words.
     @State private var talkHandsFree = false
+    /// Names the recording being written down, so words for one that was dropped change nothing.
+    @State private var talkRound = 0
     @State private var pressedAt = Date.distantPast
     @State private var commandsPicked = 0
     @GestureState private var pressing = false
@@ -204,7 +206,7 @@ struct ComposerView<Above: View>: View {
         .onDisappear {
             shown = false
             focused = false
-            if talk == .starting || talk == .listening { cancelTalk() }
+            cancelTalk()
         }
         .onChange(of: draft) { old, text in
             if let lastSent, Date().timeIntervalSince(lastSent.at) < 3, text.trimmingCharacters(in: .whitespacesAndNewlines) == lastSent.text {
@@ -278,7 +280,7 @@ struct ComposerView<Above: View>: View {
             }
             HStack(spacing: 8) {
                 if talk.active {
-                    TalkStrip(phase: talk, levels: recorder.levels, startedAt: recorder.startedAt, cancelling: talkCancelling, handsFree: talkHandsFree, held: talkHeld, onCancel: cancelTalk)
+                    TalkStrip(phase: talk, levels: recorder.levels, startedAt: recorder.startedAt, cancelling: talkCancelling, handsFree: talkHandsFree, held: talkHeld, onCancel: talk == .transcribing ? forgetWords : cancelTalk)
                 }
                 if !blocked && !talk.active {
                     Button {
@@ -584,9 +586,12 @@ struct ComposerView<Above: View>: View {
         }
         unanimated { talk = .starting }
         Dictation.finish()
+        model.prepareDictation()
         Task { @MainActor in
             do {
                 try await recorder.start()
+            } catch is CancellationError {
+                return
             } catch {
                 talk = .idle
                 talkNote = error.localizedDescription
@@ -599,12 +604,20 @@ struct ComposerView<Above: View>: View {
         }
     }
 
+    /// Drops a recording still being heard. One already being written down keeps its words.
     private func cancelTalk() {
         if talkHandsFree { return unanimated { talkHandsFree = false; cancelTalk() } }
-        guard talk.active else { return }
+        guard talk == .starting || talk == .listening else { return }
         if talk == .listening { recorder.cancel() }
         talk = .idle
         talkCancelling = false
+    }
+
+    /// Stops waiting for the words being written down, and drops them when they arrive.
+    private func forgetWords() {
+        guard talk == .transcribing else { return }
+        talkRound += 1
+        talk = .idle
     }
 
     /// The computer writes down what was heard, and the words follow whatever was typed, to be sent with
@@ -613,13 +626,21 @@ struct ComposerView<Above: View>: View {
     private func finishTalking(then how: ((String, [String]) -> Void)? = nil) {
         talkCancelling = false
         talkHandsFree = false
-        guard let wav = recorder.stop() else { talk = .idle; return }
+        guard recorder.recording else { talk = .idle; return }
         talk = .transcribing
+        talkRound += 1
+        let round = talkRound
         let key = draftKey
         Task { @MainActor in
-            defer { talk = .idle }
             do {
+                guard let wav = await recorder.stop() else {
+                    if round == talkRound { talk = .idle }
+                    return
+                }
+                guard round == talkRound else { return }
                 let words = try await model.transcribe(wav).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard round == talkRound else { return }
+                talk = .idle
                 guard !words.isEmpty else {
                     talkNote = "Didn't catch anything."
                     return
@@ -629,6 +650,8 @@ struct ComposerView<Above: View>: View {
                 draft = model.draft(for: key)
                 commit(how)
             } catch {
+                guard round == talkRound else { return }
+                talk = .idle
                 talkNote = error.localizedDescription
             }
         }

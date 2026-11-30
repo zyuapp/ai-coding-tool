@@ -691,6 +691,7 @@ enum MobileQuery: Equatable, Sendable {
     case thread(taskId: String)
     case history(taskId: String, before: Int)
     case transcribe(audio: String)
+    case listening
     case image(taskId: String, messageId: String, href: String, preview: Bool?)
     case archived
     case commands(taskId: String?)
@@ -703,6 +704,7 @@ enum MobileQuery: Equatable, Sendable {
         case .thread(let taskId): JSONValue.fields(["kind": .string("thread"), "taskId": JSONValue.string(taskId)])
         case .history(let taskId, let before): JSONValue.fields(["kind": .string("history"), "taskId": JSONValue.string(taskId), "before": JSONValue.number(Double(before))])
         case .transcribe(let audio): JSONValue.fields(["kind": .string("transcribe"), "audio": JSONValue.string(audio)])
+        case .listening: JSONValue.fields(["kind": .string("listening")])
         case .image(let taskId, let messageId, let href, let preview): JSONValue.fields(["kind": .string("image"), "taskId": JSONValue.string(taskId), "messageId": JSONValue.string(messageId), "href": JSONValue.string(href), "preview": preview.map { JSONValue.bool($0) }])
         case .archived: JSONValue.fields(["kind": .string("archived")])
         case .commands(let taskId): JSONValue.fields(["kind": .string("commands"), "taskId": taskId.map { JSONValue.string($0) }])

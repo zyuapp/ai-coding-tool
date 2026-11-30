@@ -33,7 +33,8 @@ const SLACK_PX = 24;
 /**
  * The microphone button's press: it listens from the moment it goes down. Letting go over the button
  * after a hold writes the words into the draft; letting go after a tap keeps listening hands-free,
- * until the next press writes them. Letting go away from it, or Escape, drops the recording.
+ * until the next press writes them. Letting go away from it, or Escape, drops the recording, also while
+ * it is being written down.
  */
 function useTalkPress(dictation: ComposerDictation | undefined) {
   const holding = useRef(false);
@@ -56,8 +57,7 @@ function useTalkPress(dictation: ComposerDictation | undefined) {
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
-      const phase = latest.current?.phase;
-      if (!holding.current && (!phase || phase === "transcribing")) return;
+      if (!holding.current && !latest.current?.phase) return;
       event.preventDefault();
       event.stopPropagation();
       if (holding.current) end(false);
@@ -202,9 +202,10 @@ export function DictationStrip({ phase, away, handsFree }: { phase: DictationPha
       </span>
       {/** Hands-free, the two buttons beside the strip say what they do, so it says nothing. */}
       {!(listening && !away && handsFree) && <span className="dictation-hint">
-        {!listening ? "Writing it down…"
-          : away ? "Let go to cancel"
-            : <>Let go to add it<span className="dictation-escape"><span><Kbd keys={["Esc"]} size="inline" /> cancels</span></span></>}
+        {away && listening ? "Let go to cancel" : <>
+          {listening ? "Let go to add it" : "Writing it down…"}
+          <span className="dictation-escape"><span><Kbd keys={["Esc"]} size="inline" /> cancels</span></span>
+        </>}
       </span>}
     </div>
   );

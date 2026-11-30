@@ -6,7 +6,7 @@ import Observation
 @MainActor
 @Observable
 final class VoiceRecorder {
-    static let maximumSeconds: TimeInterval = 120
+    nonisolated static let maximumSeconds: TimeInterval = 120
     private static let bars = 36
 
     /// The latest loudness readings, oldest first, each from 0 to 1.
@@ -17,6 +17,8 @@ final class VoiceRecorder {
 
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var meter: Task<Void, Never>?
+    /// Names the latest start, so one overtaken while the microphone was asked for records nothing.
+    @ObservationIgnored private var attempt = 0
 
     enum Failure: LocalizedError {
         case denied, unavailable
@@ -29,22 +31,16 @@ final class VoiceRecorder {
     }
 
     func start() async throws {
+        attempt += 1
+        let mine = attempt
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothHFP])
-        try session.setActive(true)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hold-\(UUID().uuidString).wav")
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: 16_000,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
-        ]
-        let created = try AVAudioRecorder(url: url, settings: settings)
-        created.isMeteringEnabled = true
-        guard created.record(forDuration: Self.maximumSeconds) else { throw Failure.unavailable }
+        guard mine == attempt else { throw CancellationError() }
+        cancel()
+        let created = try await Self.audio { try Self.open() }
+        guard mine == attempt else {
+            Self.close(created)
+            throw CancellationError()
+        }
         recorder = created
         recording = true
         startedAt = Date()
@@ -65,28 +61,70 @@ final class VoiceRecorder {
     }
 
     /// The recording so far, as WAV bytes, and the microphone let go.
-    func stop() -> Data? {
+    func stop() async -> Data? {
         guard let recorder else { return nil }
-        let url = recorder.url
-        finish()
-        defer { try? FileManager.default.removeItem(at: url) }
-        return try? Data(contentsOf: url)
+        release()
+        return try? await Self.audio { Self.close(recorder, keeping: true) }
     }
 
     func cancel() {
         guard let recorder else { return }
-        let url = recorder.url
-        finish()
-        try? FileManager.default.removeItem(at: url)
+        release()
+        Self.close(recorder)
     }
 
-    private func finish() {
+    private func release() {
         meter?.cancel()
         meter = nil
-        recorder?.stop()
         recorder = nil
         recording = false
         startedAt = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// The audio session blocks while the microphone's route changes, as a Bluetooth headset's does,
+    /// so its calls run here, off the main thread and one at a time.
+    private nonisolated static let queue = DispatchQueue(label: "com.zyuapp.aicodingtool.phone.voice", qos: .userInitiated)
+    /// How many recordings hold the audio session, counted on the queue.
+    private nonisolated(unsafe) static var held = 0
+
+    private nonisolated static func audio<Value>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async { continuation.resume(with: Result { try work() }) }
+        }
+    }
+
+    private nonisolated static func open() throws -> AVAudioRecorder {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try session.setActive(true)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hold-\(UUID().uuidString).wav")
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+        ]
+        let created = try AVAudioRecorder(url: url, settings: settings)
+        created.isMeteringEnabled = true
+        guard created.record(forDuration: maximumSeconds) else { throw Failure.unavailable }
+        held += 1
+        return created
+    }
+
+    /// Ends a recording without waiting for the microphone to be let go.
+    private nonisolated static func close(_ recorder: AVAudioRecorder) {
+        queue.async { _ = close(recorder, keeping: false) }
+    }
+
+    private nonisolated static func close(_ recorder: AVAudioRecorder, keeping: Bool) -> Data? {
+        recorder.stop()
+        held -= 1
+        defer {
+            try? FileManager.default.removeItem(at: recorder.url)
+            if held == 0 { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        }
+        return keeping ? try? Data(contentsOf: recorder.url) : nil
     }
 }

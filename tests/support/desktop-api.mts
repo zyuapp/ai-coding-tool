@@ -270,6 +270,7 @@ const dictationStub: Stub<DictationPort> = {
   cancelDictation: async () => {},
   downloadDictationModel: async () => {},
   cancelDictationDownload: async () => {},
+  prepareDictation: async () => {},
   transcribeAudio: async () => "",
   onDictationLevel: () => () => {},
 };

@@ -87,6 +87,11 @@ final class PhoneModel {
         connection.send(command)
     }
 
+    /// Tells the computer a recording has begun, so its speech model is loaded by the time the words arrive.
+    func prepareDictation() {
+        Task { _ = try? await connection.query(.listening) }
+    }
+
     /// The computer's words for a held recording.
     func transcribe(_ wav: Data) async throws -> String {
         struct Heard: Decodable { var text: String }

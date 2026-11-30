@@ -177,6 +177,17 @@ test("a hold that fails to start tells the helper to drop it", async () => {
   assert.deepEqual(readFileSync(heard, "utf8").trim().split("\n"), ["start", "stop", "cancel"]);
 });
 
+test("a recording on its way has the helper load the model, and a computer without the model starts no helper", async () => {
+  const host = setup();
+  await host.prepareDictation();
+  const heard = path.join(folders.at(-1)!, "heard.log");
+  for (let tries = 0; tries < 100 && !existsSync(heard); tries += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(readFileSync(heard, "utf8").trim(), "status");
+  await setup({ models: false }).prepareDictation();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(existsSync(path.join(folders.at(-1)!, "heard.log")), false);
+});
+
 test("a computer with no place for the model can't dictate, and says what it needs", async () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), "aic-dictation-test-"));
   folders.push(folder);

@@ -298,6 +298,7 @@ test("a phone opens a coordinator's thread on a paired computer and acts on it t
     diffSummary: async () => assert.fail("no review is read"),
     diffPatch: async () => assert.fail("no patch is read"),
     directories: async () => [],
+    prepareDictation: async () => {},
     transcribeAudio: async () => "",
     readMessageImage: async (...args) => { reads.push(args); return { data: "iVBORw0KGgo=", contentType: "image/png" }; },
     commands: async () => assert.fail("no commands are read"),
@@ -550,6 +551,7 @@ test("a phone's review is read from the thread's own checkout, and refused for a
       diffSummary: async (...args) => { reads.push(args); return { status: "available", range: { kind: "uncommitted" }, ignoreWhitespace: true, files: [], additions: 0, deletions: 0 }; },
       diffPatch: async (...args) => { reads.push(args); return { status: "available", patch: "@@ -1 +1 @@\n-a\n+b\n" }; },
       directories: async (prefix) => { reads.push([prefix]); return ["/code/app", "/code/api"]; },
+      prepareDictation: async () => { reads.push(["prepare"]); },
       transcribeAudio: async (audio) => { reads.push([audio]); return "run the tests"; },
       readMessageImage: async (...args) => { reads.push(args); return { data: "iVBORw0KGgo=", contentType: "image/png" }; },
       commands: async () => assert.fail("no commands are read"),
@@ -562,6 +564,10 @@ test("a phone's review is read from the thread's own checkout, and refused for a
   assert.deepEqual(spoken, { type: "mobile.response", requestId: "qt", ok: true, result: { text: "run the tests" } });
   const unreadable = await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "qu", sessionId: "s1", op: "query", query: { kind: "transcribe", audio: "not base64!" } }));
   assert.equal(unreadable.ok, false, "a recording that is not base64 is refused before it reaches the speech model");
+  reads.length = 0;
+  const listening = await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "ql", sessionId: "s1", op: "query", query: { kind: "listening" } }));
+  assert.equal(listening.ok, true);
+  assert.deepEqual(reads, [["prepare"]], "a phone that began recording has the speech model loaded ahead of its words");
   const hydrated: string[] = [];
   const read = await answerMobileRequest({ ...bridge, hydrate: async (taskId) => { hydrated.push(taskId); } }, request({ type: "mobile.request", requestId: "q00", sessionId: "s1", op: "query", query: { kind: "thread", taskId: "loose" } }));
   assert.equal(read.ok && (read.result as { title: string }).title, "loose");
@@ -603,6 +609,7 @@ test("a phone's \"/\" menu is read for the thread's engine from its checkout, on
     diffSummary: async () => assert.fail("no review is read"),
     diffPatch: async () => assert.fail("no patch is read"),
     directories: async () => [],
+    prepareDictation: async () => {},
     transcribeAudio: async () => "",
     readMessageImage: async () => assert.fail("no image is read"),
     commands: async (...args) => { reads.push(args); return { status: "available", commands: [{ name: "review", description: "Review", argumentHint: "" }] }; },
@@ -635,6 +642,7 @@ test("a phone reads only the images a reply links, by the reply's ID, from the t
     diffSummary: async () => assert.fail("no review is read"),
     diffPatch: async () => assert.fail("no patch is read"),
     directories: async () => [],
+    prepareDictation: async () => {},
     transcribeAudio: async () => "",
     readMessageImage: async (...args) => { reads.push(args); return { data: "iVBORw0KGgo=", contentType: "image/png" }; },
     commands: async () => assert.fail("no commands are read"),

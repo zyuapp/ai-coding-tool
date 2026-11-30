@@ -3,7 +3,7 @@
  * speech with Parakeet through ONNX Runtime. It runs in a process of its own and speaks the macOS helper's
  * lines (native/dictation), so DictationHost drives both alike.
  *
- * In:  {"op":"download"} {"op":"start","id"} {"op":"stop","id"} {"op":"cancel","id"} {"op":"transcribe","id","path"}
+ * In:  {"op":"status"} {"op":"download"} {"op":"start","id"} {"op":"stop","id"} {"op":"cancel","id"} {"op":"transcribe","id","path"}
  * Out: {"type":"model","state":"ready"|"downloading"|"failed","message"?,"progress"?}
  *      {"type":"started","id"} {"type":"level","id","value"} {"type":"text","id","text"}
  *      {"type":"cancelled","id"} {"type":"error","id"?,"message"}
@@ -331,6 +331,10 @@ function parse(line: string): Request | null {
 async function handle(request: Request | null) {
   if (!request) return fail(undefined, "Unreadable request.");
   const id = typeof request.id === "string" ? request.id : undefined;
+  if (request.op === "status") {
+    if (modelComplete()) loadModel();
+    return;
+  }
   if (request.op === "start" && id) return start(id);
   if (request.op === "stop" && id) return stop(id);
   if (request.op === "cancel" && id) return cancel(id);

@@ -29,7 +29,7 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -65,6 +65,7 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery): Promise<
   const reader = host.read;
   if (!reader) throw new Error("This computer cannot answer that.");
   if (query.kind === "directories") return reader.directories(query.prefix);
+  if (query.kind === "listening") return reader.prepareDictation().then(() => ({}));
   if (query.kind === "transcribe") return { text: await reader.transcribeAudio(query.audio) };
   if (query.kind === "image") return linkedImage(host, reader, query);
   if (query.kind === "commands") return composerCommands(host, reader, query.taskId);

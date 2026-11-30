@@ -47,3 +47,18 @@ test("a focused Stop that ends with nothing left to send hands the keys to the c
   assert.equal(dom.window.document.activeElement, query(view.container, "textarea"));
   await view.unmount();
 });
+
+test("Escape drops words still being written down, and is left alone when nothing is dictated", async () => {
+  window.desktop = fakeDesktop();
+  let cancels = 0;
+  const dictation = { model: "ready" as const, phase: "transcribing" as const, handsFree: false, sends: 0, binding: null, onStart: () => {}, onHandsFree: () => {}, onStop: () => {}, onCancel: () => { cancels += 1; } };
+  const view = await mount(composer({ dictation }));
+  const escape = () => act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+  await escape();
+  assert.equal(cancels, 1);
+
+  await view.render(composer({ dictation: { ...dictation, phase: null } }));
+  await escape();
+  assert.equal(cancels, 1);
+  await view.unmount();
+});

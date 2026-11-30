@@ -446,6 +446,8 @@ export type MobileQuery =
   | { kind: "history"; taskId: string; before: Count }
   /** A held recording, base64 WAV, turned into words by this computer's speech model. Answers `{ text }`. */
   | { kind: "transcribe"; audio: string }
+  /** The phone began recording, so this computer loads its speech model while it is spoken to. */
+  | { kind: "listening" }
   /**
    * An image a reply links, named by the link's destination as written. Answers {@link MobileImageRead}:
    * the desktop's preview when `preview` is set, else the original.
@@ -478,7 +480,7 @@ export function isMobileQuery(value: unknown): value is MobileQuery {
   if (isRecord(value) && value.kind === "history") return isString(value.taskId) && Number.isSafeInteger(value.before) && (value.before as number) >= 0;
   if (isRecord(value) && value.kind === "directories") return typeof value.prefix === "string" && value.prefix.length <= MAX_PATH_LENGTH && !value.prefix.includes("\0");
   if (isRecord(value) && value.kind === "thread") return isString(value.taskId);
-  if (isRecord(value) && value.kind === "archived") return true;
+  if (isRecord(value) && (value.kind === "archived" || value.kind === "listening")) return true;
   if (isRecord(value) && value.kind === "commands") return value.taskId === undefined || isString(value.taskId);
   if (isRecord(value) && value.kind === "transcribe") return isDictationAudio(value.audio);
   if (isRecord(value) && value.kind === "image") return isString(value.taskId) && isString(value.messageId) && isString(value.href, MAX_PATH_LENGTH)

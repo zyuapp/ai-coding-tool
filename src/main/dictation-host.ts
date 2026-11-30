@@ -157,6 +157,13 @@ export class DictationHost {
     this.setStatus(complete ? { model: "ready" } : { model: "missing" });
   }
 
+  /** The helper loads the model when asked where it stands, which a recording on its way then finds loaded. */
+  async prepareDictation() {
+    if (this.readStatus().model !== "ready") return;
+    this.keepAlive();
+    this.send({ op: "status" });
+  }
+
   async transcribeAudio(audio: string) {
     this.usable();
     const bytes = wavBytes(audio);
@@ -298,6 +305,7 @@ export function dictationDesktop(host: () => DictationHost): DictationPort["runt
     cancelDictation: (id) => host().cancelDictation(id),
     downloadDictationModel: () => host().downloadDictationModel(),
     cancelDictationDownload: () => host().cancelDictationDownload(),
+    prepareDictation: () => host().prepareDictation(),
     transcribeAudio: (audio) => host().transcribeAudio(audio),
   };
 }

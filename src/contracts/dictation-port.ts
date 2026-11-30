@@ -12,6 +12,8 @@ export type DictationPort = {
     downloadDictationModel(): Promise<void>;
     /** Stops the download and removes the part of the model it fetched. */
     cancelDictationDownload(): Promise<void>;
+    /** Loads the speech model ahead of a recording, when this computer has one. */
+    prepareDictation(): Promise<void>;
     /** Turns a phone's recording, base64 WAV, into words. */
     transcribeAudio(audio: string): Promise<string>;
   };

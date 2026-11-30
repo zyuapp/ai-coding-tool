@@ -149,7 +149,10 @@ final class PhoneConnection {
                 guard !Task.isCancelled else { return }
                 self?.finishRead(requestId, .failure(QueryError(message: "Your computer did not answer in time.")))
             }
-            socket.send(.string(MobileClientMessage.query(requestId: requestId, query: query).text)) { _ in }
+            socket.send(.string(MobileClientMessage.query(requestId: requestId, query: query).text)) { [weak self] error in
+                guard error != nil else { return }
+                Task { @MainActor [weak self] in self?.finishRead(requestId, .failure(QueryError(message: Self.offline))) }
+            }
         }
     }
 
