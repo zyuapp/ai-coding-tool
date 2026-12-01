@@ -1,7 +1,7 @@
 import { sideChatView, threadTabView, type SideChatView, type ThreadTabView } from "./side-chat-view.js";
 import { worktreeMenuView, type WorktreeMenuState } from "./worktree-menu.js";
 import type { ApprovalView } from "./thread-run-state.js";
-import { runStatus } from "./run-record.js";
+import { runStatus, threadBusy } from "./run-record.js";
 import { threadActivity, threadLists, waitingOn } from "./thread-activity.js";
 import { compactableSession, reviewableSession } from "./session-operations.js";
 import { sidebarLists } from "./sidebar-lists.js";
@@ -76,8 +76,8 @@ function engineView(state: WorkspaceState, currentThread: Thread | undefined) {
     engine,
     /** The engine's name, for wording that speaks of the agent running this thread. */
     engineLabel: engineLabel(engine),
-    /** A thread exists from its first message on, and keeps the engine that message went to. */
-    engineLocked: currentThread !== undefined,
+    /** A thread changes engine only between runs, so one working keeps its engine until the run ends. */
+    engineLocked: currentThread !== undefined && threadBusy(state, currentThread.id),
     /** Which engines a picker may hand a run to, why the others cannot be picked, and how to fix it. */
     engineAccess: byEngine((candidate): EngineReadiness => engineReadinessOf(state, candidate)),
     /** What the engine can feed, so a panel it cannot is not offered for this thread. */

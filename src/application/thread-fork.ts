@@ -1,6 +1,7 @@
 import { capabilitiesFor } from "../domain/agent-engine.js";
 import { coordinatedThreadIds, leadIdOf } from "../domain/coordination.js";
 import { clampTitle, forkTitle, type Thread } from "../domain/thread.js";
+import { withSessionsForked } from "../domain/engine-handoff.js";
 import { moveThread, nextSortIndex, orderThreads } from "./thread-order.js";
 
 /** What a new thread takes from the thread it was made from: where it runs, and how it runs. */
@@ -42,7 +43,11 @@ export function forkedThreads(threads: Thread[], source: Thread, id: string, at:
     titleByUser: true,
     ...inherited(source),
     messages: [...source.messages],
-    ...(source.continuation ? { continuation: source.continuation, inheritedContinuation: true as const } : {}),
+    ...withSessionsForked({
+      ...(source.continuation ? { continuation: source.continuation } : {}),
+      ...(source.parkedSessions ? { parkedSessions: source.parkedSessions } : {}),
+    }),
+    ...(source.handoff ? { handoff: source.handoff } : {}),
     continuationStatus: source.continuationStatus,
     lastChangeSnapshot: { files: [], capturedAt: at },
     sortIndex: nextSortIndex(threads),

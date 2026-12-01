@@ -16,7 +16,7 @@ struct ModelHeading: Equatable, Sendable {
     var label: String
     var first: Bool
     var models: [ModelSpec]
-    /// Another engine than a settled thread's, which only a new thread reaches.
+    /// Another engine than that of a thread mid-run, which it reaches once the run ends.
     var locked: Bool
 }
 

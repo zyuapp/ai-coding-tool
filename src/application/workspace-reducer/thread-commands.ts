@@ -9,7 +9,7 @@ import { cancelling, fileThread } from "./run-queue.js";
 import { runDismissedIn, runsOf } from "./run-edits.js";
 import { now, targetId } from "./shared.js";
 import { coordinatorAskRefusal } from "./errors.js";
-import { allReadIn, dismissedIn, editThread, forkedIn, movedInListIn, removedIn, restoredIn, roleSetIn, threadsOf, unsnoozedIn, verdictCollectedIn } from "./thread-edits.js";
+import { allReadIn, dismissedIn, editThread, engineSwitchedIn, forkedIn, movedInListIn, removedIn, restoredIn, roleSetIn, threadsOf, unsnoozedIn, verdictCollectedIn } from "./thread-edits.js";
 import { draftChoiceIn, draftRoleIn, freshDraftIn, landed, navigationOf, offThreadIn, onListedThreadIn, selected } from "./thread-select.js";
 import type { WorkspaceEffect, WorkspaceInput } from "./types.js";
 import type { AppCommand } from "../../contracts/commands.js";
@@ -30,7 +30,8 @@ import { clampTitle, forkTitle, type Thread, type ThreadCore } from "../../domai
 import { effortRoleOf } from "../../domain/coordination.js";
 import { isSnoozeHours } from "../../domain/thread-snooze.js";
 import { pauseCancelled } from "../limit-pauses.js";
-import { capabilitiesFor, defaultModelIn, engineHasModel, modelHasEffort, threadModel, type EngineId } from "../../domain/agent-engine.js";
+import { capabilitiesFor, defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, modelHasEffort, threadModel, type AgentEngine, type AgentModel, type EngineId } from "../../domain/agent-engine.js";
+import { threadBusy } from "../run-record.js";
 import type { AgentDraft } from "../../domain/agent-draft.js";
 import type { AgentEffort } from "../../domain/run.js";
 import { catalogOf } from "../state/engines.js";
@@ -357,8 +358,9 @@ export function reduceThreadCommands(state: WorkspaceState, input: ThreadCommand
     case "task.set-model": {
       const target = settingsTarget(state, input.taskId), catalog = catalogOf(state);
       const model = input.model ?? defaultModelIn(catalog, input.engine);
-      /** A thread keeps the engine it started on, so the model must be one that engine offers too. */
-      if (model === undefined || !engineHasModel(catalog, input.engine, model) || target.thread && !engineHasModel(catalog, target.thread.engine, model)) return {};
+      if (model === undefined || !engineHasModel(catalog, input.engine, model)) return {};
+      const thread = target.thread;
+      if (thread && thread.engine !== input.engine) return engineSwitch(state, target, thread, input.engine, model);
       /** A draft keeps its effort where the new model takes it, and drops to the nearest one below where it does not. */
       return withSetting(state, target, { engine: input.engine, model }, { model });
     }
@@ -398,6 +400,18 @@ function withSetting(state: WorkspaceState, target: SettingsTarget, draft: Parti
   const drafting = !target.named && draft ? [draftChoiceIn(navigationOf(state), changedDraft(state, draft))] : [];
   const writing = target.taskId ? [editThread(threadsOf<ThreadCore>(state), target.taskId, () => ({ ...setting, updatedAt: now() }))] : [];
   return { edits: [...drafting, ...writing] };
+}
+
+/**
+ * A thread moved onto another engine between runs. A side chat stays on the engine of the thread it
+ * asks about, and a thread mid-run finishes on the engine it started that run on.
+ */
+function engineSwitch(state: WorkspaceState, target: SettingsTarget, thread: Thread, engine: AgentEngine, model: AgentModel): ThreadStep {
+  if (threadBusy(state, thread.id) || sideChatIds(state).has(thread.id)) return {};
+  const role = effortRoleOf(thread, null);
+  const effort = effortForModel(catalogOf(state), engine, model, thread.effort ?? defaultEffortFor(engine), role);
+  const drafting = target.named ? [] : [draftChoiceIn(navigationOf(state), changedDraft(state, { engine, model }))];
+  return { edits: [...drafting, engineSwitchedIn(threadsOf(state), thread.id, { engine, model, effort }, now())] };
 }
 
 function threadTakesEffort(state: WorkspaceState, thread: Thread, effort: AgentEffort) {

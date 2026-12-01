@@ -337,7 +337,7 @@ test("a thread started under a name keeps it, and no title is written for it", (
   assert.equal(resumed.state.threads[0].title, "Inspect the app", "a thread that exists keeps its name");
 });
 
-test("choosing another engine's model moves the draft onto that engine, but never a thread that has a message", () => {
+test("choosing another engine's model moves the draft onto that engine", () => {
   const drafted = reduce(workspace({ draftEngine: "codex", draftModel: "gpt-6.2-sol", draftEffort: "ultra" }), { type: "task.set-model", engine: "claude", model: "sonnet" }).state;
   assert.equal(drafted.draftEngine, "claude");
   assert.equal(drafted.draftModel, "sonnet");
@@ -345,13 +345,6 @@ test("choosing another engine's model moves the draft onto that engine, but neve
   assert.equal(reduce(workspace({ draftEffort: "low" }), { type: "task.set-model", engine: "codex", model: "gpt-6.2-sol" }).state.draftEffort, "low", "an effort both models offer stays");
   assert.equal(deriveView(drafted).engineLocked, false, "a draft may still choose either engine");
 
-  const thread = task("task-a", { model: "opus", messages: [{ id: "m1", kind: "user", text: "Have a look", at: 5 }] });
-  const state = workspace({ threads: [thread], currentId: "task-a" });
-  assert.equal(deriveView(state).engineLocked, true);
-  const held = reduce(state, { type: "task.set-model", engine: "codex", model: "gpt-6.2-sol" }).state;
-  assert.equal(held, state, "a thread keeps the engine its first message went to");
-  assert.equal(held.threads[0].engine, "claude");
-  assert.equal(held.draftEngine, "claude", "nor does the draft move behind the thread's back");
 });
 
 test("a send is refused with the command that fixes it when the engine is missing or too old", () => {

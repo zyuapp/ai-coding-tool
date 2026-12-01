@@ -28,6 +28,7 @@ import { createSentMessage, type Annotation, type AttachedFile, type PastedText,
 import type { Project } from "../../domain/project.js";
 import { isUsersOwn, legacyOrigin } from "../../domain/message-origin.js";
 import { lastRunOutcome, type Thread } from "../../domain/thread.js";
+import { handoffPrompt } from "../../domain/engine-handoff.js";
 import { withoutLimitPause } from "../../domain/usage-limit.js";
 import type { Worktree } from "../../domain/worktree.js";
 
@@ -131,7 +132,7 @@ export function startRunCommand(state: WorkspaceState, thread: Thread, runId: st
     taskId: thread.id,
     title: thread.title,
     runId,
-    prompt: sideChatPrompt(state, thread.id, prompt),
+    prompt: sideChatPrompt(state, thread.id, prompt.trim() ? handoffPrompt(thread.messages, thread.handoff, prompt) : prompt),
     workspaceId,
     policy: policyFor(thread.engine, policy),
     engine: thread.engine,
@@ -156,9 +157,10 @@ export function startRunCommand(state: WorkspaceState, thread: Thread, runId: st
 export function fileThread(state: WorkspaceState, thread: Thread | undefined, archived: boolean): WorkspaceEffect[] {
   if (!thread) return [];
   const continuation = thread.inheritedContinuation ? undefined : thread.continuation;
-  if (!continuation && !(archived && state.activeRuns[thread.id])) return [];
   const channel = sideChannelFor(state, thread).channel ?? "main";
-  return [{ type: "send-run-command", command: { type: "archive", taskId: thread.id, channel, ...(continuation ? { continuation } : {}), archived } }];
+  const parked = Object.values(thread.parkedSessions ?? {}).flatMap((session): WorkspaceEffect[] => session.inherited ? [] : [{ type: "send-run-command", command: { type: "archive", taskId: thread.id, channel, continuation: session.continuation, archived } }]);
+  if (!continuation && !(archived && state.activeRuns[thread.id])) return parked;
+  return [{ type: "send-run-command", command: { type: "archive", taskId: thread.id, channel, ...(continuation ? { continuation } : {}), archived } }, ...parked];
 }
 
 /** A side chat's first turn forks the source thread; every turn after resumes its own branch. */
@@ -174,7 +176,10 @@ export function forkableContinuation(state: WorkspaceState, taskId: string) {
   const chat = state.sideChats.find((item) => item.id === taskId);
   if (!chat) return undefined;
   const thread = state.threads.find((item) => item.id === taskId);
-  return thread?.continuation ?? state.threads.find((item) => item.id === chat.sourceThreadId)?.continuation;
+  if (thread?.continuation) return thread.continuation;
+  const source = state.threads.find((item) => item.id === chat.sourceThreadId);
+  if (!thread || source?.continuation?.provider === thread.engine) return source?.continuation;
+  return source?.parkedSessions?.[thread.engine]?.continuation ?? source?.continuation;
 }
 
 /**

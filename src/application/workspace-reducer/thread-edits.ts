@@ -14,6 +14,7 @@ import { forkedThreads } from "../thread-fork.js";
 import { moveThread } from "../thread-order.js";
 import type { ConversationMessage } from "../../domain/conversation.js";
 import type { Thread } from "../../domain/thread.js";
+import { switchedEngine, withSessionsForked, type EngineChoice } from "../../domain/engine-handoff.js";
 import type { ThreadOutcome } from "../../domain/thread-run.js";
 import { withoutSnooze } from "../../domain/thread-snooze.js";
 import { withEngineLimit, withoutLimitPause, type LimitPause, type UsageLimit } from "../../domain/usage-limit.js";
@@ -253,9 +254,8 @@ export function saidIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, i
  */
 export function relocatedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, id: string, worktreeId: string | undefined, note: ConversationMessage, at: () => number): ThreadsChange<Field> {
   return mapped(edit, id, ({ worktreeId: _previous, worktreeEnteredAt: _entered, ...item }) => {
-    const moved: Thread = { ...item, messages: [...item.messages, note], lastChangeSnapshot: { files: [], capturedAt: at() }, updatedAt: at() };
+    const moved: Thread = withSessionsForked({ ...item, messages: [...item.messages, note], lastChangeSnapshot: { files: [], capturedAt: at() }, updatedAt: at() });
     if (worktreeId) moved.worktreeId = worktreeId;
-    if (item.continuation) moved.inheritedContinuation = true;
     return moved;
   });
 }
@@ -263,6 +263,11 @@ export function relocatedIn<Field extends keyof Thread>(edit: ThreadsChange<Fiel
 /** A thread in the checkout made for it, saying so. */
 export function enteredCheckoutIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, id: string, worktreeId: string, note: ConversationMessage, at: number): ThreadsChange<Field> {
   return mapped(edit, id, (thread) => ({ ...thread, worktreeId, messages: [...thread.messages, note], updatedAt: at }));
+}
+
+/** A thread moved onto another engine, as {@link switchedEngine} has it. */
+export function engineSwitchedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, id: string, choice: EngineChoice, at: number): ThreadsChange<Field> {
+  return mapped(edit, id, (thread) => switchedEngine(thread, choice, at));
 }
 
 /** A thread walked out of its checkout, local again and saying so. */
@@ -276,8 +281,7 @@ export function checkoutGoneIn<Field extends keyof Thread>(edit: ThreadsChange<F
     threads: edit.view.threads.map((thread) => {
       if (thread.worktreeId !== worktreeId) return thread;
       const { worktreeId: _gone, worktreeEnteredAt: _forked, ...local } = thread;
-      if (thread.continuation) local.inheritedContinuation = true;
-      return { ...local, messages: [...thread.messages, note()], updatedAt: at() };
+      return { ...withSessionsForked(local), messages: [...thread.messages, note()], updatedAt: at() };
     }),
   });
 }

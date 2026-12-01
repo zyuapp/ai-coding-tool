@@ -1,6 +1,7 @@
 import { isModelId, type AgentModel } from "./agent-engine.js";
 import type { Continuation, RunStatus } from "./run.js";
 import type { LimitPause } from "./usage-limit.js";
+import type { Handoff, ParkedSessions } from "./engine-handoff.js";
 
 type ChangeSnapshot = {
   files: string[];
@@ -46,6 +47,10 @@ export type RunThread = {
   usage?: ThreadUsage;
   continuation?: Continuation;
   continuationStatus: ContinuationStatus;
+  /** Sessions on engines the thread ran on before, kept for when it comes back to one. */
+  parkedSessions?: ParkedSessions;
+  /** Set after the thread changes engine while that engine has messages to catch up on. Its next prompt carries them. */
+  handoff?: Handoff;
   lastChangeSnapshot: ChangeSnapshot;
   /** The verdict of the newest settled run, until a dismissal or the next run supersedes it. */
   outcome?: ThreadOutcome;

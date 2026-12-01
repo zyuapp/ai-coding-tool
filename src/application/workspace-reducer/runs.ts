@@ -39,6 +39,7 @@ import { createConversationMessage, createSentMessage } from "../../domain/conve
 import { appendMessages } from "../../domain/conversation-updates.js";
 import { isCoordinator, worksUnderCoordinator, type CoordinationThread } from "../../domain/coordination.js";
 import { clampTitle, type Thread } from "../../domain/thread.js";
+import { withSessionsForked } from "../../domain/engine-handoff.js";
 import type { WorkspaceRecord } from "../../domain/workspace.js";
 
 export const RUN_INPUTS = ["run.resolved", "run.event"] as const;
@@ -376,7 +377,9 @@ function startComposerRun(state: WorkspaceState, pending: PendingRun, workspace:
   const arrival = arriving && existing?.worktreeId !== arriving.id
     ? [createConversationMessage("system", `Moved into a worktree at ${arriving.root}`, `Detached at ${arriving.baseCommit.slice(0, 7)}`)]
     : [];
-  const located = arriving ? { ...thread, worktreeId: arriving.id, worktreeEnteredAt: thread.worktreeEnteredAt ?? now() } : thread;
+  const placed = arriving ? { ...thread, worktreeId: arriving.id, worktreeEnteredAt: thread.worktreeEnteredAt ?? now() } : thread;
+  /** Sessions parked on other engines were made outside the checkout too, so they fork when taken back up. */
+  const located = entering && placed.parkedSessions ? { ...placed, parkedSessions: withSessionsForked({ parkedSessions: placed.parkedSessions }).parkedSessions } : placed;
   /** A copied thread forks the session it inherited until a session of its own comes back to continue. */
   const inherited = located.inheritedContinuation;
   const { thread: coordinated, prompt } = coordinatedStart(state, pending, located, existing);
@@ -395,7 +398,8 @@ function startComposerRun(state: WorkspaceState, pending: PendingRun, workspace:
   /** Only a new thread nobody named has a title written for it, read from what its first message says. */
   const titling: WorkspaceEffect[] = existing || pending.title || (!pending.text && pending.attachments.length === 0) ? [] : [{ type: "suggest-title", taskId: thread.id, engine: thread.engine, model: runModelOf(state, thread), text: pending.text, attachments: pending.attachments }];
   const command = {
-    ...startRunCommand({ ...state, threads }, updated, pending.runId, prompt, workspace.id),
+    /** What the engine has yet to hear is read from before this turn, whose own message is the prompt. */
+    ...startRunCommand({ ...state, threads }, { ...updated, messages: located.messages }, pending.runId, prompt, workspace.id),
     ...((entering || inherited) && updated.continuation ? { forkContinuation: true as const } : {}),
     ...sideChannelFor(state, updated),
   };

@@ -504,11 +504,22 @@ function compactedText(event: Extract<RunEvent, { type: "context.compacted" }>, 
   return after === undefined ? `Context ${event.trigger}-compacted at ${before} tokens.` : `Context ${event.trigger}-compacted: ${before} → ${after} tokens.`;
 }
 
+/** Events that show the engine took the prompt, and with it the handoff the prompt carried. */
+const TAKES_PROMPT: ReadonlySet<RunEvent["type"]> = new Set(["assistant.delta", "tool.intent", "continuation.updated", "question.requested", "approval.requested"]);
+
+/** A thread's handoff, spent once the run carrying it is heard from. An operation carries none, and nor does a run on history not yet loaded. */
+function withHandoffHeard<T extends RunTransitionState>(state: T, active: ActiveRun, event: RunEvent): T {
+  if (active.operation || !(TAKES_PROMPT.has(event.type) || event.type === "run.status" && event.status === "succeeded")) return state;
+  const thread = state.threads.find((item) => item.id === event.taskId);
+  if (!thread?.handoff || thread.historySummary) return state;
+  return updateThread(state, event.taskId, ({ handoff: _heard, ...rest }) => rest);
+}
+
 export function applyRunEvent<T extends RunTransitionState>(state: T, event: RunEvent): T {
   const found = state.activeRuns[event.taskId];
   if (!found || event.runId !== found.runId || event.sequence <= found.sequence) return state;
   const through = throughRetry(state, found, event);
-  const withSequence = withActiveRun(through, event.taskId, { ...through.activeRuns[event.taskId]!, sequence: event.sequence });
+  const withSequence = withHandoffHeard(withActiveRun(through, event.taskId, { ...through.activeRuns[event.taskId]!, sequence: event.sequence }), found, event);
   const active = withSequence.activeRuns[event.taskId]!;
 
   if (event.type === "run.retrying") {

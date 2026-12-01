@@ -547,6 +547,8 @@ const DROPPABLE_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = 
   remoteWorking: isRemoteWorking,
   remoteStops: isRemoteStops,
   caughtStarts: isCaughtStarts,
+  parkedSessions: isParkedSessions,
+  handoff: (value) => isRecord(value) && (value.after === undefined || nonEmptyString(value.after)),
 };
 
 /** Lists a thread can do without, each item checked on its own: one this build cannot read is dropped and the rest kept. */
@@ -712,6 +714,14 @@ function isAttachedFile(value: unknown): value is AttachedFile {
 
 function isContinuation(value: unknown): value is Continuation {
   return isRecord(value) && nonEmptyString(value.provider) && nonEmptyString(value.value);
+}
+
+function isParkedSessions(value: unknown): boolean {
+  return isRecord(value) && Object.entries(value).every(([engine, session]) => isAgentEngine(engine) && isRecord(session)
+    && isContinuation(session.continuation) && session.continuation.provider === engine
+    && (session.seenThrough === undefined || nonEmptyString(session.seenThrough))
+    && (session.inherited === undefined || session.inherited === true)
+    && (session.contextUsage === undefined || isContextUsage(session.contextUsage)));
 }
 
 function isContextUsage(value: unknown): value is ContextUsage {

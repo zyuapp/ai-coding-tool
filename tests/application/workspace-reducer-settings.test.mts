@@ -265,7 +265,6 @@ test("a setting changes the thread it names, or with none named the draft and th
   assert.equal(reduce(state, { type: "task.set-policy", taskId: "o", policy: "autonomous" }).state, state, "a mode the thread's engine lacks is refused");
   assert.equal(reduce(state, { type: "task.set-fast-mode", taskId: "missing", fastMode: true }).state, state, "a thread that is gone takes nothing");
   assert.equal(reduce(state, { type: "task.set-fast-mode", taskId: "b", fastMode: true }).state.threads.find((thread) => thread.id === "b")?.fastMode, true);
-  assert.equal(reduce(state, { type: "task.set-model", taskId: "b", engine: "claude", model: "opus" }).state, state, "a thread keeps the engine it started on");
 });
 
 test("a binding refused as unusable stays up only until the next keystroke is waited for, set, or reset", () => {
