@@ -813,6 +813,8 @@ struct SettingsTray: View {
     var onClose: () -> Void
     @Environment(\.palette) private var palette
     @State private var page: Page?
+    @State private var skillQuery = ""
+    @FocusState private var searchingSkills: Bool
 
     private enum Page {
         case effort, mode, skills
@@ -820,6 +822,8 @@ struct SettingsTray: View {
 
     /// Mirrors the computer's own limit on skills per engine.
     private static let maxSkills = 12
+    /// Lists past this many skills get a search field, as on the computer.
+    private static let searchSkillsFrom = 8
 
     /// One choice on a page: its name, what it means, and its id.
     private struct Choice: Identifiable {
@@ -953,7 +957,9 @@ struct SettingsTray: View {
 
     /// Each skill turns on or off at once and the page stays, so several can be picked in a row.
     private var skillsPage: some View {
-        let rows = skillRows
+        let all = skillRows
+        let needle = skillQuery.trimmingCharacters(in: .whitespaces).lowercased()
+        let rows = needle.isEmpty ? all : all.filter { $0.name.lowercased().contains(needle) }
         let full = (settings.skills?.count ?? 0) >= Self.maxSkills
         return VStack(alignment: .leading, spacing: 0) {
             header("Skills")
@@ -962,17 +968,45 @@ struct SettingsTray: View {
                 .foregroundStyle(palette.muted)
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 4)
-            if rows.count > 6 {
-                ScrollView { skillList(rows, full: full) }
-                    .frame(height: 340)
+            if all.count > Self.searchSkillsFrom {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(palette.quiet)
+                    TextField("Search skills", text: $skillQuery)
+                        .focused($searchingSkills)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .foregroundStyle(palette.ink)
+                        .tint(palette.accent)
+                    if !skillQuery.isEmpty {
+                        Button { skillQuery = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(palette.quiet)
+                        }
+                        .buttonStyle(.target)
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(palette.raised, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+            }
+            if all.count > 6 {
+                ScrollView { skillList(rows, full: full, searched: !needle.isEmpty) }
+                    .scrollDismissesKeyboard(.immediately)
+                    .frame(height: searchingSkills ? 220 : 340)
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
             } else {
-                skillList(rows, full: full)
+                skillList(rows, full: full, searched: !needle.isEmpty)
             }
         }
+        .animation(.glide, value: searchingSkills)
+        .onDisappear { skillQuery = "" }
     }
 
-    private func skillList(_ rows: [(name: String, detail: String?, on: Bool)], full: Bool) -> some View {
+    private func skillList(_ rows: [(name: String, detail: String?, on: Bool)], full: Bool, searched: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(rows, id: \.name) { row in
                 option(row.name, detail: row.detail, selected: row.on) { onSkill(row.name, !row.on) }
@@ -981,6 +1015,11 @@ struct SettingsTray: View {
             }
             if skills == nil {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 50)
+            } else if rows.isEmpty && searched {
+                Text("No matches")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.muted)
+                    .frame(maxWidth: .infinity, minHeight: 50)
             } else if rows.isEmpty {
                 Text("No skills installed for \(catalog.engineLabel(settings.engine))")
                     .font(.subheadline)
