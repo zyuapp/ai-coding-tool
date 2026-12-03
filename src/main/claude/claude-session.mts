@@ -182,6 +182,8 @@ export class ClaudeSession {
   private model?: AgentModel;
   /** The effort flag the session is running under, which is null for a model that takes none. */
   private effort?: ClaudeEffort | null;
+  /** Where Claude Code compacts the model's context, which settings can put below the model's own window. */
+  private compactionWindow: { model: AgentModel; tokens: number } | null = null;
 
   constructor(readonly key: string, private readonly onEnded: () => void, private readonly onIdle: () => void = () => {}) {}
 
@@ -296,6 +298,13 @@ export class ClaudeSession {
       this.effort = effort;
       await query.applyFlagSettings?.({ effortLevel: effort })?.catch?.(() => {});
     }
+    void this.readCompactionWindow(query, input.model);
+  }
+
+  /** Read every turn, since a model switch or /autocompact moves the window. */
+  private async readCompactionWindow(query: Query, model: AgentModel) {
+    const usage = await query.getContextUsage?.({ detail: "summary" })?.catch?.(() => null);
+    if (usage?.rawMaxTokens && this.model === model) this.compactionWindow = { model, tokens: usage.rawMaxTokens };
   }
 
   /** Feeds one run's steered messages into the session for as long as that run is the one going. */
@@ -480,7 +489,7 @@ export class ClaudeSession {
         stream.emit({
           type: "usage",
           tokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0),
-          limit: contextWindowLimit(BUILT_IN_MODELS, "claude", stream.model),
+          limit: this.compactionWindow?.model === stream.model ? this.compactionWindow.tokens : contextWindowLimit(BUILT_IN_MODELS, "claude", stream.model),
           model: message.message.model,
         });
       }

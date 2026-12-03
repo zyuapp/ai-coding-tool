@@ -24,3 +24,13 @@ test("compacting a Claude thread sends Claude Code's own command instead of the 
   ]);
   provider.closeAll();
 });
+
+test("reported context usage follows the window Claude Code compacts at", async () => {
+  const capture: LiveQueryCapture = { opens: 0, sent: [], compactionWindow: 400_000 };
+  const provider = new ClaudeAgentProvider({ queryFactory: liveQueryFactory(capture) });
+  const emitted: ProviderEvent[] = [];
+  await turn(capture, provider.execute(input({ model: "opus", emit: (event) => emitted.push(event) })),
+    { type: "assistant", uuid: "reply", parent_tool_use_id: null, message: { id: "api-message", model: "claude-opus", usage: { input_tokens: 1 }, content: [] } });
+  assert.deepEqual(emitted.filter((event) => event.type === "usage"), [{ type: "usage", tokens: 1, limit: 400_000, model: "claude-opus" }]);
+  provider.closeAll();
+});

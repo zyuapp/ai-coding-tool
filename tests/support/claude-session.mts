@@ -20,6 +20,7 @@ export type LiveQueryCapture = QueryCapture & {
   model?: string;
   mode?: PermissionMode;
   settings?: FlagSettings;
+  compactionWindow?: number;
 };
 
 export type PoolSession = AsyncIterable<SDKMessage> & {
@@ -105,6 +106,7 @@ export function liveQueryFactory(capture: LiveQueryCapture = { opens: 0, sent: [
       setModel: async (model: string | undefined) => { capture.model = model; },
       setPermissionMode: async (mode: PermissionMode) => { capture.mode = mode; },
       applyFlagSettings: async (settings: FlagSettings) => { capture.settings = settings; },
+      getContextUsage: async () => ({ rawMaxTokens: capture.compactionWindow ?? 1_000_000 }),
       close() { capture.closed = true; },
     } as unknown as Query;
   };
