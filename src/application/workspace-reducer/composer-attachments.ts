@@ -45,7 +45,7 @@ function sent(state: WorkspaceState, input: AttachmentInput, attachments: RunAtt
     ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
     attachments,
     ...(steer ? { steer } : {}),
-    ...(text ? { text } : {}),
+    ...(text ? { text, typed: true as const } : {}),
   });
 }
 

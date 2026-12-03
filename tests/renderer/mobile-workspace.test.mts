@@ -96,8 +96,25 @@ test("a phone is answered as soon as the reducer has decided, not when the run e
   const response = await Promise.race([answered, Promise.resolve("still waiting" as const)]);
   assert.notEqual(response, "still waiting", "the phone was left holding the line for the whole run");
   assert.equal(typeof response === "object" && response.ok, true);
-  assert.deepEqual(inputs, [{ type: "task.send", text: "ship it" }]);
+  assert.deepEqual(inputs, [{ type: "task.send", text: "ship it", typed: true }]);
   finishRun();
+});
+
+test("a phone's words to a thread carry the engine's skills, as the desktop composer's do", async () => {
+  const driver = host(workspace({ threads: [task("task-1")], currentId: "task-1", appendedSkills: { claude: ["visualize"], codex: ["slides"] } }));
+  const send = (text: string) => answerMobileRequest(driver.bridge, request({
+    type: "mobile.request", requestId: text, sessionId: "session-1", op: "command",
+    command: { type: "task.send", taskId: "task-1", text },
+  }));
+  assert.equal((await send("Chart the latency")).ok, true);
+  assert.deepEqual(Object.values(driver.current().pendingRuns)[0]?.skills, ["visualize"]);
+  assert.equal(projectMobileView(driver.current(), NOW).thread?.settings.skills?.[0], "visualize");
+
+  const forged = await answerMobileRequest(driver.bridge, request({
+    type: "mobile.request", requestId: "forged", sessionId: "session-1", op: "command",
+    command: { type: "task.send", taskId: "task-1", text: "hi", typed: true } as never,
+  }));
+  assert.equal(forged.ok, false, "only the bridge says a phone's words are typed");
 });
 
 const PHOTO = { id: "photo", source: "data:image/png;base64,AQID", annotations: [] };

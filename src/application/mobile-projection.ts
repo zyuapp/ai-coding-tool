@@ -58,6 +58,7 @@ import type {
   MobileTheme,
   MobileThreadDelta,
   MobileThreadEntry,
+  MobileThreadSettings,
   MobileThreadView,
   MobileUpkeepItem,
   MobileUsage,
@@ -301,6 +302,11 @@ function rankGroup(entries: MobileThreadEntry[], threadsById: Map<string, Thread
   return [...blocked, ...orderThreads(threads).flatMap((thread) => byThread.get(thread.id) ?? [])];
 }
 
+/** What a thread or the draft runs as, with the skills its engine's messages carry. */
+function mobileSettings(state: WorkspaceState, view: ReturnType<typeof deriveView>): MobileThreadSettings {
+  return { engine: view.engine, model: view.model, effort: view.effort, fastMode: view.fastMode, policy: view.policy, ...(view.coordinating ? { coordinating: true as const } : {}), skills: state.appendedSkills[view.engine] ?? [] };
+}
+
 /** What the desktop's empty composer is pointed at, which is all a thread yet to exist amounts to. */
 function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriveView>): MobileDraftView {
   const project = view.currentProject;
@@ -308,7 +314,7 @@ function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriv
   return {
     projectId: project?.id ?? null,
     projectName: project ? projectName(project) : null,
-    settings: { engine: view.engine, model: view.model, effort: view.effort, fastMode: view.fastMode, policy: view.policy, ...(view.coordinating ? { coordinating: true as const } : {}) },
+    settings: mobileSettings(state, view),
     worktree: view.draftWorktree,
     worktreeName: view.draftWorktreeName,
     worktrees: view.draftWorktreeChoices,
@@ -412,7 +418,7 @@ function projectMobileThread(state: WorkspaceState, view: ReturnType<typeof deri
       }
       : null,
     queued: view.queuedMessages.map((message) => ({ id: message.id, text: message.text, ...labelOf(message), ...(message.steering ? { steering: true } : {}), ...(editable && phoneEditsQueued(message) && !drainingQueued(shown, thread.id, message.id) ? { editable: true as const } : {}) })),
-    settings: { engine: view.engine, model: view.model, effort: view.effort, fastMode: view.fastMode, policy: view.policy, ...(view.coordinating ? { coordinating: true as const } : {}) },
+    settings: mobileSettings(state, view),
     location,
     worktrees: project && !elsewhere ? worktreeChoices(state, project.id, thread.worktreeId) : [],
     canMove: !elsewhere && Boolean(project?.workspaceId) && location.kind !== "creating" && location.kind !== "releasing" && !view.runningThreadIds.has(thread.id),

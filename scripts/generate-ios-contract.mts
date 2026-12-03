@@ -55,7 +55,7 @@ const CONFIG: Config = {
   /** Fields a phone's command may never carry, which its rule on the computer refuses. */
   unsent: [
     "task.send.attachments", "task.send.model", "task.send.engine", "task.send.effort", "task.send.role", "task.send.coordinatorId",
-    "task.send.brief", "task.send.title", "task.send.from", "task.send.sender", "task.send.lead", "task.send.memory",
+    "task.send.brief", "task.send.title", "task.send.from", "task.send.sender", "task.send.lead", "task.send.memory", "task.send.typed",
     "task.set-role.sender", "task.move-worktree.afterRun", "task.move-worktree.sender", "task.move-worktree.then",
     "proposal.start.proposalIds", "proposal.start.place", "project.add.computerId", "app.update.computerId", "app.cancel-update.computerId",
     "engine.update.computerId", "usage.read.everywhere", "OutgoingAttachment.path", "OutgoingAttachment.context",

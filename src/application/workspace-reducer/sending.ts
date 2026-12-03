@@ -167,8 +167,8 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   const runModel = thread ? threadModel(catalog, thread) : input.model ?? state.draftModel;
   if (runModel === undefined) return refuse(noModel(thread?.engine ?? state.draftEngine));
   if (!runEngine || !engineOffersModel(state, runEngine, runModel)) return refuse(unknownModel(runModel));
-  /** Only the composer's own send carries the engine's skills; a send with its own text is not the user typing. */
-  const skills = draftKey === undefined ? [] : skillsForMessage(state.appendedSkills, runEngine, text);
+  /** The engine's skills go with what the user typed, in the composer or on a phone, never with what a thread or the app sends. */
+  const skills = draftKey === undefined && !input.typed ? [] : skillsForMessage(state.appendedSkills, runEngine, text);
   const local = input.from === undefined || input.from === thread?.id ? undefined : state.threads.find((item) => item.id === input.from);
   /** A thread on another computer names itself, since this computer may not hold it. */
   const sender: { id: string; title: string; computer?: string } | undefined = local ? { id: local.id, title: local.title } : input.sender ? { id: input.sender.threadId, title: input.sender.title, computer: input.sender.computer } : undefined;

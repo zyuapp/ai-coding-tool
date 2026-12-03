@@ -203,11 +203,13 @@ function draftSending(state: WorkspaceState): boolean {
 }
 
 /**
+ * A phone's words are the user's own, so they carry the engine's skills as the composer's do.
  * A phone's images leave its composer at once, so a send to a thread carries its words, even none.
  * One from the new thread's draft goes as the composer's own draft send does: its words become the
  * draft's, so the thread starts where the draft points and opens once it runs.
  */
 function phoneCommands(command: AppCommand): AppCommand[] {
+  if (command.type === "task.send") return [command.text === undefined ? command : { ...command, typed: true }];
   if (command.type !== "attachments.send") return [command];
   if (command.taskId === undefined) {
     const { text, ...send } = command;

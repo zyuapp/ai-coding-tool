@@ -6,6 +6,8 @@ struct SlashCommand: Decodable, Equatable, Identifiable, Sendable {
     var description: String
     var argumentHint: String
     var aliases: [String]?
+    /// A skill, which can also go with every message to the engine.
+    var skill: Bool?
 
     var id: String { name }
 

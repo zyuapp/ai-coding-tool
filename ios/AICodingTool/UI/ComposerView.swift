@@ -145,7 +145,7 @@ struct ComposerView<Above: View>: View {
                             shooting = true
                         }, onClose: closeTray)
                     case .settings:
-                        SettingsTray(settings: settings, catalog: model.catalog, quick: quick, usage: usage, onClose: closeTray)
+                        SettingsTray(settings: settings, catalog: model.catalog, quick: quick, usage: usage, skills: commandScope.flatMap { model.commands(for: $0) }?.filter { $0.skill == true }, onSkill: { name, on in model.send(.setSkill(engine: settings.engine, name: name, on: on)) }, onClose: closeTray)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -163,6 +163,10 @@ struct ComposerView<Above: View>: View {
         .sensoryFeedback(.selection, trigger: commandsPicked)
         .animation(.touch, value: commandToken == nil)
         .onChange(of: commandToken == nil || !model.live ? nil : commandScope) { _, scope in
+            if let scope { model.readCommands(for: scope) }
+        }
+        /// The tray lists the engine's skills, so they are read when it opens and again when the engine changes.
+        .onChange(of: tray != .settings || settings.skills == nil || !model.live ? nil : commandScope) { _, scope in
             if let scope { model.readCommands(for: scope) }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -803,13 +807,19 @@ struct SettingsTray: View {
     var catalog: EngineCatalog
     var quick: QuickSettings
     var usage: MobileComposerUsage?
+    /// The engine's skills in this checkout, or nil while they are being read.
+    var skills: [SlashCommand]?
+    var onSkill: (String, Bool) -> Void
     var onClose: () -> Void
     @Environment(\.palette) private var palette
     @State private var page: Page?
 
     private enum Page {
-        case effort, mode
+        case effort, mode, skills
     }
+
+    /// Mirrors the computer's own limit on skills per engine.
+    private static let maxSkills = 12
 
     /// One choice on a page: its name, what it means, and its id.
     private struct Choice: Identifiable {
@@ -831,6 +841,8 @@ struct SettingsTray: View {
                 case .mode:
                     choices("Mode", catalog.policies(settings.engine).map { Choice(id: $0.id, label: $0.label, detail: $0.description) }, selected: settings.policy) { quick.onPolicy($0) }
                         .transition(.move(edge: .trailing).combined(with: .opacity))
+                case .skills:
+                    skillsPage.transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
             .clipped()
@@ -867,6 +879,10 @@ struct SettingsTray: View {
             if known {
                 if !efforts.isEmpty { divider }
                 link("Mode", symbol: "hand.raised", value: catalog.policyLabel(settings.policy), to: .mode)
+            }
+            if let on = settings.skills {
+                divider
+                link("Skills", symbol: "sparkles", value: on.isEmpty ? "None" : on.joined(separator: ", "), to: .skills)
             }
             if catalog.fastMode(settings.engine) {
                 divider
@@ -926,27 +942,80 @@ struct SettingsTray: View {
         .accessibilityLabel("\(title), \(value)")
     }
 
+    /// The engine's skills, those on first in the order they were turned on; one on that the engine no longer has stays so it can be turned off.
+    private var skillRows: [(name: String, detail: String?, on: Bool)] {
+        let on = settings.skills ?? []
+        let offered = skills ?? []
+        let missing = "Not installed for \(catalog.engineLabel(settings.engine))"
+        return on.map { name in (name, offered.first { $0.name == name }.map(\.summary) ?? (skills == nil ? nil : missing), true) }
+            + offered.filter { !on.contains($0.name) }.map { ($0.name, $0.summary, false) }
+    }
+
+    /// Each skill turns on or off at once and the page stays, so several can be picked in a row.
+    private var skillsPage: some View {
+        let rows = skillRows
+        let full = (settings.skills?.count ?? 0) >= Self.maxSkills
+        return VStack(alignment: .leading, spacing: 0) {
+            header("Skills")
+            Text("Sent with every \(catalog.engineLabel(settings.engine)) message")
+                .font(.footnote)
+                .foregroundStyle(palette.muted)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 4)
+            if rows.count > 6 {
+                ScrollView { skillList(rows, full: full) }
+                    .frame(height: 340)
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            } else {
+                skillList(rows, full: full)
+            }
+        }
+    }
+
+    private func skillList(_ rows: [(name: String, detail: String?, on: Bool)], full: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows, id: \.name) { row in
+                option(row.name, detail: row.detail, selected: row.on) { onSkill(row.name, !row.on) }
+                    .disabled(!row.on && full)
+                    .opacity(!row.on && full ? 0.45 : 1)
+            }
+            if skills == nil {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 50)
+            } else if rows.isEmpty {
+                Text("No skills installed for \(catalog.engineLabel(settings.engine))")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.muted)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+            }
+        }
+    }
+
+    /// A page's title over a way back.
+    private func header(_ title: String) -> some View {
+        ZStack {
+            Text(title).font(.headline).foregroundStyle(palette.ink)
+            HStack {
+                Button {
+                    withAnimation(.glide) { page = nil }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(palette.inkDim)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.target)
+                .accessibilityLabel("Back")
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
     /// One setting's choices; a pick applies and goes back.
     private func choices(_ title: String, _ items: [Choice], selected: String?, pick: @escaping (String) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ZStack {
-                Text(title).font(.headline).foregroundStyle(palette.ink)
-                HStack {
-                    Button {
-                        withAnimation(.glide) { page = nil }
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(palette.inkDim)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.target)
-                    .accessibilityLabel("Back")
-                    Spacer()
-                }
-            }
-            .padding(.horizontal, 4)
+            header(title)
             ForEach(items) { item in
                 option(item.label, detail: item.detail, selected: item.id == selected) {
                     pick(item.id)

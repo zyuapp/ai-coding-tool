@@ -299,6 +299,8 @@ struct MobileThreadSettings: Codable, Equatable, Sendable {
     var policy: String
     /// A coordinator, whose effort menu offers no effort that hands work to the engine's agents.
     var coordinating: Bool?
+    /// The skills every message the user sends to the engine carries. Absent from older desktops.
+    var skills: [String]?
 }
 
 /// A model an engine on the computer names for itself, carrying only what a phone's picker reads.

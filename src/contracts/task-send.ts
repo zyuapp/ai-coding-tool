@@ -7,7 +7,7 @@ type TaskSend = Extract<AppCommand, { type: "task.send" }>;
  * and where a new one starts. `starting` shapes a thread an agent creates, never one that exists,
  * and a phone sets those through the draft's own settings instead. `window` is the app's alone:
  * the files a composer carries, the coordinator a thread works under and what it reads of it, and
- * which thread a message came from.
+ * which thread a message came from, and whether the user typed it.
  */
 type SendReach = "anyone" | "starting" | "window";
 
@@ -31,6 +31,7 @@ const SEND_REACH: { readonly [Field in keyof Omit<TaskSend, "type">]-?: SendReac
   sender: "window",
   lead: "window",
   memory: "window",
+  typed: "window",
 };
 
 /** The callers outside the window that may send a message: an agent's run, and a paired phone. */

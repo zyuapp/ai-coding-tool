@@ -266,12 +266,13 @@ export function ledStartRefusal(computer: PairedComputer | undefined): string | 
 /**
  * A new thread's name is only a name: a paired computer whose build cannot take one names the
  * thread itself, as its own starts are named, rather than refusing the start over it. One that
- * cannot take the engine a model runs on reads it from the model, as it always has.
+ * cannot take the engine a model runs on reads it from the model, as it always has, and one that
+ * cannot tell a typed message sends it without its skills.
  */
 export function sendFor(computer: PairedComputer, send: Extract<AppCommand, { type: "task.send" }>): Extract<AppCommand, { type: "task.send" }> {
-  const { title, engine, ...rest } = send;
+  const { title, engine, typed, ...rest } = send;
   const takes = (field: Partial<typeof send>) => supportsComputerCommand(computer.capabilities, { type: "task.send", ...field });
-  return { ...rest, ...(title !== undefined && takes({ title }) ? { title } : {}), ...(engine !== undefined && takes({ engine }) ? { engine } : {}) };
+  return { ...rest, ...(title !== undefined && takes({ title }) ? { title } : {}), ...(engine !== undefined && takes({ engine }) ? { engine } : {}), ...(typed && takes({ typed }) ? { typed } : {}) };
 }
 
 /** The paired computer holding a thread's queue, with the thread a command without a `taskId` means there. */

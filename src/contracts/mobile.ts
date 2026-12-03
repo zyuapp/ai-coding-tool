@@ -233,6 +233,8 @@ export type MobileThreadSettings = {
   policy: ExecutionPolicy;
   /** A coordinator, whose effort menu offers no effort that hands work to the engine's agents. */
   coordinating?: true;
+  /** The skills every message the user sends to the engine carries. Absent from older desktops. */
+  skills?: string[];
 };
 
 /** A model an engine on the computer names for itself, carrying only what a phone's picker reads. */

@@ -190,12 +190,12 @@ test("the open thread carries its transcript, approval, queue, draft and setting
   assert.match(thread.approval!.detail, /rm -rf build/);
   assert.deepEqual(thread.queued, [{ id: "queued-1", text: "then this", editable: true }, { id: "queued-2", text: "stop the stack", origin: "From Monday · lead" }]);
   assert.equal("prompt" in thread, false, "the draft stays on the desktop");
-  assert.deepEqual(thread.settings, { fastMode: false, engine: "claude", model: "sonnet", effort: "high", policy: "allow-edits" });
+  assert.deepEqual(thread.settings, { fastMode: false, engine: "claude", model: "sonnet", effort: "high", policy: "allow-edits", skills: [] });
 });
 
 test("a coordinator's settings say so, so the phone offers it only the efforts a coordinator takes", () => {
   const state = workspace([task("lead", { role: "coordinator", engine: "codex", model: "gpt-6.2-sol", effort: "ultra" })], { currentId: "lead" });
-  assert.deepEqual(projectMobileView(state, NOW).thread?.settings, { fastMode: false, engine: "codex", model: "gpt-6.2-sol", effort: "max", policy: "confirm", coordinating: true });
+  assert.deepEqual(projectMobileView(state, NOW).thread?.settings, { fastMode: false, engine: "codex", model: "gpt-6.2-sol", effort: "max", policy: "confirm", coordinating: true, skills: [] });
 });
 
 test("a Mac with no thread open describes the one it is about to start", () => {
@@ -211,7 +211,7 @@ test("a Mac with no thread open describes the one it is about to start", () => {
   assert.deepEqual(view.draft, {
     projectId: "project-app",
     projectName: "App",
-    settings: { fastMode: false, engine: "claude", model: "sonnet", effort: "low", policy: "autonomous" },
+    settings: { fastMode: false, engine: "claude", model: "sonnet", effort: "low", policy: "autonomous", skills: [] },
     worktree: false,
     worktreeName: null,
     worktrees: [],
@@ -240,7 +240,7 @@ test("starting and finishing a draft both travel, and a patch puts them back", (
   assert.equal(diffMobileView(projectMobileView(drafting, NOW), projectMobileView(typed, NOW)), null, "typing on the desktop never travels to the phone");
   const retargeted = workspace([task("in-app", { projectId: "project-app" })], { draftProjectId: "project-app", draftModel: "sonnet" });
   const moved = diffMobileView(projectMobileView(drafting, NOW), projectMobileView(retargeted, NOW));
-  assert.deepEqual(moved, { draft: { projectId: "project-app", projectName: "App", settings: { fastMode: false, engine: "claude", model: "sonnet", effort: "high", policy: "confirm" }, worktree: false, worktreeName: null, worktrees: [], canWorktree: false } });
+  assert.deepEqual(moved, { draft: { projectId: "project-app", projectName: "App", settings: { fastMode: false, engine: "claude", model: "sonnet", effort: "high", policy: "confirm", skills: [] }, worktree: false, worktreeName: null, worktrees: [], canWorktree: false } });
 });
 
 test("the transcript is bounded in both directions", () => {
@@ -327,7 +327,7 @@ test("only what moved travels, and a patch puts it back", () => {
 
   const patch = diffMobileView(projectMobileView(before, NOW), projectMobileView(after, NOW));
   assert.ok(patch?.thread?.kind === "changed");
-  assert.deepEqual(patch.thread.delta, { settings: { fastMode: false, engine: "claude", model: "sonnet", effort: "high", policy: "confirm" } });
+  assert.deepEqual(patch.thread.delta, { settings: { fastMode: false, engine: "claude", model: "sonnet", effort: "high", policy: "confirm", skills: [] } });
   assert.deepEqual(applyMobilePatch(projectMobileView(before, NOW), patch), projectMobileView(after, NOW));
 });
 

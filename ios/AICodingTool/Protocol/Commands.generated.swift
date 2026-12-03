@@ -55,6 +55,7 @@ extension PhoneCommand {
         case taskUnsnooze = "task.unsnooze"
         case usageDismissWarning = "usage.dismiss-warning"
         case usageRead = "usage.read"
+        case viewSetAppendedSkill = "view.set-appended-skill"
         case viewSetPrompt = "view.set-prompt"
     }
 
@@ -105,5 +106,6 @@ extension PhoneCommand {
     static func taskUnsnooze(taskId: String) -> PhoneCommand { PhoneCommand(.taskUnsnooze, ["taskId": JSONValue.string(taskId)]) }
     static func usageDismissWarning(warning: String) -> PhoneCommand { PhoneCommand(.usageDismissWarning, ["warning": JSONValue.string(warning)]) }
     static func usageRead() -> PhoneCommand { PhoneCommand(.usageRead) }
+    static func viewSetAppendedSkill(engine: String, name: String, on: Bool) -> PhoneCommand { PhoneCommand(.viewSetAppendedSkill, ["engine": JSONValue.string(engine), "name": JSONValue.string(name), "on": JSONValue.bool(on)]) }
     static func viewSetPrompt(taskId: String? = nil, prompt: String) -> PhoneCommand { PhoneCommand(.viewSetPrompt, ["taskId": taskId.map { JSONValue.string($0) }, "prompt": JSONValue.string(prompt)]) }
 }

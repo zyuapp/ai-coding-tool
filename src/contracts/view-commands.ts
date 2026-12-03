@@ -190,6 +190,9 @@ export function isFindTarget(value: unknown): value is FindTarget {
   }
 }
 
+/** A skill on or off for every message the phone or the desktop sends to the engine. */
+const setsSkill: phone.PhoneRule = (command) => isAgentEngine(command.engine) && isSkillName(command.name) && typeof command.on === "boolean";
+
 const setsPrompt: phone.PhoneRule = (command) => phone.named(command) && phone.isBlankable(command.prompt, phone.MAX_PROMPT_LENGTH);
 
 export const viewCommands = {
@@ -231,7 +234,7 @@ export const viewCommands = {
   "view.set-memory-protection": { fields: { enabled: boolean }, at: "local" },
   "view.set-idle-compaction": { fields: { enabled: boolean }, at: "local" },
   "view.set-notifications": { fields: { enabled: boolean }, at: "local" },
-  "view.set-appended-skill": { fields: { engine: isAgentEngine, name: isSkillName, on: boolean }, at: "local" },
+  "view.set-appended-skill": { fields: { engine: isAgentEngine, name: isSkillName, on: boolean }, at: "local", phone: setsSkill },
   "view.inspect-subagent": { fields: { taskId: optionalText, subagentId: text }, at: "thread" },
   "view.set-settings-open": { fields: { open: boolean, section: optional(isSettingsSection), settingId: optionalText }, at: "local" },
   "view.set-usage-computer": { fields: { computerId: nullableText }, at: "local" },

@@ -48,6 +48,7 @@ extension PhoneCommand {
     static func setPolicy(_ taskId: String?, policy: String) -> PhoneCommand { .taskSetPolicy(taskId: taskId, policy: policy) }
     static func setModel(_ taskId: String?, engine: String, model: String?) -> PhoneCommand { .taskSetModel(taskId: taskId, engine: engine, model: model) }
     static func setFastMode(_ taskId: String?, fastMode: Bool) -> PhoneCommand { .taskSetFastMode(taskId: taskId, fastMode: fastMode) }
+    static func setSkill(engine: String, name: String, on: Bool) -> PhoneCommand { .viewSetAppendedSkill(engine: engine, name: name, on: on) }
     static func setEffort(_ taskId: String?, engine: String, effort: String) -> PhoneCommand { .taskSetEffort(taskId: taskId, engine: engine, effort: effort) }
     static func setWorktree(_ worktree: Bool) -> PhoneCommand { .taskSetWorktree(worktree: worktree) }
     static func moveWorktree(_ taskId: String, destination: WorktreeDestination) -> PhoneCommand { .taskMoveWorktree(taskId: taskId, destination: destination) }
