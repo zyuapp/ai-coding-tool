@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, test } from "vitest";
+import { afterEach, test, vi } from "vitest";
 import { DictationHost, dictationHelper } from "../../src/main/dictation-host.ts";
 import { dictationModelPlace } from "../../src/main/dictation-models.ts";
 
@@ -15,6 +15,7 @@ const hosts: DictationHost[] = [];
 const FAKE_HELPER = `#!/usr/bin/env node
 const rl = require("node:readline").createInterface({ input: process.stdin });
 const heardFile = require("node:path").join(__dirname, "heard.log");
+require("node:fs").appendFileSync(require("node:path").join(__dirname, "boots.log"), "boot\\n");
 const say = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 let listening = null;
 rl.on("line", (line) => {
@@ -35,7 +36,7 @@ function completeModel(models: string) {
   writeFileSync(path.join(models, "parakeet_vocab.json"), "{}");
 }
 
-function setup(options: { models?: boolean; microphone?: () => Promise<boolean>; runtime?: { command: string; env: Record<string, string> } } = {}) {
+function setup(options: { models?: boolean; microphone?: () => Promise<boolean>; runtime?: { command: string; env: Record<string, string> }; kept?: boolean } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), "aic-dictation-test-"));
   folders.push(folder);
   const helper = path.join(folder, "aic-dictation");
@@ -44,7 +45,7 @@ function setup(options: { models?: boolean; microphone?: () => Promise<boolean>;
   const models = path.join(folder, "models");
   if (options.models !== false) completeModel(models);
   const host = new DictationHost({
-    helper: { file: helper, ...(options.runtime ? { runtime: options.runtime } : {}) },
+    helper: { file: helper, ...(options.runtime ? { runtime: options.runtime } : {}), ...(options.kept ? { kept: true } : {}) },
     models,
     place: { folder: models, files: MODEL_FILES },
     microphone: options.microphone ?? (async () => true),
@@ -188,6 +189,24 @@ test("a recording on its way has the helper load the model, and a computer witho
   assert.equal(existsSync(path.join(folders.at(-1)!, "heard.log")), false);
 });
 
+test("a helper that stays is loaded as the app starts and outlives the idle wait, and one that doesn't does neither", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    for (const kept of [true, false]) {
+      const host = setup({ kept });
+      const folder = folders.at(-1)!;
+      host.warm();
+      await host.transcribeAudio(wav());
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      await host.transcribeAudio(wav());
+      assert.equal(readFileSync(path.join(folder, "heard.log"), "utf8").startsWith("status"), kept);
+      assert.equal(readFileSync(path.join(folder, "boots.log"), "utf8").trim().split("\n").length, kept ? 1 : 2);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a computer with no place for the model can't dictate, and says what it needs", async () => {
   const folder = mkdtempSync(path.join(os.tmpdir(), "aic-dictation-test-"));
   folders.push(folder);
@@ -209,8 +228,8 @@ test("Linux runs the helper script beside the host, and macOS its built program"
   const linux = dictationHelper("/app/native", true, "linux");
   assert.equal(path.basename(linux.file), "dictation-linux-helper.js");
   assert.deepEqual(linux.runtime, { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } });
-  assert.deepEqual(dictationHelper("/app/native", true, "darwin"), { file: "/app/native/aic-dictation" });
-  assert.deepEqual(dictationHelper("/app/native", false, "darwin"), { file: "/app/native/aic-dictation-dev" });
+  assert.equal(dictationHelper("/app/native", true, "darwin").file, "/app/native/aic-dictation");
+  assert.equal(dictationHelper("/app/native", false, "darwin").file, "/app/native/aic-dictation-dev");
 });
 
 test("the model has a place on Apple silicon and on Linux, in XDG_DATA_HOME when it is absolute", () => {

@@ -31,6 +31,9 @@ function stopDesktopDictation() {
 }
 
 export const dictationCapability: WindowCapability = {
-  start: ({ send }) => { desktopDictation().onDictationLevel((level) => send("dictation:level", level)); },
+  start: ({ send }) => {
+    desktopDictation().onDictationLevel((level) => send("dictation:level", level));
+    desktopDictation().warm();
+  },
   stopAtQuit: stopDesktopDictation,
 };

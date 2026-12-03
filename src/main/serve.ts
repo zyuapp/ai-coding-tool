@@ -112,6 +112,13 @@ function restartForUpdate(userData: string, state: () => WorkspaceState, restart
   };
 }
 
+/** This computer's dictation, its model loaded at once where the helper stays. */
+function serveDictation(resources: string | null) {
+  const host = new DictationHost({ helper: dictationHelper(resources ? path.join(resources, "native") : path.resolve(__dirname, "..", "..", "native"), Boolean(resources)) });
+  host.warm();
+  return host;
+}
+
 async function startServe(options: {
   userData: string;
   packaged: boolean;
@@ -179,6 +186,7 @@ async function startServe(options: {
   const { storedComputerName } = await import("./computers/computer-links.mjs");
   /** No computer is paired with a headless host, so every read is answered here. */
   const reads = createComputerReads({ threads: (query) => runtime.queryThreads(query), workspaces: () => workspaces, state: () => runtime.getState(), links: () => null });
+  const dictation = serveDictation(options.resources);
   const desktop = createServeDesktop({
     events,
     reads,
@@ -195,7 +203,7 @@ async function startServe(options: {
     build: version ? { version, selfUpdating: updates !== null } : null,
     updates,
     launchedUpdate: version && options.resources ? readAppLaunch(userData, version) : null,
-    dictation: new DictationHost({ helper: dictationHelper(options.resources ? path.join(options.resources, "native") : path.resolve(__dirname, "..", "..", "native"), Boolean(options.resources)) }),
+    dictation,
   });
   const runtime = createWorkspaceRuntime({ desktop, storage: createJsonStorage(path.join(userData, WINDOW_STORAGE_FILE)) });
   const publisher = createRuntimePublisher(runtime);
@@ -253,6 +261,7 @@ async function startServe(options: {
       stopUpdateChecks?.();
       await updates?.dispose();
       terminal.stopTerminalHost();
+      dictation.stop();
       await publisher.flush().catch((error) => say(`Could not save the workspace: ${error instanceof Error ? error.message : String(error)}`));
       scheduler?.stop();
       runs.clearPendingStarts();

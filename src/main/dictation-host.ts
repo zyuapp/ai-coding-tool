@@ -15,7 +15,7 @@ import type { DictationModelStatus } from "../contracts/ipc.js";
 import type { DictationPort } from "../contracts/dictation-port.js";
 import { dictationModelPlace, type DictationModelPlace } from "./dictation-models.js";
 
-/** The helper holds the model in memory, so it goes after this long without a hold. */
+/** A helper that holds the whole model in memory goes after this long without a hold. */
 const IDLE_MS = 3 * 60_000;
 const START_TIMEOUT_MS = 10_000;
 const TRANSCRIBE_TIMEOUT_MS = 120_000;
@@ -31,17 +31,19 @@ type HelperMessage =
 
 type Waiter = { resolve: (value: string) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 
-/** The helper's file, and on Linux the runtime that runs it as a script. */
-type DictationHelper = { file: string; runtime?: { command: string; env: Record<string, string> } };
+/** The helper's file, on Linux the runtime that runs it as a script, and whether it stays once started. */
+type DictationHelper = { file: string; runtime?: { command: string; env: Record<string, string> }; kept?: boolean };
 
 /**
  * On macOS, Core ML keeps one compiled model per process name, which a differently signed helper of that name
  * replaces, so a source build's helper runs under its own name to stop it and the installed app's recompiling
- * each other's. On Linux the helper is a script beside this one, run by this process's own Node or Electron.
+ * each other's. That helper stays: it holds little memory, and macOS drops the compiled model from time to
+ * time, which a fresh helper then spends half a minute compiling again. On Linux the helper is a script
+ * beside this one, run by this process's own Node or Electron.
  */
 export function dictationHelper(nativeFolder: string, packaged: boolean, platform: NodeJS.Platform = process.platform): DictationHelper {
   if (platform === "linux") return { file: path.join(__dirname, "dictation-linux-helper.js"), runtime: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } } };
-  return { file: path.join(nativeFolder, packaged ? "aic-dictation" : "aic-dictation-dev") };
+  return { file: path.join(nativeFolder, packaged ? "aic-dictation" : "aic-dictation-dev"), kept: true };
 }
 
 type DictationHostOptions = {
@@ -65,7 +67,7 @@ function wavBytes(audio: string): Buffer {
   return bytes;
 }
 
-/** One helper per process, started on first use and stopped after {@link IDLE_MS} idle, since it keeps the model in memory. */
+/** One helper per process, started on first use. One that isn't kept stops after {@link IDLE_MS} idle. */
 export class DictationHost {
   private helper: ChildProcessWithoutNullStreams | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
@@ -155,6 +157,11 @@ export class DictationHost {
     const complete = this.modelComplete();
     if (!complete) await rm(this.modelFolder(), { recursive: true, force: true });
     this.setStatus(complete ? { model: "ready" } : { model: "missing" });
+  }
+
+  /** Loads a helper that stays, so the first recording finds the model in memory. */
+  warm() {
+    if (this.options.helper.kept) void this.prepareDictation();
   }
 
   /** The helper loads the model when asked where it stands, which a recording on its way then finds loaded. */
@@ -277,6 +284,7 @@ export class DictationHost {
   }
 
   private keepAlive() {
+    if (this.options.helper.kept) return;
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
