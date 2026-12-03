@@ -14,6 +14,8 @@ import type { ThreadBridge } from "../tools/threads.mjs";
 export type SteerMessage = {
   messageId: string;
   prompt: string;
+  /** Skills the engine is asked to use for this message, by the name the `/` menu offers. */
+  skills?: string[];
 };
 
 /** Messages the user pushed into a run that had already started. Resolves null once the run is over. */
@@ -81,6 +83,8 @@ export type ProviderRunInput = {
   /** Read only by an engine whose capabilities include fast mode. Absent means standard speed. */
   fastMode?: boolean;
   operation?: RunOperation;
+  /** Skills the engine is asked to use for the prompt, by the name the `/` menu offers. */
+  skills?: string[];
   /** Read only by an engine whose capabilities include driving Chrome. */
   chromeBrowser?: true;
   continuation?: Continuation;

@@ -1,6 +1,7 @@
 import { LuCommand as Command, LuMessagesSquare as MessagesSquare, LuSparkles as Sparkles } from "react-icons/lu";
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { AgentEngine } from "../../domain/agent-engine";
+import type { AvailableCommand } from "../../contracts/ipc";
 import { handleTokenAt, rankThreadHandles, type ThreadHandleOption } from "../../domain/thread-handles";
 import { useDismissibleLayer } from "../focus";
 import { useAgentCommands } from "../use-agent-commands";
@@ -59,6 +60,8 @@ export type ComposerMenus = {
   commandMenuOpen: boolean;
   threadMenuOpen: boolean;
   commandsLoading: boolean;
+  /** Everything the engine offers in this checkout, whether or not the menu is open. */
+  commands: AvailableCommand[];
   matchingCommands: MenuEntry[];
   matchingThreads: ThreadHandleOption[];
   /** Set once there is any other thread to name, so an empty menu can tell none from no match. */
@@ -148,7 +151,7 @@ export function useComposerMenus({ prompt, caret, actions, threads, workspaceId,
   }, [threadMenuOpen, selectedThread]);
 
   return {
-    commandMenuRef, threadMenuRef, commandMenuOpen, threadMenuOpen, commandsLoading,
+    commandMenuRef, threadMenuRef, commandMenuOpen, threadMenuOpen, commandsLoading, commands,
     matchingCommands, matchingThreads, anyThreads: threads.length > 0, selectedCommand, selectedThread,
     setSelectedCommand, setSelectedThread, chooseCommand, chooseThread, dismiss,
   };

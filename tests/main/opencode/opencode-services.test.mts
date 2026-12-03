@@ -50,8 +50,8 @@ test("commands are OpenCode's own and the skills it can load, each named once by
   const commands = await service.commands("/repo with space");
   assert.deepEqual(commands, [
     { name: "init", description: "guided AGENTS.md setup", argumentHint: "" },
-    { name: "review", description: "dup", argumentHint: "" },
-    { name: "review-thread", description: "Review loop", argumentHint: "" },
+    { name: "review", description: "dup", argumentHint: "", skill: true },
+    { name: "review-thread", description: "Review loop", argumentHint: "", skill: true },
   ]);
   assert.ok(asked.every((call) => call.path.endsWith(`location[directory]=${encodeURIComponent("/repo with space")}`)), "every list is read in the workspace");
   await service.close();

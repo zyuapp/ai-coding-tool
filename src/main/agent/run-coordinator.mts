@@ -107,12 +107,12 @@ export class RunCoordinator {
   }
 
   /** Only the run the message was queued against can take it; anything else leaves it for the next run. */
-  steer(taskId: string, runId: string, messageId: string, prompt: string) {
+  steer(taskId: string, runId: string, messageId: string, prompt: string, skills?: string[]) {
     const active = this.runs.get(taskId);
     if (!active || active.runId !== runId || active.terminal) return false;
     /** Somebody is here after all, so the run's questions go back to waiting for them. */
     active.unattended = false;
-    return active.steering.push({ messageId, prompt });
+    return active.steering.push({ messageId, prompt, ...(skills?.length ? { skills } : {}) });
   }
 
   cancel(taskId: string, runId: string) {
@@ -172,6 +172,7 @@ export class RunCoordinator {
         effort: command.effort,
         ...(capabilitiesFor(command.engine).fastMode ? { fastMode: command.fastMode ?? false } : {}),
         operation: command.operation,
+        ...(command.skills?.length ? { skills: command.skills } : {}),
         ...(command.chromeBrowser ? { chromeBrowser: true as const } : {}),
         continuation: command.continuation,
         forkContinuation: command.forkContinuation,

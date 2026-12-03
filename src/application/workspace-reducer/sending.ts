@@ -7,7 +7,8 @@ import { targetId } from "./shared.js";
 import { andThen, type Step } from "./slice.js";
 import { nudgedIn, restoredIn, threadsOf, unsnoozedIn, type ThreadsEdit } from "./thread-edits.js";
 import type { WorkspaceInput } from "./types.js";
-import { annotationsFor, clearedDraftIn, composerOf, filesFor, focusComposerIn, handedBackIn, pastesFor } from "../composer-drafts.js";
+import { annotationsFor, clearedDraftIn, composerOf, filesFor, focusComposerIn, handedBackIn, pastesFor, skippedSkillsFor } from "../composer-drafts.js";
+import { skillsForMessage } from "../../domain/skills.js";
 import { docksOf, focusedTabIn } from "./dock-tabs.js";
 import { tabHolderOf } from "../workspace-dock.js";
 import { queueHolder } from "../computers.js";
@@ -71,7 +72,7 @@ export function reduceSending(state: WorkspaceState, input: SendInput, coordinat
       const steering = { edits: [...thread ? [unsnoozed(threadsOf(state), thread)] : [], queuedIn(runsOf(state), taskId, queued.map((item) => item.id === message.id ? { ...item, steering: true } : item))] };
       return andThen(state, steering, (next) => ({
         ...attendedRun(next, taskId),
-        effects: [{ type: "send-run-command", command: { type: "steer", taskId, runId: active.runId, messageId: message.id, prompt: sideChatPrompt(state, taskId, message.prompt) } }],
+        effects: [{ type: "send-run-command", command: { type: "steer", taskId, runId: active.runId, messageId: message.id, prompt: sideChatPrompt(state, taskId, message.prompt), ...(message.skills?.length ? { skills: message.skills } : {}) } }],
       }));
     }
 
@@ -125,6 +126,8 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   const annotations = (draftKey === undefined ? [] : annotationsFor(state, draftKey)).map(({ anchor: _anchored, ...annotation }) => annotation);
   const pastes = draftKey === undefined ? [] : pastesFor(state, draftKey);
   const files = draftKey === undefined ? [] : filesFor(state, draftKey);
+  /** Only the composer's own send carries the appended skills; a send with its own text is not the user typing. */
+  const skills = draftKey === undefined ? [] : skillsForMessage(state.appendedSkills, skippedSkillsFor(state, draftKey), text);
   const alreadySending = draftKey !== undefined && Object.values(state.pendingRuns).some((pending) => pending.draftKey === draftKey);
   if ((!text && attachments.length === 0 && annotations.length === 0 && pastes.length === 0 && files.length === 0) || alreadySending) return {};
   if (input.taskId !== undefined && !targetId(state, input.taskId)) return {};
@@ -193,6 +196,7 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
       ...(annotations.length ? { annotations } : {}),
       ...(pastes.length ? { pastes } : {}),
       ...(files.length ? { files } : {}),
+      ...(skills.length ? { skills } : {}),
     };
     const sent = unsnoozed(threadsOf(state), thread);
     const waiting: Step = {
@@ -235,6 +239,7 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
     ...(annotations.length ? { annotations } : {}),
     ...(pastes.length ? { pastes } : {}),
     ...(files.length ? { files } : {}),
+    ...(skills.length ? { skills } : {}),
   };
   /** Only a thread being created here reads the draft answers; an existing one keeps its own. */
   /**

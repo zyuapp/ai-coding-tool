@@ -23,6 +23,7 @@ export function loadViewPreferences(storage: KeyValueStorage, viewportWidth?: nu
     computerUse: stored.computerUse ?? true,
     memoryProtection: stored.memoryProtection ?? true,
     idleCompaction: stored.idleCompaction ?? true,
+    ...(stored.appendedSkills ? { appendedSkills: stored.appendedSkills } : {}),
     browserTools: stored.browserTools ?? true,
     notifications: stored.notifications ?? true,
     sidebarOpen: stored.sidebarOpen ?? (viewportWidth === undefined || viewportWidth >= 900),

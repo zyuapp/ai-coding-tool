@@ -79,6 +79,8 @@ export type ConversationMessage = {
   pastes?: PastedText[];
   /** Files and folders named by this message. The agent opens them from disk; the timeline shows pills. */
   files?: AttachedFile[];
+  /** Skills the message asked the engine to use, which its text leaves out. The timeline shows pills. */
+  skills?: string[];
   /** Written by a tick that surfaced nothing. It stays in the thread and out of the thread's activity. */
   withdrawn?: true;
   at: number;
@@ -120,9 +122,9 @@ export function createConversationMessage(kind: ConversationMessage["kind"], tex
 }
 
 /** A user message as sent: typed by the user, or by whoever its origin names. */
-export function createSentMessage(sent: { text: string; origin?: MessageOrigin; attachments?: string[]; annotations?: Annotation[]; pastes?: PastedText[]; files?: AttachedFile[] }): ConversationMessage {
+export function createSentMessage(sent: { text: string; origin?: MessageOrigin; attachments?: string[]; annotations?: Annotation[]; pastes?: PastedText[]; files?: AttachedFile[]; skills?: string[] }): ConversationMessage {
   const { detail, origin } = originFields(sent.origin);
-  return { ...createConversationMessage("user", sent.text, detail, sent.attachments, sent.annotations, sent.pastes, sent.files), ...(origin ? { origin } : {}) };
+  return { ...createConversationMessage("user", sent.text, detail, sent.attachments, sent.annotations, sent.pastes, sent.files), ...(sent.skills?.length ? { skills: sent.skills } : {}), ...(origin ? { origin } : {}) };
 }
 
 export function createFailureMessage(text: string): ConversationMessage {

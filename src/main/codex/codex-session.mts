@@ -273,7 +273,7 @@ export class CodexSession {
       const prompt = goal?.type === "set" ? goal.objective : turn.input.prompt;
       started = await client.request("turn/start", {
         threadId,
-        input: await this.skills!.input(prompt),
+        input: await this.skills!.input(prompt, turn.input.skills),
         model: turn.input.model,
         effort: turn.input.effort,
         serviceTier: turn.input.fastMode ? "priority" : "default",
@@ -479,14 +479,14 @@ export class CodexSession {
   private async drainSteering(turn: Turn) {
     const threadId = this.threadId;
     const target = () => this.turn === turn && this.client && threadId && turn.turnId ? { client: this.client, threadId, turnId: turn.turnId } : undefined;
-    await drainSteering(turn.input, target, async ({ client, threadId, turnId }, prompt) => {
+    await drainSteering(turn.input, target, async ({ client, threadId, turnId }, prompt, skills) => {
       if (goalCommand(prompt)?.type === "clear") {
         await client.request("thread/goal/clear", { threadId });
         this.goalActive = false;
         turn.input.reportGoal({ type: "goal.changed", goal: null });
         return;
       }
-      await client.request("turn/steer", { threadId, input: await this.skills!.input(prompt), expectedTurnId: turnId });
+      await client.request("turn/steer", { threadId, input: await this.skills!.input(prompt, skills), expectedTurnId: turnId });
     }, reasonOf);
   }
 

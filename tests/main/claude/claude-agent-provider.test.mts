@@ -82,7 +82,7 @@ test("a Claude that will not answer which models it runs is offered all of them 
 
 test("command discovery initializes an idle workspace session and closes it", async () => {
   const capture: QueryCapture = {};
-  const commands = [{ name: "pdf", description: "Work with PDFs", argumentHint: "<file>" }];
+  const commands = [{ name: "pdf", description: "Work with PDFs", argumentHint: "<file>" }, { name: "compact", description: "Summarize", argumentHint: "", builtin: true }];
   const result = await discoverClaudeCommands("/tmp/project", false, (options) => {
     capture.options = options;
     return {
@@ -91,7 +91,7 @@ test("command discovery initializes an idle workspace session and closes it", as
     } as unknown as Query;
   });
 
-  assert.deepEqual(result, commands);
+  assert.deepEqual(result, [{ name: "pdf", description: "Work with PDFs", argumentHint: "<file>", skill: true }, { name: "compact", description: "Summarize", argumentHint: "" }]);
   assert.ok(capture.options && typeof capture.options.prompt !== "string");
   assert.equal(typeof capture.options.prompt[Symbol.asyncIterator], "function");
   assert.deepEqual(optionsOf(capture).settingSources, ["user", "project", "local"]);

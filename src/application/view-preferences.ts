@@ -11,6 +11,7 @@ import { shortcutAction, shortcutOverrides, shortcutProblem, type ShortcutOverri
 import { OPEN_SUBAGENT_GROUPS, SUBAGENT_GROUPS, type SubagentGroups } from "../domain/run.js";
 import { OPEN_SIDEBAR_SECTIONS, SIDEBAR_SECTIONS, type SidebarSections } from "../domain/sidebar.js";
 import { isThemeMode, themeById, themeModeOrDefault, themeOrDefault } from "../domain/theme.js";
+import { skillList } from "../domain/skills.js";
 import { READING_SIZE, TERMINAL_SIZE, monoFontById, monoFontOrDefault, sizeById, sizeOrDefault, uiFontById, uiFontOrDefault } from "../domain/typography.js";
 
 export const VIEW_PREFERENCES_KEY = "aicodingtool.view-preferences.v1";
@@ -100,6 +101,7 @@ export function readViewPreferences(storage: KeyValueStorage): Partial<ViewPrefe
     const shortcuts = bindings(value.shortcuts);
     const groups = subagentGroups(value.subagentGroups);
     const folds = sidebarSections(value.sections);
+    const appendedSkills = skillList(value.appendedSkills);
     const reading = sizeById(READING_SIZE, value.readingSize);
     const terminal = sizeById(TERMINAL_SIZE, value.terminalSize);
     return {
@@ -116,6 +118,7 @@ export function readViewPreferences(storage: KeyValueStorage): Partial<ViewPrefe
       ...(typeof value.computerUse === "boolean" ? { computerUse: value.computerUse } : {}),
       ...(typeof value.memoryProtection === "boolean" ? { memoryProtection: value.memoryProtection } : {}),
       ...(typeof value.idleCompaction === "boolean" ? { idleCompaction: value.idleCompaction } : {}),
+      ...(appendedSkills?.length ? { appendedSkills } : {}),
       ...(typeof value.browserTools === "boolean" ? { browserTools: value.browserTools } : {}),
       ...(typeof value.notifications === "boolean" ? { notifications: value.notifications } : {}),
       ...(typeof value.captureFocus === "boolean" ? { captureFocus: value.captureFocus } : {}),
@@ -170,6 +173,7 @@ export function viewPreferences(state: WorkspaceState): ViewPreferences {
     computerUse: state.computerUse,
     memoryProtection: state.memoryProtection,
     idleCompaction: state.idleCompaction,
+    ...(state.appendedSkills.length ? { appendedSkills: state.appendedSkills } : {}),
     browserTools: state.browserTools,
     notifications: state.notifications,
     sidebarOpen: state.sidebarOpen,
@@ -205,6 +209,7 @@ export function viewPreferenceState(preferences: ViewPreferences) {
     computerUse: preferences.computerUse ?? true,
     memoryProtection: preferences.memoryProtection ?? true,
     idleCompaction: preferences.idleCompaction ?? true,
+    appendedSkills: preferences.appendedSkills ?? [],
     browserTools: preferences.browserTools ?? true,
     notifications: preferences.notifications ?? true,
     sidebarOpen: preferences.sidebarOpen,

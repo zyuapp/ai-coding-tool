@@ -111,6 +111,12 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
       annotations={workspace.annotations}
       pastes={workspace.pastes}
       files={workspace.files}
+      skills={{
+        appended: workspace.appendedSkills,
+        skipped: workspace.skippedSkills,
+        onSkip: (name, skipped) => void workspace.dispatch({ type: "skill.skip", name, skipped }),
+        onOpenSettings: () => void workspace.actions.openSettingsSection("engines", "engines.skills"),
+      }}
       history={sentPrompts(workspace.currentThread?.messages ?? [])}
       actions={[...compact, ...review, ...actions]}
       reviewPicker={workspace.reviewPicker}

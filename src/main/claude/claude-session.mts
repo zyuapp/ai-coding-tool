@@ -12,6 +12,7 @@ import { BackgroundWork } from "../agent/background-work.mjs";
 import { RunningTotals } from "../agent/running-totals.mjs";
 import { INTERRUPT_GRACE_MS } from "../agent/session-common.mjs";
 import { TurnSlot, type SessionTurn } from "../agent/session-turn.mjs";
+import { promptWithSkills, skillNamesOf } from "./claude-skills.mjs";
 
 /** The model the agent process stamps on replies it produced itself: slash commands, interrupts, error notices. */
 const SYNTHETIC_MODEL = "<synthetic>";
@@ -248,11 +249,20 @@ export class ClaudeSession {
       this.push({ message: userMessage(COMPACT_COMMAND) });
       return;
     }
+    const asked = await this.withSkills(turn.input.prompt, turn.input.skills);
+    if (this.turn !== turn) return;
     // One message keeps the boundary after inherited history without giving Claude an extra turn.
-    const prompt = this.sideChatBoundaryPending ? `${SIDE_CHAT_BOUNDARY}\n\nSide-chat request:\n${turn.input.prompt}` : turn.input.prompt;
+    const prompt = this.sideChatBoundaryPending ? `${SIDE_CHAT_BOUNDARY}\n\nSide-chat request:\n${asked}` : asked;
     this.sideChatBoundaryPending = false;
     this.push({ message: userMessage(prompt) });
     await this.drainSteering(turn.input.steering, (event) => turn.input.emit(event), () => this.turn === turn ? turn : null);
+  }
+
+  /** The prompt with the skills it asks for named after it, read against what this session offers. */
+  private async withSkills(prompt: string, skills: readonly string[] | undefined) {
+    if (!skills?.length) return prompt;
+    const known = await Promise.resolve(this.query?.supportedCommands()).then((commands) => skillNamesOf(commands ?? []), () => new Map<string, string>());
+    return promptWithSkills(prompt, skills, known);
   }
 
   /** Kills one task of this session: a shell, a monitor, a workflow, or a subagent. */
@@ -310,10 +320,11 @@ export class ClaudeSession {
   /** Feeds one run's steered messages into the session for as long as that run is the one going. */
   private async drainSteering(steering: SteerQueue, emit: (event: ProviderEvent) => void, owing: () => Owing | null) {
     for (let steer = await steering.next(); steer; steer = await steering.next()) {
+      const prompt = await this.withSkills(steer.prompt, steer.skills);
       const owed = owing();
       if (!owed) return;
       owed.steered = true;
-      this.push({ message: userMessage(steer.prompt, "now"), delivered: () => emit({ type: "steered", messageId: steer.messageId }) });
+      this.push({ message: userMessage(prompt, "now"), delivered: () => emit({ type: "steered", messageId: steer.messageId }) });
     }
   }
 

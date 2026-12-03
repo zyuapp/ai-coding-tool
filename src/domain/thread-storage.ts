@@ -11,6 +11,7 @@ import { isCaughtStarts, isCoordinationNote, isCoordinationReport, isCoordinator
 import { isWorktree, type Worktree } from "./worktree.js";
 import { isResourceStop } from "./session-resources.js";
 import { isLimitPause } from "./usage-limit.js";
+import { isSkillName } from "./skills.js";
 import { isPullRequestLink } from "./pull-request.js";
 
 export const THREAD_STORE_VERSION = 2 as const;
@@ -669,6 +670,7 @@ function isConversationMessage(value: unknown): value is ConversationMessage {
     (value.annotations === undefined || (Array.isArray(value.annotations) && value.annotations.every(isAnnotation))) &&
     (value.pastes === undefined || (Array.isArray(value.pastes) && value.pastes.every(isPastedText))) &&
     (value.files === undefined || (Array.isArray(value.files) && value.files.every(isAttachedFile))) &&
+    (value.skills === undefined || (Array.isArray(value.skills) && value.skills.every(isSkillName))) &&
     (value.withdrawn === undefined || value.withdrawn === true) &&
     finiteNumber(value.at);
 }
@@ -682,6 +684,7 @@ function isHeldMessage(value: unknown): boolean {
     (value.annotations === undefined || (Array.isArray(value.annotations) && value.annotations.every(isAnnotation))) &&
     (value.pastes === undefined || (Array.isArray(value.pastes) && value.pastes.every(isPastedText))) &&
     (value.files === undefined || (Array.isArray(value.files) && value.files.every(isAttachedFile))) &&
+    (value.skills === undefined || (Array.isArray(value.skills) && value.skills.every(isSkillName))) &&
     (value.origin === undefined || isMessageOrigin(value.origin)) &&
     (value.detail === undefined || typeof value.detail === "string") &&
     (value.answers === undefined || nonEmptyString(value.answers)) &&

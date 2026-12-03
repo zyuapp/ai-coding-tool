@@ -8,8 +8,9 @@ import { isSidebarSection, type SidebarSection } from "../domain/sidebar.js";
 import { isThemeMode, type ThemeMode } from "../domain/theme.js";
 import { isAgentEngine, isModelId, type AgentEngine, type AgentModel } from "../domain/agent-engine.js";
 import { isSubagentGroup, type SubagentGroup } from "../domain/run.js";
-import { boolean, literals, nullable, nullableText, number, object, optional, optionalBoolean, optionalText, record, step, text, type Declarations } from "./command-declaration.js";
+import { boolean, literals, nullable, nullableText, number, object, optional, optionalBoolean, optionalText, record, step, text, type Declarations, type Validator } from "./command-declaration.js";
 import * as phone from "./phone-commands.js";
+import { isSkillName, MAX_APPENDED_SKILLS } from "../domain/skills.js";
 import { startTitle } from "./task-commands.js";
 
 /**
@@ -89,6 +90,8 @@ export type ViewCommand =
   | { type: "view.set-memory-protection"; enabled: boolean }
   | { type: "view.set-idle-compaction"; enabled: boolean }
   | { type: "view.set-notifications"; enabled: boolean }
+  /** The skills every message the user sends carries, in order. */
+  | { type: "view.set-appended-skills"; skills: string[] }
   /** Opening a subagent's detail, which is when its activity is read out of the store. */
   | { type: "view.inspect-subagent"; taskId?: string; subagentId: string }
   /**
@@ -173,6 +176,7 @@ export type ViewCommand =
   | { type: "view.jump-close" };
 
 const readingPoint = nullable(object({ anchor: text, depth: number }));
+const appendedSkills: Validator<string[]> = (value): value is string[] => Array.isArray(value) && value.length <= MAX_APPENDED_SKILLS && value.every(isSkillName) && new Set(value).size === value.length;
 const automationFields = object<AutomationFields>({ schedule: text, prompt: text, surfaceWhen: text, endsWhen: text });
 
 export function isFindTarget(value: unknown): value is FindTarget {
@@ -228,6 +232,7 @@ export const viewCommands = {
   "view.set-memory-protection": { fields: { enabled: boolean }, at: "local" },
   "view.set-idle-compaction": { fields: { enabled: boolean }, at: "local" },
   "view.set-notifications": { fields: { enabled: boolean }, at: "local" },
+  "view.set-appended-skills": { fields: { skills: appendedSkills }, at: "local" },
   "view.inspect-subagent": { fields: { taskId: optionalText, subagentId: text }, at: "thread" },
   "view.set-settings-open": { fields: { open: boolean, section: optional(isSettingsSection), settingId: optionalText }, at: "local" },
   "view.set-usage-computer": { fields: { computerId: nullableText }, at: "local" },

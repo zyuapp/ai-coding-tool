@@ -40,7 +40,7 @@ async function discover(cwd: string, connect: SkillsConnect, timeoutMs: number):
     const reading = (async () => {
       await client.initialize(CLIENT_INFO);
       await adoptAppSkills(client);
-      return (await readSkills(client, cwd, true)).map((skill) => ({ name: unqualifiedSkillName(skill.name), description: skill.description, argumentHint: "" }));
+      return (await readSkills(client, cwd, true)).map((skill) => ({ name: unqualifiedSkillName(skill.name), description: skill.description, argumentHint: "", skill: true as const }));
     })();
     return await Promise.race([
       reading,
@@ -72,14 +72,15 @@ export class CodexSkills {
     return reading;
   }
 
-  /** Waits for an active refresh, then adds every slash skill named in the prompt. */
-  async input(prompt: string): Promise<UserInput[]> {
+  /** Waits for an active refresh, then adds every slash skill named in the prompt, and every one `attached` names. */
+  async input(prompt: string, attached: readonly string[] = []): Promise<UserInput[]> {
     await this.reading;
     const available = new Map(this.skills.flatMap((skill) => [[skill.name, skill], [unqualifiedSkillName(skill.name), skill]] as const));
     const requested: UserInput[] = [];
     const seen = new Set<string>();
-    for (const match of prompt.matchAll(/(?:^|\s)\/([^\s/]+)/g)) {
-      const skill = available.get(match[1]!);
+    const named = [...prompt.matchAll(/(?:^|\s)\/([^\s/]+)/g)].map((match) => match[1]!);
+    for (const name of [...named, ...attached]) {
+      const skill = available.get(name);
       if (!skill || seen.has(skill.name)) continue;
       seen.add(skill.name);
       requested.push({ type: "skill", name: skill.name, path: skill.path });

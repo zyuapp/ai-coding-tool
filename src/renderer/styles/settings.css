@@ -392,3 +392,5 @@
 .usage-window-share.high, .usage-card-label span.high { color: var(--accent-soft); font-weight: 650; }
 .usage-computer-empty { border-top: 1px solid var(--line); padding: 20px 0; }
 .usage-computer-empty > .settings-empty { margin: 0; }
+.appended-skill-row .appended-skill-missing { color: var(--quiet-strong); }
+.appended-skill-menu { min-width: 320px; max-width: 420px; max-height: min(420px, var(--menu-room, 420px)); overflow-y: auto; }

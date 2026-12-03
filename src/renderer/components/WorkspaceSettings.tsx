@@ -54,6 +54,7 @@ export function WorkspaceSettings({ workspace, onClose }: { workspace: Workspace
       idleCompaction={workspace.idleCompaction} onSetIdleCompaction={(enabled) => void workspace.dispatch({ type: "view.set-idle-compaction", enabled })}
       notifications={workspace.notifications} remote={workspace.remote} remoteChecking={workspace.remoteChecking}
       agentSettingsReload={workspace.agentSettingsReload} onReloadAgentSettings={() => void workspace.actions.reloadAgentSettings()}
+      skills={{ appended: workspace.appendedSkills, onChange: (skills) => void workspace.dispatch({ type: "view.set-appended-skills", skills }) }}
       engineAccess={workspace.engineAccess} engineChecking={workspace.engineChecking} engineUpdating={workspace.engineUpdating}
       shortcuts={workspace.shortcuts}
       capturingShortcut={workspace.capturingShortcut}

@@ -32,6 +32,7 @@ export function chatHandlers(dispatch: Dispatch, chatId: string, images: DockCon
     onFilesAdd: (files: File[]) => void attachDroppedFiles(files, chatId, dispatch, imageSources(images)),
     onFileRecall: (files: AttachedFile[]) => void dispatch({ type: "file.recall", taskId: chatId, files }),
     onFileRemove: (fileId: string) => void dispatch({ type: "file.detach", taskId: chatId, fileId }),
+    onSkillSkip: (name: string, skipped: boolean) => void dispatch({ type: "skill.skip", taskId: chatId, name, skipped }),
     onImageRecall: (paths: string[]) => void dispatch({ type: "image.recall", taskId: chatId, paths }),
     onImageRemove: (imageId: string) => void dispatch({ type: "image.remove", taskId: chatId, imageId }),
     onReadingPointMove: (point: ReadingPoint) => void dispatch({ type: "view.reading-point", taskId: chatId, point }),

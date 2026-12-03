@@ -25,8 +25,8 @@ test("the app's plugin rides every Claude session, and its skills are offered by
       } as unknown as Query;
     });
     assert.deepEqual(commands, [
-      { name: "review-thread", description: "Review this thread's work.", argumentHint: "[focus]" },
-      { name: "pdf", description: "Work with PDFs", argumentHint: "<file>" },
+      { name: "review-thread", description: "Review this thread's work.", argumentHint: "[focus]", skill: true },
+      { name: "pdf", description: "Work with PDFs", argumentHint: "<file>", skill: true },
     ]);
     assert.deepEqual(optionsOf(capture).plugins, [{ type: "local", path: "/app/resources/app-plugin" }]);
 

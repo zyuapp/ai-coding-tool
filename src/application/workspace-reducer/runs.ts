@@ -400,6 +400,7 @@ function startComposerRun(state: WorkspaceState, pending: PendingRun, workspace:
   const command = {
     /** What the engine has yet to hear is read from before this turn, whose own message is the prompt. */
     ...startRunCommand({ ...state, threads }, { ...updated, messages: located.messages }, pending.runId, prompt, workspace.id),
+    ...(pending.skills?.length ? { skills: pending.skills } : {}),
     ...((entering || inherited) && updated.continuation ? { forkContinuation: true as const } : {}),
     ...sideChannelFor(state, updated),
   };

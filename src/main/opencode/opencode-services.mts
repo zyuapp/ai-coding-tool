@@ -80,7 +80,7 @@ export class OpenCodeServices {
       ]);
       const listed = [
         ...(commands ?? []).map((command) => ({ name: command.name, description: command.description ?? "", argumentHint: "" })),
-        ...(skills ?? []).map((skill) => ({ name: unqualifiedSkillName(skill.id), description: skill.description ?? "", argumentHint: "" })),
+        ...(skills ?? []).map((skill) => ({ name: unqualifiedSkillName(skill.id), description: skill.description ?? "", argumentHint: "", skill: true as const })),
       ];
       return [...new Map(listed.map((command) => [command.name, command])).values()];
     });

@@ -9,7 +9,7 @@ import { withPrompt, type ComposerState } from "./state/composer.js";
 import { withoutThreadKeys } from "./removals.js";
 import type { AttachmentSendState } from "./composer-attachments.js";
 import type { SentDraft } from "./computers.js";
-import type { AnnotationCommand, FileCommand, ImageCommand, PasteCommand } from "../contracts/commands.js";
+import type { AnnotationCommand, FileCommand, ImageCommand, PasteCommand, SkillCommand } from "../contracts/commands.js";
 import { MAX_ATTACHED_FILES, MAX_ATTACHMENTS, type Annotation, type AttachedFile, type AttachedFileDraft, type PastedText, type StagedImage } from "../domain/conversation.js";
 
 /** The composers as one input leaves them. Only the functions here make one, so a slice changes a composer through them. */
@@ -21,8 +21,8 @@ class ComposerChange {
 export type ComposerEdit = ComposerChange;
 
 export function composerOf(state: ComposerState): ComposerEdit {
-  const { prompts, annotations, pastes, images, files, composerFocus, readingPoints, annotationReveal, attachmentSends } = state;
-  return new ComposerChange({ prompts, annotations, pastes, images, files, composerFocus, readingPoints, annotationReveal, attachmentSends });
+  const { prompts, annotations, pastes, images, files, skippedSkills, composerFocus, readingPoints, annotationReveal, attachmentSends } = state;
+  return new ComposerChange({ prompts, annotations, pastes, images, files, skippedSkills, composerFocus, readingPoints, annotationReveal, attachmentSends });
 }
 
 /** Threads gone for good take what was drafted in them, and where their reader was, with them. */
@@ -34,6 +34,7 @@ export function draftsForgottenIn(edit: ComposerEdit, removed: Set<string>): Com
     annotations: withoutThreadKeys(view.annotations, removed),
     pastes: withoutThreadKeys(view.pastes, removed),
     images: withoutThreadKeys(view.images, removed),
+    skippedSkills: withoutThreadKeys(view.skippedSkills, removed),
     readingPoints: withoutThreadKeys(view.readingPoints, removed),
   });
 }
@@ -71,9 +72,9 @@ export function clearedDraftIn(edit: ComposerEdit, key: string): ComposerEdit {
   return new ComposerChange(clearedDraft(edit.view, key));
 }
 
-/** A composer that has just sent: text, annotations, pastes, images, and attached files all go. */
+/** A composer that has just sent: text, annotations, pastes, images, attached files, and skipped skills all go. */
 function clearedDraft<S extends ComposerState>(state: S, key: string): S {
-  return withFiles(withImages(withPastes(withAnnotations(withPrompt(state, key, ""), key, []), key, []), key, []), key, []);
+  return withSkippedSkills(withFiles(withImages(withPastes(withAnnotations(withPrompt(state, key, ""), key, []), key, []), key, []), key, []), key, []);
 }
 
 /** What a message held back from a run carries, which the composer it came from takes back. */
@@ -162,6 +163,14 @@ export function withFiles<S extends Pick<ComposerState, "files">>(state: S, key:
   return { ...state, files: withDrafts(state.files, key, files) };
 }
 
+export function skippedSkillsFor(state: Pick<WorkspaceState, "skippedSkills">, key: string): string[] {
+  return draftsFor(state.skippedSkills, key);
+}
+
+export function withSkippedSkills<S extends Pick<ComposerState, "skippedSkills">>(state: S, key: string, skipped: string[]): S {
+  return { ...state, skippedSkills: withDrafts(state.skippedSkills, key, skipped) };
+}
+
 /**
  * What a composer keeps once `sent` has gone: whatever was typed after it and whatever was handed
  * back ahead of it meanwhile, or all of it if it was rewritten.
@@ -195,7 +204,8 @@ export type ComposerDraftCommand =
   | Exclude<AnnotationCommand, { type: "annotation.reveal" }>
   | PasteCommand
   | ImageCommand
-  | Extract<FileCommand, { type: "file.attach" | "file.detach" | "file.recall" }>;
+  | Extract<FileCommand, { type: "file.attach" | "file.detach" | "file.recall" }>
+  | SkillCommand;
 
 /** Every change to one composer's drafts, or why the change is refused. `key` is the composer: a thread's id, or the draft's. */
 export function draftedComposer(state: WorkspaceState, input: ComposerDraftCommand, key: string): WorkspaceState | { state: WorkspaceState; error: string } {
@@ -258,5 +268,10 @@ export function draftedComposer(state: WorkspaceState, input: ComposerDraftComma
 
     case "file.recall":
       return withFiles(state, key, input.files);
+
+    case "skill.skip": {
+      const skipped = skippedSkillsFor(state, key).filter((name) => name !== input.name);
+      return withSkippedSkills(state, key, input.skipped ? [...skipped, input.name] : skipped);
+    }
   }
 }

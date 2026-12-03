@@ -9,6 +9,7 @@ import { groupMessageIds, timeSteps, toSegments, type TimelineGroup } from "../t
 import { MessageArtifactScope, useMessageLinks } from "./MarkdownMessage";
 import { AnnotationRow } from "./AnnotationRow";
 import { Chip } from "../ui/Chip";
+import { SkillRow } from "./SkillRow";
 import { CopyButton } from "./CopyButton";
 import { FileRow } from "./FileRow";
 import { PasteRow } from "./PasteRow";
@@ -71,6 +72,7 @@ function UserMessage({ message, onView }: { message: ConversationMessage; onView
           ? <Chip as="button" type="button" variant="link" className="message-origin message-origin-link" data-tip="Open thread" onClick={() => selectThread(sender)}>{label}<ArrowUpRight className="decision-from-arrow" size={12} aria-hidden="true" /></Chip>
           : <div className="message-origin">{label}</div>)}
         {message.text && <div className="message-text">{message.text}</div>}
+        {message.skills?.length ? <SkillRow skills={message.skills} /> : null}
       </div>
     </article>
   );

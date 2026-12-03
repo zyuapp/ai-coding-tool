@@ -111,7 +111,7 @@ test("a side chat composes with everything the main composer has", async () => {
       status: "running",
       streamingTail: null,
       queuedMessages: [],
-      annotations: [], annotationReveal: null, pastes: [], images: [], files: [],
+      annotations: [], annotationReveal: null, pastes: [], images: [], files: [], appendedSkills: [], skippedSkills: [],
       readingPoint: null,
       running: true,
       approval: { approvalId: "approval-1", taskId: "chat-1", runId: "run-1", title: "Run a command", description: "ls", toolName: "Bash", input: { command: "ls" } },

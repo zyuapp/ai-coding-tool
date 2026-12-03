@@ -43,6 +43,7 @@ type DockConversationProps = {
   onFilesAdd: (files: File[]) => void;
   onFileRecall: (files: AttachedFile[]) => void;
   onFileRemove: (fileId: string) => void;
+  onSkillSkip?: (name: string, skipped: boolean) => void;
   onImageRecall: (paths: string[]) => void;
   onImageRemove: (imageId: string) => void;
   /** Where this chat's transcript was left, and where its reader has moved to since. */
@@ -70,7 +71,7 @@ type DockConversationProps = {
  * A thread talked to from a dock tab: its transcript, its approval, and its composer. The tab draws
  * its own header and says what the thread is.
  */
-export function DockConversation({ chat, engineLabel, focusToken = 0, find = null, findBar, folder = "", workspaceId, threads, onPrompt, onAnnotateAdd, onAnnotateNote, onAnnotateRecall, onAnnotateRemove, onAnnotateReveal, onPasteAdd, onPasteRecall, onPasteRemove, onFilesAdd, onFileRecall, onFileRemove, onImageRecall, onImageRemove, readingPoint, onReadingPointMove, outbox, onAnswerQuestion, onQuestionAnswerChange, onCancel, onDecide, onPolicyChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onFastModeChange, onEditQueued, onSteerQueued, onDropQueued, updateAvailable = false, className, label, header, empty, surface, disabled = false, error = null, note }: DockConversationProps & {
+export function DockConversation({ chat, engineLabel, focusToken = 0, find = null, findBar, folder = "", workspaceId, threads, onPrompt, onAnnotateAdd, onAnnotateNote, onAnnotateRecall, onAnnotateRemove, onAnnotateReveal, onPasteAdd, onPasteRecall, onPasteRemove, onFilesAdd, onFileRecall, onFileRemove, onSkillSkip, onImageRecall, onImageRemove, readingPoint, onReadingPointMove, outbox, onAnswerQuestion, onQuestionAnswerChange, onCancel, onDecide, onPolicyChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onFastModeChange, onEditQueued, onSteerQueued, onDropQueued, updateAvailable = false, className, label, header, empty, surface, disabled = false, error = null, note }: DockConversationProps & {
   className: string;
   label: string;
   header: ReactNode;
@@ -138,6 +139,7 @@ export function DockConversation({ chat, engineLabel, focusToken = 0, find = nul
         annotations={chat.annotations}
         pastes={chat.pastes}
         files={chat.files}
+        {...(onSkillSkip ? { skills: { appended: chat.appendedSkills, skipped: chat.skippedSkills, onSkip: onSkillSkip } } : {})}
         threads={threads ?? []}
         images={chat.images}
         history={sentPrompts(chat.thread.messages)}

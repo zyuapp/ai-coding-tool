@@ -107,12 +107,12 @@ export class TurnSlot<T extends SessionTurn> {
  * Feeds a run's steered messages into its turn for as long as `target` finds the turn going. One the
  * engine refuses stays queued on the thread, which sends it as the next turn once the run settles.
  */
-export async function drainSteering<C>(input: ProviderRunInput, target: () => C | undefined, steer: (into: C, prompt: string) => Promise<void>, reason: (error: unknown) => string = reasonOf) {
+export async function drainSteering<C>(input: ProviderRunInput, target: () => C | undefined, steer: (into: C, prompt: string, skills: string[] | undefined) => Promise<void>, reason: (error: unknown) => string = reasonOf) {
   for (let next = await input.steering.next(); next; next = await input.steering.next()) {
     const into = target();
     if (into === undefined) return;
     try {
-      await steer(into, next.prompt);
+      await steer(into, next.prompt, next.skills);
       input.emit({ type: "steered", messageId: next.messageId });
     } catch (error) {
       if (target() === undefined) return;

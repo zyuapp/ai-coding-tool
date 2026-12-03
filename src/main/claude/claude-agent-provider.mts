@@ -14,6 +14,7 @@ import { COORDINATOR_TOOLS } from "../tools/coordination-instructions.mjs";
 import { PooledProvider } from "../agent/pooled-provider.mjs";
 import { SessionPool } from "../agent/session-pool.mjs";
 import { APP_PLUGIN_NAME, appPluginRoot, unqualifiedSkillName } from "../app-plugin.mjs";
+import type { AvailableCommand } from "../../contracts/ipc.js";
 
 type QueryFactory = typeof query;
 const CLAUDE_ENTRYPOINT = "aicodingtool";
@@ -34,14 +35,16 @@ function appPlugins() {
   return root === undefined ? {} : { plugins: [{ type: "local" as const, path: root }] };
 }
 
-/** Claude qualifies a plugin skill as `plugin:skill`; the app's own skills are offered by their alias. */
-function appCommand(command: SlashCommand): SlashCommand {
-  if (!command.name.startsWith(`${APP_PLUGIN_NAME}:`)) return command;
-  const { aliases: _aliases, ...rest } = command;
+/** Claude qualifies a plugin skill as `plugin:skill`; the app's own skills are offered by their alias. Any command Claude Code does not build in is a skill. */
+function appCommand(command: SlashCommand): AvailableCommand {
+  const { builtin, ...listed } = command;
+  const named: AvailableCommand = builtin ? listed : { ...listed, skill: true };
+  if (!command.name.startsWith(`${APP_PLUGIN_NAME}:`)) return named;
+  const { aliases: _aliases, ...rest } = named;
   return { ...rest, name: unqualifiedSkillName(command.name), description: command.description.replace(`(${APP_PLUGIN_NAME}) `, "") };
 }
 
-export async function discoverClaudeCommands(workspaceRoot: string, projectless: boolean, queryFactory: QueryFactory = query): Promise<SlashCommand[]> {
+export async function discoverClaudeCommands(workspaceRoot: string, projectless: boolean, queryFactory: QueryFactory = query): Promise<AvailableCommand[]> {
   const session = queryFactory({
     prompt: idlePrompt(),
     options: {

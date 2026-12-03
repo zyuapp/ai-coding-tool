@@ -1,5 +1,5 @@
 import { NO_SIMULATORS, type SimulatorState } from "../domain/simulator.js";
-import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor } from "./composer-drafts.js";
+import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor, skippedSkillsFor } from "./composer-drafts.js";
 import { promptKey, type WorkspaceState } from "./workspace-state.js";
 import type { OwnWorkspaceView, SideChatView, ThreadTabView } from "./workspace-view.js";
 import { heldViews } from "./view-reuse.js";
@@ -16,7 +16,7 @@ const OWN_VIEW_KEYS = [
   "managedWorktrees", "worktreeSettings", "worktreeManagementError", "worktreeManagementNotice", "worktreeDeleteConfirmation",
   "installedApps", "cli", "planUsage", "computerUsePermissions", "computerUseSetup", "storageError", "hiddenThreads", "restored", "viewingImage", "viewingGallery",
   "projectAdd", "projectEditor", "worktreeMove", "forkName", "archivePrompt", "sections", "subagentGroups", "theme", "themeMode", "uiFont", "monoFont", "readingSize", "terminalSize",
-  "activityProject", "sidebarOpen", "sessionPanelOpen", "captureSound", "captureFocus", "chromeBrowser", "computerUse", "browserTools", "memoryProtection", "idleCompaction", "notifications",
+  "activityProject", "sidebarOpen", "sessionPanelOpen", "captureSound", "captureFocus", "chromeBrowser", "computerUse", "browserTools", "memoryProtection", "idleCompaction", "appendedSkills", "notifications",
   "favoriteModels", "recentProjects", "shortcuts", "capturingShortcut", "desktopShortcutUnavailable", "composerFocus", "settingsOpen", "settingsSection", "settingsFocus", "usageComputer",
   "openMenu", "jump", "zen", "remote", "remoteChecking", "appUpdate", "visibleToasts", "automationEdits", "canGoBack", "canGoForward", "browserOrigins", "browserImport",
   "computerLinks", "computerUsage", "computerUpkeep", "activeComputer", "computerName", "computerFilter", "computerPairing", "computersFound", "computersSearching", "computersSearchError", "threadHosts", "projectHosts",
@@ -40,6 +40,7 @@ function localDraft(state: WorkspaceState, key: string) {
     pastes: pastesFor(state, key),
     images: imagesFor(state, key),
     files: filesFor(state, key),
+    skippedSkills: skippedSkillsFor(state, key),
   };
 }
 
@@ -57,8 +58,8 @@ export function overlaidView(state: WorkspaceState, own: OwnWorkspaceView, remot
     ...kept,
     /** Drafts stay where they are typed, so the other computer never hears a keystroke. */
     ...localDraft(state, key),
-    sideChats: reusedSideChats(shown.sideChats.map((chat) => ({ ...chat, ...localDraft(state, chat.id) }))),
-    threadTabs: reusedThreadTabs(shown.threadTabs.map((tab) => ({ ...tab, ...localDraft(state, tab.id) }))),
+    sideChats: reusedSideChats(shown.sideChats.map((chat) => ({ ...chat, ...localDraft(state, chat.id), appendedSkills: state.appendedSkills }))),
+    threadTabs: reusedThreadTabs(shown.threadTabs.map((tab) => ({ ...tab, ...localDraft(state, tab.id), appendedSkills: state.appendedSkills }))),
     attachmentSends: state.attachmentSends,
     /** Terminal search runs in this window's xterm, using the output it has received. */
     find: own.find?.target.kind === "terminal" ? own.find : shown.find?.target.kind === "terminal" ? null : shown.find,

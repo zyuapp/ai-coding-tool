@@ -201,3 +201,17 @@ button.plan-usage-warning-summary:hover .plan-usage-warning-window { color: var(
   .composer-bar { gap: 6px; padding-left: 10px; }
   .setting-menu > .menu-opener { padding-inline: 6px; }
 }
+.composer-settings > .setting-menu.composer-skills { flex: none; }
+/** The skills chip takes the room the plan meter gives up, so the meter goes sooner beside it. */
+@container (max-width: 780px) {
+  .composer:has(.composer-skills):has(.plan-usage) :is(.setting-axis, .plan-usage-icon) { display: none; }
+}
+@container (max-width: 660px) {
+  .composer:has(.composer-skills) .plan-usage-part + .plan-usage-part { display: none; }
+}
+@container (max-width: 600px) {
+  .composer:has(.composer-skills) .plan-usage { display: none; }
+}
+.composer-skills-value { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.composer-skills-value > svg { flex: none; }
+.composer-skills-value.off { color: var(--quiet); }

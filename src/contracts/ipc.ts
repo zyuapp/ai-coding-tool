@@ -16,6 +16,7 @@ import { capabilitiesFor, isAgentEffort, isAgentEngine, isModelId, type AgentEng
 import type { CoordinationRole } from "../domain/coordination.js";
 import { isExecutionPolicy, type AgentEffort, type BackgroundProcess, type BackgroundProcessKind, type Continuation, type ExecutionPolicy, type RetryNotice, type RunStatus, type SubagentReport, type ToolIntent } from "../domain/run.js";
 import type { ShortcutSurface } from "../domain/shortcuts.js";
+import { isSkillName, MAX_APPENDED_SKILLS } from "../domain/skills.js";
 import type { WorkflowAgent, WorkflowAgentState, WorkflowPhase, WorkflowStatus } from "../domain/workflow.js";
 import type { Worktree, WorktreeRelease } from "../domain/worktree.js";
 import { isReviewTarget, type ReviewTarget } from "../domain/review.js";
@@ -78,6 +79,8 @@ export type StartRunCommand = {
   /** Read only by an engine whose capabilities include fast mode. Absent means standard speed. */
   fastMode?: boolean;
   operation?: RunOperation;
+  /** Skills the engine is asked to use for this message, by the name the `/` menu offers. */
+  skills?: string[];
   /** Set when the user turned Chrome on and the engine can drive it: the run also reaches their own Chrome. */
   chromeBrowser?: true;
   /** Set when the user turned computer use off: the run gets no computer-use tools. */
@@ -160,6 +163,7 @@ export type SteerRunCommand = {
   runId: string;
   messageId: string;
   prompt: string;
+  skills?: string[];
 };
 
 /**
@@ -290,6 +294,8 @@ export type AvailableCommand = {
   description: string;
   argumentHint: string;
   aliases?: string[];
+  /** Set on a skill, which a message can carry; absent on a command the engine runs itself. */
+  skill?: true;
 };
 
 export type CommandDiscoveryResult =
@@ -413,6 +419,10 @@ export function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
+function isSkills(value: unknown) {
+  return value === undefined || (Array.isArray(value) && value.length <= MAX_APPENDED_SKILLS && value.every(isSkillName));
+}
+
 function isRunChannel(value: unknown): value is RunChannel {
   return value === "main" || value === "side";
 }
@@ -484,7 +494,7 @@ export function isRunCommand(value: unknown): value is RunCommand {
   if (command.type === "cancel") return isString(command.taskId) && isString(command.runId);
   if (command.type === "answer-question") return isString(command.taskId) && isString(command.runId) && isString(command.requestId) && isString(command.questionId) && isString(command.text, MAX_PROMPT_LENGTH) && command.text.trim().length > 0;
   if (command.type === "approval") return isString(command.taskId) && isString(command.runId) && isString(command.approvalId) && typeof command.allow === "boolean";
-  if (command.type === "steer") return isString(command.taskId) && isString(command.runId) && isString(command.messageId) && isString(command.prompt, MAX_PROMPT_LENGTH);
+  if (command.type === "steer") return isString(command.taskId) && isString(command.runId) && isString(command.messageId) && isString(command.prompt, MAX_PROMPT_LENGTH) && isSkills(command.skills);
   if (command.type === "stop-process") return isString(command.taskId) && isString(command.processId);
   if (command.type === "label") return isString(command.taskId) && isString(command.title, MAX_TITLE_LENGTH);
   if (command.type === "archive") return isString(command.taskId) && isRunChannel(command.channel) && (command.continuation === undefined || isContinuation(command.continuation)) && typeof command.archived === "boolean";
@@ -513,7 +523,7 @@ function isStartCommand(command: Record<string, unknown>, internal: boolean) {
     && isContinuation(command.continuation) && command.continuation.provider === command.engine
     && (command.forkContinuation === undefined || command.forkContinuation === true);
   const operationOnly = compact || review;
-  const base = (command.memoryProtection === undefined || typeof command.memoryProtection === "boolean") && isRunChannel(command.channel) && isString(command.taskId) && isString(command.runId) && (operationOnly ? isBlankable(command.prompt, MAX_PROMPT_LENGTH) : isString(command.prompt, MAX_PROMPT_LENGTH)) && isString(command.workspaceId) && isExecutionPolicy(command.policy) && isAgentEngine(command.engine) && isModelId(command.model) && isAgentEffort(command.effort) && (command.operation === undefined || operationOnly) && (command.chromeBrowser === undefined || (command.chromeBrowser === true && capabilitiesFor(command.engine).chromeBrowser)) && (command.computerUseTools === undefined || command.computerUseTools === false) && (command.browserTools === undefined || command.browserTools === false) && (command.simulatorTools === undefined || command.simulatorTools === false) && (command.continuation === undefined || isContinuation(command.continuation)) && (command.forkContinuation === undefined || (command.forkContinuation === true && isContinuation(command.continuation))) && (command.unattended === undefined || command.unattended === true) && (command.coordinationRole === undefined || command.coordinationRole === "coordinator" || command.coordinationRole === "member") && (command.projectWorkspaceId === undefined || (command.coordinationRole === "member" && isString(command.projectWorkspaceId)));
+  const base = (command.memoryProtection === undefined || typeof command.memoryProtection === "boolean") && isRunChannel(command.channel) && isString(command.taskId) && isString(command.runId) && (operationOnly ? isBlankable(command.prompt, MAX_PROMPT_LENGTH) : isString(command.prompt, MAX_PROMPT_LENGTH)) && isString(command.workspaceId) && isExecutionPolicy(command.policy) && isAgentEngine(command.engine) && isModelId(command.model) && isAgentEffort(command.effort) && (command.operation === undefined || operationOnly) && isSkills(command.skills) && (command.chromeBrowser === undefined || (command.chromeBrowser === true && capabilitiesFor(command.engine).chromeBrowser)) && (command.computerUseTools === undefined || command.computerUseTools === false) && (command.browserTools === undefined || command.browserTools === false) && (command.simulatorTools === undefined || command.simulatorTools === false) && (command.continuation === undefined || isContinuation(command.continuation)) && (command.forkContinuation === undefined || (command.forkContinuation === true && isContinuation(command.continuation))) && (command.unattended === undefined || command.unattended === true) && (command.coordinationRole === undefined || command.coordinationRole === "coordinator" || command.coordinationRole === "member") && (command.projectWorkspaceId === undefined || (command.coordinationRole === "member" && isString(command.projectWorkspaceId)));
   if (!base || !(command.fastMode === undefined || isAgentEngine(command.engine) && capabilitiesFor(command.engine).fastMode && typeof command.fastMode === "boolean")) return false;
   if (!internal) return !["workspaceRoot", "projectless", "computerUse", "projectRoot", "cwd", "folder", "sessionId", "mode", "requestId"].some((key) => key in command);
   return isString(command.workspaceRoot, 4_096) && typeof command.projectless === "boolean" && isComputerUseRunConfig(command.computerUse) && (command.projectRoot === undefined || isString(command.projectRoot, 4_096));

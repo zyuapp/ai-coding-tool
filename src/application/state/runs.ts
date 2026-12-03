@@ -42,6 +42,7 @@ export type PendingRun = Pick<HeldMessage, "usersOwn"> & {
   annotations?: Annotation[];
   pastes?: PastedText[];
   files?: AttachedFile[];
+  skills?: string[];
   /** Who the message the run starts with comes from, when not the user. */
   messageOrigin?: MessageOrigin;
   /** The decision the message answers, so it opens again if the run never starts. */

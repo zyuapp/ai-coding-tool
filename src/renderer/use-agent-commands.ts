@@ -36,3 +36,25 @@ export function useAgentCommands(workspaceId: string | undefined, engine: AgentE
 
   return { commands, loading };
 }
+
+/** The skills each engine offers outside any project, read once per set of engines. Null until every engine has answered. */
+export function useEngineSkills(engines: readonly AgentEngine[]) {
+  const [skills, setSkills] = useState<ReadonlyMap<AgentEngine, AvailableCommand[]> | null>(null);
+  const key = engines.join(" ");
+
+  useEffect(() => {
+    let cancelled = false;
+    setSkills(null);
+    void (async () => {
+      const id = await window.desktop.projectlessWorkspace().then((workspace) => workspace.id, () => null);
+      const lists = await Promise.all(key.split(" ").filter(Boolean).map(async (engine) => {
+        const result = id === null ? null : await window.desktop.commands(id, engine as AgentEngine).catch(() => null);
+        return [engine as AgentEngine, result?.status === "available" ? result.commands.filter((command) => command.skill) : []] as const;
+      }));
+      if (!cancelled) setSkills(new Map(lists));
+    })();
+    return () => { cancelled = true; };
+  }, [key]);
+
+  return skills;
+}

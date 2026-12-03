@@ -23,8 +23,8 @@ test("the Codex menu offers enabled system and plugin skills that slash invocati
   const concurrent = discoverCodexCommands("/tmp/project", connect);
   assert.equal(first, concurrent);
   assert.deepEqual(await first, [
-    { name: "imagegen", description: "Generate images.", argumentHint: "" },
-    { name: "slides", description: "Create slides.", argumentHint: "" },
+    { name: "imagegen", description: "Generate images.", argumentHint: "", skill: true },
+    { name: "slides", description: "Create slides.", argumentHint: "", skill: true },
   ]);
   assert.equal(clients.length, 1);
   const client = clients[0]!;
@@ -42,10 +42,14 @@ test("the Codex menu offers enabled system and plugin skills that slash invocati
     { type: "skill", name: "slides", path: skills[1]!.path },
     { type: "text", text: prompt, text_elements: [] },
   ]);
+  assert.deepEqual(await session.input("Draw it", ["slides", "slides", "unknown"]), [
+    { type: "skill", name: "slides", path: skills[1]!.path },
+    { type: "text", text: "Draw it", text_elements: [] },
+  ]);
 
   skills[0]!.enabled = false;
   assert.deepEqual(await discoverCodexCommands("/tmp/project", connect), [
-    { name: "slides", description: "Create slides.", argumentHint: "" },
+    { name: "slides", description: "Create slides.", argumentHint: "", skill: true },
   ]);
   assert.equal(clients.length, 2);
 });
@@ -60,7 +64,7 @@ test("the app's skills are read from its plugin on every Codex server, and a sla
     };
     let discovery: FakeCodexClient | undefined;
     assert.deepEqual(await discoverCodexCommands("/tmp/project", (command) => discovery = new FakeCodexClient(command, script)), [
-      { name: "review-thread", description: "Review this thread's work.", argumentHint: "" },
+      { name: "review-thread", description: "Review this thread's work.", argumentHint: "", skill: true },
     ]);
     assert.deepEqual(discovery!.sent.map((call) => call.method), ["initialize", "skills/extraRoots/set", "skills/list"]);
     assert.deepEqual(discovery!.calls("skills/extraRoots/set"), [{ extraRoots: ["/app/resources/app-plugin/skills"] }]);

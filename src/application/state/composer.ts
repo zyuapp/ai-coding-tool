@@ -14,6 +14,8 @@ export type ComposerState = {
   images: Record<string, StagedImage[]>;
   /** Files and folders waiting in each composer, keyed the way `prompts` is. */
   files: Record<string, AttachedFile[]>;
+  /** Appended skills turned off for the next send of each composer, keyed the way `prompts` is. */
+  skippedSkills: Record<string, string[]>;
   /** Bumped whenever something asks for the caret, which is all the composer needs to take it. */
   composerFocus: number;
   /** Where each thread was left reading, keyed by thread id. Session-only, and never persisted. */
@@ -25,7 +27,7 @@ export type ComposerState = {
 };
 
 export function initialComposerState(): ComposerState {
-  return { prompts: {}, annotations: {}, pastes: {}, images: {}, files: {}, composerFocus: 0, readingPoints: {}, annotationReveal: null, attachmentSends: {} };
+  return { prompts: {}, annotations: {}, pastes: {}, images: {}, files: {}, skippedSkills: {}, composerFocus: 0, readingPoints: {}, annotationReveal: null, attachmentSends: {} };
 }
 
 /** The new-thread composer's one draft, kept whichever project or computer it is pointed at. */

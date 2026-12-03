@@ -55,3 +55,5 @@ button.attached-pill-face { cursor: pointer; }
 }
 .attached-pill[data-tone] > .attached-pill-remove { border-left-color: var(--tone-line); }
 .attached-pill-remove:hover { background: var(--surface-active); color: var(--ink-soft); }
+.attached-pill.skill-pill { min-height: 24px; border-color: var(--line-soft); background: none; box-shadow: none; color: var(--muted); }
+.attached-pill.skill-pill:hover { border-color: var(--line-mid); }

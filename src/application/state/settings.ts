@@ -39,6 +39,8 @@ export type SettingsState = {
   memoryProtection: boolean;
   /** Whether a large idle thread is compacted before its prompt cache expires, on engines that bill reading it again. */
   idleCompaction: boolean;
+  /** Skills every message the user sends carries, by name. */
+  appendedSkills: string[];
   /** Whether a thread that needs the user is announced on the desktop. Off leaves it to the sidebar alone. */
   notifications: boolean;
   settingsOpen: boolean;
@@ -79,6 +81,7 @@ export function initialSettingsState(): SettingsState {
     browserTools: true,
     memoryProtection: true,
     idleCompaction: true,
+    appendedSkills: [],
     notifications: true,
     settingsOpen: false,
     settingsSection: null,
