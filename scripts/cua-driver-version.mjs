@@ -20,6 +20,18 @@ if (project.dependencies?.["@trycua/cua-driver"] !== CUA_DRIVER_VERSION) {
 if (lockedPackageVersion("@ubjs/node") !== UBJS_VERSION) throw new Error("The UBJS packages must resolve to the same version.");
 
 const releases = {
+  "0.73.0": {
+    sourceCommit: "cd0e16f3d16a3c7dfd43bdbb1f549439cd01c67e",
+    archiveSha256: "1c7dc85bf238490542a4cf86e7e130100a0d40f7336ffde0dfbff5c720a4d1b8",
+    linuxX64ArchiveSha256: "9822c6744b1f1dc7f48702c6b06dfc08dd116b1772e97fcf5369f6e1dedcac00",
+    linuxArm64ArchiveSha256: "ba4a77b75989ded2fd88aecdd67edcc76f3adbae3aa385b7624dc2b1f69a083b",
+    ubjsVersion: "0.31.0-3",
+    ubjsCommit: "dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449",
+    uniffiVersion: "0.31.0",
+    uniffiCommit: "309762f55db3f0548194a9ceba3027fa64b18a93",
+    libffiVersion: "3.5.2",
+    libffiSysVersion: "4.1.0",
+  },
   "0.70.7": {
     sourceCommit: "55bb754db86b3b16e0dce707e51985d93461a42d",
     archiveSha256: "c8a00bd03da54699d3ebe485d604a2209eefa5f9f6e1354ba3b1a3139d0cc169",
