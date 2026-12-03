@@ -8,6 +8,7 @@
 //      {"type":"started","id"} {"type":"level","id","value"} {"type":"text","id","text"}
 //      {"type":"cancelled","id"} {"type":"error","id"?,"message"}
 import AVFoundation
+import CoreML
 import FluidAudio
 import Foundation
 import os
@@ -123,6 +124,13 @@ private actor Dictation {
         return AsrModels.defaultCacheDirectory(for: version)
     }()
 
+    /// Runs on the CPU, where a compiled copy macOS dropped is rebuilt in a couple of seconds.
+    private static var configuration: MLModelConfiguration {
+        let configuration = AsrModels.defaultConfiguration()
+        configuration.computeUnits = .cpuOnly
+        return configuration
+    }
+
     private var modelExists: Bool {
         AsrModels.modelsExist(at: Self.directory, version: Self.version)
     }
@@ -138,7 +146,7 @@ private actor Dictation {
         emit(["type": "model", "state": "downloading", "progress": 0])
         let reported = OSAllocatedUnfairLock(initialState: -1)
         do {
-            let models = try await AsrModels.downloadAndLoad(to: Self.directory, version: Self.version) { update in
+            let models = try await AsrModels.downloadAndLoad(to: Self.directory, configuration: Self.configuration, version: Self.version) { update in
                 let percent: Int
                 switch update.phase {
                 case .listing: percent = 0
@@ -168,7 +176,7 @@ private actor Dictation {
         if let loading { return loading }
         guard modelExists else { throw DictationError.message("The speech model is not downloaded.") }
         let task = Task<AsrManager, Error> {
-            let models = try await AsrModels.load(from: Self.directory, version: Self.version)
+            let models = try await AsrModels.load(from: Self.directory, configuration: Self.configuration, version: Self.version)
             let created = AsrManager(config: .default)
             try await created.initialize(models: models)
             return created
