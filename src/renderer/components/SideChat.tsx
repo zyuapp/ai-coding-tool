@@ -7,6 +7,7 @@ import type { ReadingPoint } from "../../contracts/commands";
 import { sentPrompts, type Annotation, type AnnotationAnchor, type AttachedFile, type PastedText } from "../../domain/conversation";
 import { defaultEffortFor, isAgentEngine, unopenableEngine, type AgentEngine, type AgentModel, type EngineModel } from "../../domain/agent-engine";
 import type { AgentEffort, ExecutionPolicy } from "../../domain/run";
+import type { AppendedSkills } from "../../domain/skills";
 import type { ThreadHandleOption } from "../../domain/thread-handles";
 import { ApprovalCard, type ApprovalCardProps } from "./ApprovalCard";
 import { ConversationTimeline, type ConversationTimelineProps } from "./ConversationTimeline";
@@ -43,7 +44,8 @@ type DockConversationProps = {
   onFilesAdd: (files: File[]) => void;
   onFileRecall: (files: AttachedFile[]) => void;
   onFileRemove: (fileId: string) => void;
-  onSkillSkip?: (name: string, skipped: boolean) => void;
+  appendedSkills?: AppendedSkills;
+  onSkillToggle?: (engine: AgentEngine, name: string, on: boolean) => void;
   onImageRecall: (paths: string[]) => void;
   onImageRemove: (imageId: string) => void;
   /** Where this chat's transcript was left, and where its reader has moved to since. */
@@ -71,7 +73,7 @@ type DockConversationProps = {
  * A thread talked to from a dock tab: its transcript, its approval, and its composer. The tab draws
  * its own header and says what the thread is.
  */
-export function DockConversation({ chat, engineLabel, focusToken = 0, find = null, findBar, folder = "", workspaceId, threads, onPrompt, onAnnotateAdd, onAnnotateNote, onAnnotateRecall, onAnnotateRemove, onAnnotateReveal, onPasteAdd, onPasteRecall, onPasteRemove, onFilesAdd, onFileRecall, onFileRemove, onSkillSkip, onImageRecall, onImageRemove, readingPoint, onReadingPointMove, outbox, onAnswerQuestion, onQuestionAnswerChange, onCancel, onDecide, onPolicyChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onFastModeChange, onEditQueued, onSteerQueued, onDropQueued, updateAvailable = false, className, label, header, empty, surface, disabled = false, error = null, note }: DockConversationProps & {
+export function DockConversation({ chat, engineLabel, focusToken = 0, find = null, findBar, folder = "", workspaceId, threads, onPrompt, onAnnotateAdd, onAnnotateNote, onAnnotateRecall, onAnnotateRemove, onAnnotateReveal, onPasteAdd, onPasteRecall, onPasteRemove, onFilesAdd, onFileRecall, onFileRemove, appendedSkills, onSkillToggle, onImageRecall, onImageRemove, readingPoint, onReadingPointMove, outbox, onAnswerQuestion, onQuestionAnswerChange, onCancel, onDecide, onPolicyChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onFastModeChange, onEditQueued, onSteerQueued, onDropQueued, updateAvailable = false, className, label, header, empty, surface, disabled = false, error = null, note }: DockConversationProps & {
   className: string;
   label: string;
   header: ReactNode;
@@ -139,7 +141,7 @@ export function DockConversation({ chat, engineLabel, focusToken = 0, find = nul
         annotations={chat.annotations}
         pastes={chat.pastes}
         files={chat.files}
-        {...(onSkillSkip ? { skills: { appended: chat.appendedSkills, skipped: chat.skippedSkills, onSkip: onSkillSkip } } : {})}
+        {...(appendedSkills && onSkillToggle ? { skills: { appended: appendedSkills, onToggle: onSkillToggle } } : {})}
         threads={threads ?? []}
         images={chat.images}
         history={sentPrompts(chat.thread.messages)}

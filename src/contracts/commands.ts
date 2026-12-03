@@ -1,5 +1,5 @@
 import type { ExternalAppCommand } from "./app-commands.js";
-import type { AnnotationCommand, FileCommand, ImageCommand, ImageViewCommand, PasteCommand, SkillCommand } from "./attachment-commands.js";
+import type { AnnotationCommand, FileCommand, ImageCommand, ImageViewCommand, PasteCommand } from "./attachment-commands.js";
 import type { AutomationCommand } from "./automation-commands.js";
 import type { BrowserCommand, BrowserImportCommand } from "./browser-commands.js";
 import type { CliCommand } from "./cli-commands.js";
@@ -19,7 +19,7 @@ import type { PlanUsageCommand } from "./usage-commands.js";
 import type { ViewCommand } from "./view-commands.js";
 import type { WorktreeCommand } from "./worktree-commands.js";
 
-export type { ExternalAppCommand, AnnotationCommand, FileCommand, ImageCommand, ImageViewCommand, PasteCommand, SkillCommand, AutomationCommand, BrowserCommand, BrowserImportCommand, CliCommand, ComputerCommand, ComputerUseAccessCommand, DictationCommand, DiffCommand, EngineCommand, ProjectCommand, PullRequestCommand, RemoteCommand, ReviewCommand, RunControlCommand, SideChatCommand, TaskCommand, SimulatorCommand, TerminalCommand, PlanUsageCommand, ViewCommand, WorktreeCommand };
+export type { ExternalAppCommand, AnnotationCommand, FileCommand, ImageCommand, ImageViewCommand, PasteCommand, AutomationCommand, BrowserCommand, BrowserImportCommand, CliCommand, ComputerCommand, ComputerUseAccessCommand, DictationCommand, DiffCommand, EngineCommand, ProjectCommand, PullRequestCommand, RemoteCommand, ReviewCommand, RunControlCommand, SideChatCommand, TaskCommand, SimulatorCommand, TerminalCommand, PlanUsageCommand, ViewCommand, WorktreeCommand };
 export type { TaskDropTarget } from "./task-commands.js";
 export type { ReadingPoint } from "./view-commands.js";
 
@@ -31,4 +31,4 @@ export type { ReadingPoint } from "./view-commands.js";
  *
  * Each feature declares its commands, and the table that validates them, in its own `*-commands.ts`.
  */
-export type AppCommand = TaskCommand | AnnotationCommand | PasteCommand | SkillCommand | ImageCommand | ImageViewCommand | CliCommand | ComputerUseAccessCommand | PlanUsageCommand | ProjectCommand | PullRequestCommand | RunControlCommand | ReviewCommand | WorktreeCommand | SideChatCommand | AutomationCommand | BrowserCommand | BrowserImportCommand | SimulatorCommand | DictationCommand | DiffCommand | FileCommand | ExternalAppCommand | TerminalCommand | RemoteCommand | ComputerCommand | EngineCommand | ViewCommand;
+export type AppCommand = TaskCommand | AnnotationCommand | PasteCommand | ImageCommand | ImageViewCommand | CliCommand | ComputerUseAccessCommand | PlanUsageCommand | ProjectCommand | PullRequestCommand | RunControlCommand | ReviewCommand | WorktreeCommand | SideChatCommand | AutomationCommand | BrowserCommand | BrowserImportCommand | SimulatorCommand | DictationCommand | DiffCommand | FileCommand | ExternalAppCommand | TerminalCommand | RemoteCommand | ComputerCommand | EngineCommand | ViewCommand;

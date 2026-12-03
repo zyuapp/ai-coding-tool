@@ -3,7 +3,7 @@ import { now } from "./shared.js";
 import type { WorkspaceEffect, WorkspaceTransition } from "./types.js";
 import { promptWithAnnotations } from "../annotations.js";
 import { promptWithAttachments } from "../attachments.js";
-import { annotationsFor, composerOf, filesFor, handedBackIn, imagesFor, pastesFor, textAfterSend, withAnnotations, withFiles, withImages, withPastes, withSkippedSkills } from "../composer-drafts.js";
+import { annotationsFor, composerOf, filesFor, handedBackIn, imagesFor, pastesFor, textAfterSend, withAnnotations, withFiles, withImages, withPastes } from "../composer-drafts.js";
 import { afterward, andThen, applied, type Step } from "./slice.js";
 import { attendedIn, cancellingIn, pendingIn, queuedIn, runsOf, stopAskedIn, withoutPendingIn } from "./run-edits.js";
 import { answerReopenedIn, notedIn, threadsOf, turnOpenedIn, type ThreadsEdit } from "./thread-edits.js";
@@ -109,7 +109,7 @@ export function withoutStartedDraft(state: WorkspaceState, draftKey: string, pen
   const annotated = withAnnotations(prompted, draftKey, annotationsFor(state, draftKey).filter((annotation) => !pending.annotations?.some((sent) => sent.id === annotation.id && sent.note === annotation.note)));
   const pasted = withPastes(annotated, draftKey, pastesFor(state, draftKey).filter((paste) => !pending.pastes?.some((sent) => sent.id === paste.id)));
   const imaged = withImages(pasted, draftKey, imagesFor(state, draftKey).filter((image) => !pending.attachments.includes(image.path)));
-  return withSkippedSkills(withFiles(imaged, draftKey, filesFor(state, draftKey).filter((file) => !pending.files?.some((sent) => sent.path === file.path))), draftKey, []);
+  return withFiles(imaged, draftKey, filesFor(state, draftKey).filter((file) => !pending.files?.some((sent) => sent.path === file.path)));
 }
 
 /** The model a run on this thread goes to, for a thread its start has already found one for. */

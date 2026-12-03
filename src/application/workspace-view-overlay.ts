@@ -1,5 +1,5 @@
 import { NO_SIMULATORS, type SimulatorState } from "../domain/simulator.js";
-import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor, skippedSkillsFor } from "./composer-drafts.js";
+import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor } from "./composer-drafts.js";
 import { promptKey, type WorkspaceState } from "./workspace-state.js";
 import type { OwnWorkspaceView, SideChatView, ThreadTabView } from "./workspace-view.js";
 import { heldViews } from "./view-reuse.js";
@@ -40,7 +40,6 @@ function localDraft(state: WorkspaceState, key: string) {
     pastes: pastesFor(state, key),
     images: imagesFor(state, key),
     files: filesFor(state, key),
-    skippedSkills: skippedSkillsFor(state, key),
   };
 }
 
@@ -58,8 +57,8 @@ export function overlaidView(state: WorkspaceState, own: OwnWorkspaceView, remot
     ...kept,
     /** Drafts stay where they are typed, so the other computer never hears a keystroke. */
     ...localDraft(state, key),
-    sideChats: reusedSideChats(shown.sideChats.map((chat) => ({ ...chat, ...localDraft(state, chat.id), appendedSkills: state.appendedSkills }))),
-    threadTabs: reusedThreadTabs(shown.threadTabs.map((tab) => ({ ...tab, ...localDraft(state, tab.id), appendedSkills: state.appendedSkills }))),
+    sideChats: reusedSideChats(shown.sideChats.map((chat) => ({ ...chat, ...localDraft(state, chat.id) }))),
+    threadTabs: reusedThreadTabs(shown.threadTabs.map((tab) => ({ ...tab, ...localDraft(state, tab.id) }))),
     attachmentSends: state.attachmentSends,
     /** Terminal search runs in this window's xterm, using the output it has received. */
     find: own.find?.target.kind === "terminal" ? own.find : shown.find?.target.kind === "terminal" ? null : shown.find,

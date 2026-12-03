@@ -1,4 +1,5 @@
 import type { EngineModel } from "../domain/agent-engine.js";
+import type { AppendedSkills } from "../domain/skills.js";
 import type { BrowserImportMemory } from "../domain/browser-import.js";
 import type { ShortcutOverrides } from "../domain/shortcuts.js";
 import type { ThemeMode } from "../domain/theme.js";
@@ -43,8 +44,8 @@ export type ViewPreferences = {
   memoryProtection?: boolean;
   /** Whether a large idle Claude thread is compacted before its prompt cache expires. On when absent. */
   idleCompaction?: boolean;
-  /** Skills every message the user sends carries, by name. */
-  appendedSkills?: string[];
+  /** Skills every message the user sends carries, by engine. */
+  appendedSkills?: AppendedSkills;
   /** Whether a thread that needs the user reaches the desktop while the window is behind something else. */
   notifications: boolean;
   /** Only the bindings that differ from the defaults; an action bound to nothing is stored as null. */

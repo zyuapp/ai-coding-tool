@@ -7,7 +7,6 @@ import type { WorkspaceState } from "../../application/workspace-state";
 import { CopyButton } from "./CopyButton";
 import { ThreadEngineIcon } from "./ThreadEngineIcon";
 import { SpinningIcon } from "./SpinningIcon";
-import { AppendedSkillsSection, type AppendedSkillsProps } from "./AppendedSkillsSection";
 import "../ui/glass.css";
 
 export type EngineSettingsProps = {
@@ -23,8 +22,6 @@ export type EngineSettingsProps = {
   onRefresh: () => void;
   onSignIn: (engine: AgentEngine) => void;
   onUpdate: (engine: AgentEngine) => void;
-  /** The skills every message carries. A caller with none leaves the section out. */
-  skills?: AppendedSkillsProps;
 };
 
 const RELOAD_TONE = { idle: "", reloading: "", pending: "pending", reloaded: "done", failed: "failed" } as const;
@@ -36,7 +33,7 @@ function reloadLine(status: EngineSettingsProps["reloadStatus"], error: string |
   return "";
 }
 
-export function EngineSettings({ engineAccess, checking, updating, onRefresh, onSignIn, onUpdate, reloadStatus, reloadError, onReload, skills }: EngineSettingsProps) {
+export function EngineSettings({ engineAccess, checking, updating, onRefresh, onSignIn, onUpdate, reloadStatus, reloadError, onReload }: EngineSettingsProps) {
   return (
     <SettingsPage title="Engines" description="AI Coding Tool runs the engines installed on this computer.">
       <SettingsSection setting="engines.installed" description="Install an engine in your terminal, then check again here." aria-live="polite" action={
@@ -71,7 +68,6 @@ export function EngineSettings({ engineAccess, checking, updating, onRefresh, on
           );
         })}
       </SettingsSection>
-      {skills && <AppendedSkillsSection {...skills} engineAccess={engineAccess} />}
       <SettingsSection setting="engines.agent-settings" description="Apply changes to your engines' settings. Busy agents reload when their work finishes."
         detail={<p role="status" className={`settings-status ${RELOAD_TONE[reloadStatus]}`}>{reloadLine(reloadStatus, reloadError)}</p>}
         action={

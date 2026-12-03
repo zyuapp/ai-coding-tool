@@ -24,7 +24,7 @@ import type { Workflow } from "../domain/workflow.js";
 import { byEngine, capabilitiesFor, defaultEffortFor, effortForModel, threadModel, engineLabel, isAgentEngine, unopenableEngine, type EngineCapabilities, type EngineReadiness } from "../domain/agent-engine.js";
 import { catalogOf, engineReadinessOf } from "./state/engines.js";
 import type { Subagent } from "../domain/run.js";
-import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor, skippedSkillsFor } from "./composer-drafts.js";
+import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor } from "./composer-drafts.js";
 import { projectName } from "../domain/project.js";
 import type { Thread } from "../domain/thread.js";
 import { worktreeName, type Worktree } from "../domain/worktree.js";
@@ -179,7 +179,7 @@ function deriveOwnView(state: WorkspaceState, window: WorktreeMenuState = state,
     annotations: annotationsFor(state, promptKey(state)), annotationReveal: annotationRevealFor(state, promptKey(state)),
     pastes: pastesFor(state, promptKey(state)),
     images: imagesFor(state, promptKey(state)),
-    files: filesFor(state, promptKey(state)), skippedSkills: skippedSkillsFor(state, promptKey(state)),
+    files: filesFor(state, promptKey(state)),
     status: runStatus(state, state.currentId),
     compacting: currentRun?.status === "compacting",
     retrying: currentRun?.retry ?? null,

@@ -202,7 +202,7 @@ button.plan-usage-warning-summary:hover .plan-usage-warning-window { color: var(
   .setting-menu > .menu-opener { padding-inline: 6px; }
 }
 .composer-settings > .setting-menu.composer-skills { flex: none; }
-/** The skills chip takes the room the plan meter gives up, so the meter goes sooner beside it. */
+/** Beside the skills chip, the plan meter and the Fast label give way sooner so the model keeps its name. */
 @container (max-width: 780px) {
   .composer:has(.composer-skills):has(.plan-usage) :is(.setting-axis, .plan-usage-icon) { display: none; }
 }
@@ -211,7 +211,11 @@ button.plan-usage-warning-summary:hover .plan-usage-warning-window { color: var(
 }
 @container (max-width: 600px) {
   .composer:has(.composer-skills) .plan-usage { display: none; }
+  .composer:has(.composer-skills) .fast-mode-toggle { width: 30px; padding: 0; }
+  .composer:has(.composer-skills) .fast-mode-toggle > span { display: none; }
 }
 .composer-skills-value { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.composer-skills:not(.on) > .menu-opener { color: var(--quiet); }
+.setting-list-popover { width: min(420px, calc(100vw - 16px)); --menu-max-height: 420px; --glass-radius: 14px; }
+.setting-list-popover .menu-group-label + .menu-search { margin-top: 0; }
 .composer-skills-value > svg { flex: none; }
-.composer-skills-value.off { color: var(--quiet); }

@@ -1,7 +1,6 @@
 import type { Annotation, AnnotationAnchor, AttachedFile, AttachedFileDraft, PastedText } from "../domain/conversation.js";
 import { isImageSource } from "../domain/message-artifacts.js";
-import { isSkillName } from "../domain/skills.js";
-import { array, boolean, literals, number, object, optional, optionalText, record, step, text, type Declarations, type Validator } from "./command-declaration.js";
+import { array, literals, number, object, optional, optionalText, record, step, text, type Declarations, type Validator } from "./command-declaration.js";
 import * as phone from "./phone-commands.js";
 
 /**
@@ -35,9 +34,6 @@ export type ImageCommand =
   | { type: "image.remove"; taskId?: string; imageId: string }
   /** Images offered back with a sent message, named by where the app keeps them. */
   | { type: "image.recall"; taskId?: string; paths: string[] };
-
-/** An appended skill turned off, or back on, for a composer's next send only. */
-export type SkillCommand = { type: "skill.skip"; taskId?: string; name: string; skipped: boolean };
 
 /** Enlarges a picture without changing a composer's attachments. `gallery` holds its neighbours, in order, for stepping through. */
 export type ImageViewCommand =
@@ -140,10 +136,6 @@ export const imageCommands = {
   "image.remove": { fields: { taskId: optionalText, imageId: text }, at: "local" },
   "image.recall": { fields: { taskId: optionalText, paths: array(text) }, at: "local" },
 } satisfies Declarations<ImageCommand>;
-
-export const skillCommands = {
-  "skill.skip": { fields: { taskId: optionalText, name: isSkillName, skipped: boolean }, at: "local" },
-} satisfies Declarations<SkillCommand>;
 
 export const imageViewCommands = {
   "image.open": { fields: { source: isImageSource, gallery: optional(imageGallery) }, at: "local" },

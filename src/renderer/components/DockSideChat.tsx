@@ -6,6 +6,7 @@ import type { AppCommand, ReadingPoint } from "../../contracts/commands";
 import type { DockConversationView, SideChatView } from "../../application/workspace-view";
 import type { FindView } from "../../application/workspace-find";
 import type { AgentEngine, AgentModel, EngineModel } from "../../domain/agent-engine";
+import type { AppendedSkills } from "../../domain/skills";
 import type { AgentEffort, ExecutionPolicy } from "../../domain/run";
 import type { ThreadHandleOption } from "../../domain/thread-handles";
 import type { Annotation, AnnotationAnchor, AttachedFile, PastedText } from "../../domain/conversation";
@@ -32,7 +33,6 @@ export function chatHandlers(dispatch: Dispatch, chatId: string, images: DockCon
     onFilesAdd: (files: File[]) => void attachDroppedFiles(files, chatId, dispatch, imageSources(images)),
     onFileRecall: (files: AttachedFile[]) => void dispatch({ type: "file.recall", taskId: chatId, files }),
     onFileRemove: (fileId: string) => void dispatch({ type: "file.detach", taskId: chatId, fileId }),
-    onSkillSkip: (name: string, skipped: boolean) => void dispatch({ type: "skill.skip", taskId: chatId, name, skipped }),
     onImageRecall: (paths: string[]) => void dispatch({ type: "image.recall", taskId: chatId, paths }),
     onImageRemove: (imageId: string) => void dispatch({ type: "image.remove", taskId: chatId, imageId }),
     onReadingPointMove: (point: ReadingPoint) => void dispatch({ type: "view.reading-point", taskId: chatId, point }),
@@ -40,6 +40,7 @@ export function chatHandlers(dispatch: Dispatch, chatId: string, images: DockCon
     onDecide: ({ runId, approvalId }: { runId: string; approvalId: string }, allow: boolean) => void dispatch({ type: "run.decide", allow, taskId: chatId, runId, approvalId }),
     onPolicyChange: (policy: ExecutionPolicy) => void dispatch({ type: "task.set-policy", taskId: chatId, policy }),
     onModelFavorite: (engine: AgentEngine, model: AgentModel, favorite: boolean) => void dispatch({ type: "view.set-model-favorite", engine, model, favorite }),
+    onSkillToggle: (engine: AgentEngine, name: string, on: boolean) => void dispatch({ type: "view.set-appended-skill", engine, name, on }),
     onModelChange: (engine: AgentEngine, model: AgentModel) => void dispatch({ type: "task.set-model", taskId: chatId, engine, model }),
     onFastModeChange: (fastMode: boolean) => void dispatch({ type: "task.set-fast-mode", taskId: chatId, fastMode }),
     onEffortChange: (engine: AgentEngine, effort: AgentEffort) => void dispatch({ type: "task.set-effort", taskId: chatId, engine, effort }),
@@ -53,12 +54,13 @@ export function chatHandlers(dispatch: Dispatch, chatId: string, images: DockCon
  * One chat's tab. Memoized, and given only what the chat itself reads, so a run filling the main
  * thread with reports leaves it alone.
  */
-const DockSideChatTab = memo(function DockSideChatTab({ chat, dispatch, attachmentSend, favoriteModels, engineLabel, sourceTitle, sourceContinued, project, threads, active, focusToken, find, findBar, updateAvailable, onClose }: {
+const DockSideChatTab = memo(function DockSideChatTab({ chat, dispatch, attachmentSend, favoriteModels, appendedSkills, engineLabel, sourceTitle, sourceContinued, project, threads, active, focusToken, find, findBar, updateAvailable, onClose }: {
   chat: SideChatView;
   dispatch: Dispatch;
   /** Where this chat's own images stand between its send and the run. */
   attachmentSend: AttachmentSendState;
   favoriteModels: EngineModel[];
+  appendedSkills: AppendedSkills;
   engineLabel: string;
   sourceTitle: string;
   /** Whether the thread this chat forks has a session to fork, which is what it starts from. */
@@ -87,6 +89,7 @@ const DockSideChatTab = memo(function DockSideChatTab({ chat, dispatch, attachme
         onQuestionAnswerChange={(question, text) => void dispatch({ type: "question.set-answer", taskId: chat.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId, text })}
         chat={chat}
         favoriteModels={favoriteModels}
+        appendedSkills={appendedSkills}
         engineLabel={engineLabel}
         focusToken={focusToken}
         find={find}
@@ -127,6 +130,7 @@ export function DockSideChats({ workspace, source, activeTab, find, findBar, foc
             dispatch={workspace.dispatch}
             attachmentSend={attachmentSendFor(workspace.attachmentSends, chat.id)}
             favoriteModels={workspace.favoriteModels}
+            appendedSkills={workspace.appendedSkills}
             engineLabel={workspace.engineLabel}
             sourceTitle={source.title}
             sourceContinued={Boolean(source.continuation)}

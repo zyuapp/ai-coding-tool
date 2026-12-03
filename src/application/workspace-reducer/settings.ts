@@ -20,14 +20,14 @@ import { isThemeMode, themeById, themeFor, themeOrDefault, variantFor } from "..
 import { READING_SIZE, TERMINAL_SIZE, monoFontById, sizeById, uiFontById } from "../../domain/typography.js";
 import type { CaptureOptions } from "../../domain/capture.js";
 import type { ShortcutOverrides } from "../../domain/shortcuts.js";
-import { skillList } from "../../domain/skills.js";
+import { withAppendedSkill } from "../../domain/skills.js";
 
 export const SETTINGS_INPUTS = [
   "view.set-theme", "view.set-theme-family", "view.set-theme-mode", "view.system-scheme", "view.set-ui-font", "view.set-mono-font",
   "view.set-reading-size", "view.set-terminal-size", "view.set-activity-project", "view.set-sidebar-open",
   "view.focus-composer", "view.set-shortcut", "view.reset-shortcuts", "view.capture-shortcut", "shortcut.captured", "shortcut.unavailable",
   "view.inspect-subagent", "subagent.activity.loaded", "view.set-capture-options", "view.set-chrome-browser", "view.set-computer-use",
-  "view.set-memory-protection", "view.set-idle-compaction", "view.set-browser-tools", "view.set-notifications", "view.set-appended-skills", "view.set-session-panel-open", "view.set-settings-open", "view.set-usage-computer", "view.set-subagent-group",
+  "view.set-memory-protection", "view.set-idle-compaction", "view.set-browser-tools", "view.set-notifications", "view.set-appended-skill", "view.set-session-panel-open", "view.set-settings-open", "view.set-usage-computer", "view.set-subagent-group",
   "view.set-section-open"
 ] as const;
 type SettingsInput = Extract<WorkspaceInput, { type: (typeof SETTINGS_INPUTS)[number] }>;
@@ -263,10 +263,9 @@ export function reduceSettings(state: WorkspaceState, input: SettingsInput): Sli
     case "view.set-idle-compaction":
       return { patch: { idleCompaction: input.enabled }, persists: true };
 
-    case "view.set-appended-skills": {
-      const skills = skillList(input.skills) ?? [];
-      if (skills.length === state.appendedSkills.length && skills.every((name, index) => state.appendedSkills[index] === name)) return {};
-      return { patch: { appendedSkills: skills }, persists: true };
+    case "view.set-appended-skill": {
+      const appendedSkills = withAppendedSkill(state.appendedSkills, input.engine, input.name, input.on);
+      return appendedSkills === state.appendedSkills ? {} : { patch: { appendedSkills }, persists: true };
     }
 
     case "view.set-chrome-browser":

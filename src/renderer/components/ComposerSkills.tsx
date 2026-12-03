@@ -1,52 +1,57 @@
-import { LuSettings2 as Settings, LuSparkles as Sparkles } from "react-icons/lu";
+import { useState } from "react";
+import { LuSparkles as Sparkles } from "react-icons/lu";
 import type { AvailableCommand } from "../../contracts/ipc";
-import { isSlashCommand } from "../../domain/skills";
-import { MenuEdgeAction, MenuItem } from "../ui/Menu";
+import type { AgentEngine } from "../../domain/agent-engine";
+import { isSlashCommand, MAX_APPENDED_SKILLS, type AppendedSkills } from "../../domain/skills";
+import { MenuItem, MenuNote, MenuSearch } from "../ui/Menu";
 import { SettingMenu } from "./ComposerSettings";
 
-/** The skills every message carries, as the composer offers them: each can be left off this message alone. */
+/** The skills every message carries, kept for each engine and picked from its own. */
 export type ComposerSkillsProps = {
-  appended: string[];
-  skipped: string[];
-  onSkip: (name: string, skipped: boolean) => void;
-  /** Opens the settings where the list is kept. A surface without settings of its own leaves it out. */
-  onOpenSettings?: () => void;
+  appended: AppendedSkills;
+  onToggle: (engine: AgentEngine, name: string, on: boolean) => void;
 };
 
-/**
- * Which appended skills the engine has. While nothing is known of its skills, as before they load or
- * when they could not be read, every one is taken to be there.
- */
-function installedOn(commands: AvailableCommand[]) {
-  const skills = new Set(commands.filter((command) => command.skill).map((command) => command.name));
-  return (name: string) => skills.size === 0 || skills.has(name);
+/** Lists past this many rows get a search field. */
+const SEARCH_FROM = 8;
+
+/** The engine's skills, those on first in the order they were turned on; one on that the engine no longer has stays so it can be turned off. */
+function skillRows(commands: AvailableCommand[], on: string[]) {
+  const offered = new Map(commands.filter((command) => command.skill).map((command) => [command.name, command.description] as const));
+  return [
+    ...on.map((name) => ({ name, description: offered.get(name), on: true, missing: !offered.has(name) })),
+    ...[...offered].filter(([name]) => !on.includes(name)).map(([name, description]) => ({ name, description, on: false, missing: false })),
+  ];
 }
 
-export function ComposerSkills({ appended, skipped, onSkip, onOpenSettings, commands, engineLabel, prompt }: ComposerSkillsProps & {
+export function ComposerSkills({ appended, onToggle, engine, commands, engineLabel, prompt }: ComposerSkillsProps & {
+  engine: AgentEngine;
   commands: AvailableCommand[];
   engineLabel: string;
   prompt: string;
 }) {
-  if (!appended.length || isSlashCommand(prompt)) return null;
-  const installed = installedOn(commands);
-  const riding = appended.filter((name) => installed(name) && !skipped.includes(name));
-  const named = riding.length ? riding.join(", ") : "No skills";
+  const [query, setQuery] = useState("");
+  const on = appended[engine] ?? [];
+  const rows = skillRows(commands, on);
+  if (!rows.length || isSlashCommand(prompt)) return null;
+  const full = on.length >= MAX_APPENDED_SKILLS;
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? rows.filter((row) => row.name.toLowerCase().includes(needle)) : rows;
   return <SettingMenu
-    className="composer-skills"
-    label={`Skills: ${named}`}
-    tip={riding.length ? `Skills: ${named}` : "No skills on this message"}
-    heading="Skills on this message"
-    value={<span className={`composer-skills-value${riding.length ? "" : " off"}`}><Sparkles size={14} aria-hidden="true" />{riding.length}</span>}
+    anchored
+    className={`composer-skills${on.length ? " on" : ""}`}
+    label={`Skills: ${on.length ? on.join(", ") : "none"}`}
+    tip={on.length ? `Skills: ${on.join(", ")}` : "Skills"}
+    heading={`Skills on every ${engineLabel} message`}
+    onOpen={() => setQuery("")}
+    value={<span className="composer-skills-value"><Sparkles size={14} aria-hidden="true" />{on.length || null}</span>}
   >
-    {(close) => <>
-      {appended.map((name) => {
-        const missing = !installed(name);
-        const on = !missing && !skipped.includes(name);
-        return <MenuItem key={name} role="option" checked={on} disabled={missing}
-          description={missing ? `Not installed for ${engineLabel}` : undefined}
-          onClick={() => onSkip(name, on)}>{name}</MenuItem>;
-      })}
-      {onOpenSettings && <MenuEdgeAction mark={<Settings size={14} />} onClick={() => { close(); onOpenSettings(); }}>Edit skills…</MenuEdgeAction>}
+    {() => <>
+      {rows.length > SEARCH_FROM && <MenuSearch label="Search skills" value={query} onChange={setQuery} autoFocus />}
+      {shown.map((row) => <MenuItem key={row.name} role="option" checked={row.on} disabled={!row.on && full}
+        description={row.missing ? `Not installed for ${engineLabel}` : row.description}
+        onClick={() => onToggle(engine, row.name, !row.on)}>{row.name}</MenuItem>)}
+      {!shown.length && <MenuNote>No matches</MenuNote>}
     </>}
   </SettingMenu>;
 }

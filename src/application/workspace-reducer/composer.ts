@@ -9,7 +9,7 @@ import { tabHolderOf } from "../workspace-dock.js";
 
 export const COMPOSER_INPUTS = [
   "annotation.add", "annotation.note", "annotation.remove", "annotation.recall", "annotation.reveal", "paste.add", "paste.remove", "paste.recall", "image.add",
-  "image.remove", "image.recall", "file.attach", "file.detach", "file.recall", "skill.skip", "view.set-prompt", "view.reading-point"
+  "image.remove", "image.recall", "file.attach", "file.detach", "file.recall", "view.set-prompt", "view.reading-point"
 ] as const;
 type ComposerInput = Extract<WorkspaceInput, { type: (typeof COMPOSER_INPUTS)[number] }>;
 
@@ -54,7 +54,6 @@ export function reduceComposer(state: WorkspaceState, input: ComposerInput): Sli
     case "file.attach":
     case "file.detach":
     case "file.recall":
-    case "skill.skip":
       return composerDraft(state, input, input.taskId ?? promptKey(state));
 
     case "annotation.reveal":

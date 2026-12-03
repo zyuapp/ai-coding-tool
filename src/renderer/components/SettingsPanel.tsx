@@ -8,7 +8,6 @@ import { BrowserSettings } from "./BrowserSettings";
 import { NO_BROWSER_IMPORT_SETTINGS, type BrowserImportSettings } from "./BrowserImportSection";
 import { ComputerUseSettings } from "./ComputerUseSettings";
 import { EngineSettings, type EngineSettingsProps } from "./EngineSettings";
-import type { AppendedSkillsProps } from "./AppendedSkillsSection";
 import { GeneralSettings, type AppUpdateSettings, type DictationSettings } from "./GeneralSettings";
 import type { AgentEngine, EngineReadiness } from "../../domain/agent-engine";
 import type { SettingsSection } from "../../domain/settings-section";
@@ -92,8 +91,6 @@ export type SettingsPanelProps = {
   agentSettingsReload: EngineSettingsProps["reloadStatus"];
   agentSettingsReloadError?: string | null;
   onReloadAgentSettings: () => void;
-  /** The skills every message carries. Absent where a test has none. */
-  skills?: AppendedSkillsProps;
   shortcuts: ShortcutSetting[];
   /** The action waiting for a keystroke, while the window hands every one of them over. */
   capturingShortcut: string | null;
@@ -168,7 +165,7 @@ export function SettingsPanel({
   engineAccess,
   engineChecking,
   engineUpdating,
-  agentSettingsReload, agentSettingsReloadError = null, onReloadAgentSettings, skills,
+  agentSettingsReload, agentSettingsReloadError = null, onReloadAgentSettings,
   shortcuts, capturingShortcut, desktopShortcutUnavailable,
   onSetThemeFamily,
   onSetThemeMode,
@@ -242,7 +239,7 @@ export function SettingsPanel({
       </SettingsPage>
       )}
 
-      {section === "engines" && <EngineSettings reloadStatus={agentSettingsReload} reloadError={agentSettingsReloadError} onReload={onReloadAgentSettings} engineAccess={engineAccess} checking={engineChecking} updating={engineUpdating} onRefresh={onRefreshEngines} onSignIn={onSignInEngine} onUpdate={onUpdateEngine} {...(skills ? { skills } : {})} />}
+      {section === "engines" && <EngineSettings reloadStatus={agentSettingsReload} reloadError={agentSettingsReloadError} onReload={onReloadAgentSettings} engineAccess={engineAccess} checking={engineChecking} updating={engineUpdating} onRefresh={onRefreshEngines} onSignIn={onSignInEngine} onUpdate={onUpdateEngine} />}
 
       {section === "projects" && <ProjectSettings {...projects} />}
 

@@ -18,6 +18,7 @@ import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
 import type { AppCommand } from "../../contracts/commands";
 import type { ThreadTabView } from "../../application/workspace-view";
 import type { FindView } from "../../application/workspace-find";
+import type { AppendedSkills } from "../../domain/skills";
 import { engineLabel, type EngineModel } from "../../domain/agent-engine";
 import type { ThreadHandleOption } from "../../domain/thread-handles";
 
@@ -94,11 +95,12 @@ function ThreadTabHeader({ tab, leadTitle, dispatch, branchMenuOpen, onClose }: 
  * One thread's tab in its coordinator's dock. Memoized, and given only what the tab reads, so the
  * coordinator's own run leaves it alone.
  */
-const DockThreadTab = memo(function DockThreadTab({ tab, dispatch, attachmentSend, favoriteModels, leadTitle, threads, active, branchMenuOpen, focusToken, find, findBar, updateAvailable, onClose }: {
+const DockThreadTab = memo(function DockThreadTab({ tab, dispatch, attachmentSend, favoriteModels, appendedSkills, leadTitle, threads, active, branchMenuOpen, focusToken, find, findBar, updateAvailable, onClose }: {
   tab: ThreadTabView;
   dispatch: Dispatch;
   attachmentSend: AttachmentSendState;
   favoriteModels: EngineModel[];
+  appendedSkills: AppendedSkills;
   leadTitle: string;
   threads: ThreadHandleOption[];
   active: boolean;
@@ -124,6 +126,7 @@ const DockThreadTab = memo(function DockThreadTab({ tab, dispatch, attachmentSen
         onQuestionAnswerChange={(question, text) => void dispatch({ type: "question.set-answer", taskId: tab.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId, text })}
         chat={tab}
         favoriteModels={favoriteModels}
+        appendedSkills={appendedSkills}
         engineLabel={engineLabel(tab.thread.engine)}
         focusToken={focusToken}
         find={find}
@@ -165,6 +168,7 @@ export function DockThreadTabs({ workspace, lead, activeTab, find, findBar, focu
             dispatch={workspace.dispatch}
             attachmentSend={attachmentSendFor(workspace.attachmentSends, tab.id)}
             favoriteModels={workspace.favoriteModels}
+            appendedSkills={workspace.appendedSkills}
             leadTitle={lead.title}
             threads={workspace.threadHandlesFor(tab.id)}
             active={activeTab === tab.id}

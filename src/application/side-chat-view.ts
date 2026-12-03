@@ -5,7 +5,7 @@ import type { Annotation, AttachedFile, PastedText, StagedImage } from "../domai
 import type { RetryNotice } from "../domain/run.js";
 import type { PendingQuestion } from "../domain/agent-question.js";
 import type { ApprovalView, StreamingTail, ThreadRunStatus } from "./thread-run-state.js";
-import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor, skippedSkillsFor, type AnnotationReveal } from "./composer-drafts.js";
+import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor, type AnnotationReveal } from "./composer-drafts.js";
 import { runStatus } from "./run-record.js";
 import { coordinatedThreadStatus, type CoordinatedThreadStatus } from "./coordinated-thread-status.js";
 import { projectFor, threadWorkspaceId } from "./thread-location.js";
@@ -32,9 +32,6 @@ export type DockConversationView = {
   pastes: PastedText[];
   images: StagedImage[];
   files: AttachedFile[];
-  /** The skills every message carries, and those turned off for this composer's next send. */
-  appendedSkills: string[];
-  skippedSkills: string[];
   running: boolean;
   compacting: boolean;
   retrying: RetryNotice | null;
@@ -75,8 +72,6 @@ function dockConversationView(state: WorkspaceState, thread: Thread): DockConver
     pastes: pastesFor(state, thread.id),
     images: imagesFor(state, thread.id),
     files: filesFor(state, thread.id),
-    appendedSkills: state.appendedSkills,
-    skippedSkills: skippedSkillsFor(state, thread.id),
     running: Boolean(active),
     question: active?.questions?.[0],
     compacting: active?.status === "compacting",

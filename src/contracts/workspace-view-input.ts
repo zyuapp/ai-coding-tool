@@ -6,7 +6,7 @@ import type { DesktopShortcutUnavailable } from "./ipc.js";
 import { hasFields, literals, nullableText, number, object, optional, optionalBoolean, record, text, type CommandPlacement, type Declarations, type Shape, type Validator } from "./command-declaration.js";
 import type { PhoneRule } from "./phone-commands.js";
 import { externalAppCommands } from "./app-commands.js";
-import { annotationCommands, fileCommands, imageCommands, imageViewCommands, pasteCommands, skillCommands } from "./attachment-commands.js";
+import { annotationCommands, fileCommands, imageCommands, imageViewCommands, pasteCommands } from "./attachment-commands.js";
 import { automationCommands } from "./automation-commands.js";
 import { browserCommands, browserImportCommands } from "./browser-commands.js";
 import { cliCommands } from "./cli-commands.js";
@@ -106,7 +106,6 @@ const commands = {
   ...sideChatCommands,
   ...annotationCommands,
   ...pasteCommands,
-  ...skillCommands,
   ...imageCommands,
   ...imageViewCommands,
   ...fileCommands,

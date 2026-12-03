@@ -65,7 +65,16 @@ function LibraryPopover({ anchor, heading, onKeyDown, children }: { anchor: HTML
   return <div ref={surface} className="glass-popover model-library" style={placed} role="dialog" aria-label={heading} onKeyDown={onKeyDown}>{children}</div>;
 }
 
-export function SettingMenu({ label, axis, heading, value, detail, danger = false, onOpen, onKeyDown, library = false, className, tip, children }: {
+/** A long list placed against the window, so it opens toward whichever side has room and scrolls within it. */
+function AnchoredSettingList({ anchor, heading, onKeyDown, children }: { anchor: HTMLElement | null; heading: string; onKeyDown: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode }) {
+  const surface = useRef<HTMLDivElement>(null);
+  const placed = useMenuAnchor(anchor, surface, { align: "end" });
+  return <MenuSurface ref={surface} anchored scroll checkable className="setting-list-popover" style={placed} role="listbox" aria-label={heading} onKeyDown={onKeyDown}>
+    <MenuGroup label={heading}>{children}</MenuGroup>
+  </MenuSurface>;
+}
+
+export function SettingMenu({ label, axis, heading, value, detail, danger = false, onOpen, onKeyDown, library = false, anchored = false, className, tip, children }: {
   /** The menu's name with its current value, as a screen reader says the chip. */
   label: string;
   /** The axis named before the value; a chip that carries several settings goes without one. */
@@ -79,6 +88,8 @@ export function SettingMenu({ label, axis, heading, value, detail, danger = fals
   onOpen?: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
   library?: boolean;
+  /** Places a long list against the window instead of above the chip. */
+  anchored?: boolean;
   className?: string;
   /** Said on hover, for a chip whose value is too short to name it. A chip with one draws no chevron. */
   tip?: string;
@@ -100,6 +111,7 @@ export function SettingMenu({ label, axis, heading, value, detail, danger = fals
     </MenuTrigger>
     {open && (library
       ? <LibraryPopover anchor={summary.current} heading={heading} {...(onKeyDown ? { onKeyDown } : {})}>{children(close)}</LibraryPopover>
+      : anchored ? <AnchoredSettingList anchor={summary.current} heading={heading} onKeyDown={onKeyDown ?? listKeys}>{children(close)}</AnchoredSettingList>
       : <MenuSurface checkable className="setting-popover" role="listbox" aria-label={heading} onKeyDown={onKeyDown ?? listKeys}>
         <MenuGroup label={heading}>{children(close)}</MenuGroup>
       </MenuSurface>)}
