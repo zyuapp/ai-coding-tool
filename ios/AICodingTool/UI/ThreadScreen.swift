@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The thread the computer has open, the draft it is about to start, or the one the phone is waiting for.
+/// The thread this phone has open, the draft of its next one, or the thread it is waiting for.
 struct ThreadScreen: View {
     var model: PhoneModel
     @Environment(\.palette) private var palette
@@ -14,8 +14,8 @@ struct ThreadScreen: View {
         var id: String { rawValue }
     }
 
-    /// Whether what the computer has open is what the phone asked for: never while it is still on its
-    /// way, nor once it failed to arrive, when the computer still shows what it had before.
+    /// Whether what the computer shows this phone is what it asked for: never while that is still on
+    /// its way, nor once the computer turned it down, when it still shows what was there before.
     private var settled: Bool { !model.pending && model.missed == nil }
     private var thread: MobileThreadView? { settled ? model.view.thread : nil }
     private var draft: MobileDraftView? { settled && model.view.thread == nil ? model.view.draft : nil }
@@ -214,8 +214,8 @@ struct ThreadScreen: View {
             .animation(.glide, value: thread.background?.contains(where: \.live) == true)
         } else if let draft {
             VStack(spacing: 0) {
-                if let words = draft.starting {
-                    DraftStarting(words: words)
+                if let words = draft.starting ?? model.startingWords {
+                    DraftStarting(words: words, waiting: !model.live)
                 } else {
                     DraftWelcome(engine: model.catalog.engineLabel(draft.settings.engine), computer: model.state.computerName, project: draft.projectName, recent: recent(in: draft.projectId)) { thread in
                         model.openThread(thread.id, title: thread.title, project: thread.projectName)
@@ -229,7 +229,7 @@ struct ThreadScreen: View {
             VStack(spacing: Space.xl) {
                 VStack(spacing: 6) {
                     Text("Couldn't open the thread").font(.title3.weight(.semibold)).foregroundStyle(palette.ink)
-                    Text("Your computer didn't answer in time.").font(.subheadline).foregroundStyle(palette.muted)
+                    Text(model.missedReason ?? "Your computer didn't answer.").font(.subheadline).foregroundStyle(palette.muted).multilineTextAlignment(.center)
                 }
                 Button { model.retryMissed() } label: {
                     ActionLabel(title: "Try Again", symbol: "arrow.clockwise").frame(maxWidth: 200)
@@ -273,7 +273,7 @@ struct ThreadScreen: View {
     /// A new thread's words the computer turned down, such as while the last send from it was still starting.
     private var draftReturned: ComposerReturned? {
         guard let returned = model.state.returned, returned.command.taskId == nil else { return nil }
-        let text = returned.command.kind == .viewSetPrompt ? returned.command.json["prompt"]?.stringValue : returned.command.kind == .attachmentsSend ? returned.command.text : nil
+        let text = returned.command.kind == .viewSetPrompt ? returned.command.json["prompt"]?.stringValue : returned.command.kind == .attachmentsSend || returned.command.kind == .taskSend ? returned.command.text : nil
         return text.map { .init(id: returned.requestId, text: $0, answer: nil) }
     }
 
@@ -335,12 +335,14 @@ struct ThreadScreen: View {
 /// A new thread's first message on its way: sent, with its thread yet to start on the computer.
 private struct DraftStarting: View {
     var words: String
+    /// The line is down, so the message has yet to reach the computer.
+    var waiting: Bool
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MessageView(message: MobileMessage(kind: "user", text: words, at: 0), answer: false)
-                WorkingLine(label: "Starting")
+                WorkingLine(label: waiting ? "Waiting for your computer" : "Starting")
             }
             .padding(.horizontal, Space.page)
             .padding(.top, Space.m)
@@ -348,6 +350,7 @@ private struct DraftStarting: View {
         }
         .defaultScrollAnchor(.top, for: .alignment)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

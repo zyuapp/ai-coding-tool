@@ -226,6 +226,8 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
     ...(namedWorktree ? { worktreeId: namedWorktree.id } : {}),
     ...(thread || input.model === undefined ? {} : { model: input.model, engine: runEngine }),
     ...(thread || input.effort === undefined ? {} : { effort: input.effort }),
+    ...(thread || input.policy === undefined ? {} : { policy: input.policy }),
+    ...(thread || input.fastMode === undefined ? {} : { fastMode: input.fastMode }),
     ...(role ? { role } : {}),
     ...(thread || input.title === undefined ? {} : { title: input.title }),
     ...(thread ? {} : coordinationSendOf(state, { ...input, ...coordination })),

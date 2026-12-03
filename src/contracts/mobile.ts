@@ -316,6 +316,8 @@ export type MobileDraftView = {
   canWorktree: boolean;
   /** The words of a first message sent from here whose thread has yet to start. Absent from older desktops. */
   starting?: string;
+  /** The words of a first message whose thread failed to start after the phone was told it was on its way. */
+  unsent?: { id: string; text: string };
 };
 
 /**
@@ -421,7 +423,7 @@ export type MobilePatch = {
 };
 
 /** Bumped when either side needs to know the other has a change, such as a field it now relies on. */
-export const MOBILE_PROTOCOL_VERSION = 8;
+export const MOBILE_PROTOCOL_VERSION = 9;
 
 /**
  * The oldest phone app this computer serves. Raised only when an older app would misread what the
@@ -659,6 +661,8 @@ export type MobileRequest = {
   type: "mobile.request";
   requestId: string;
   sessionId: string;
+  /** The phone the session belongs to, which keeps its own screen across sessions. */
+  deviceId?: string;
   /** When the server stops waiting for the answer, in milliseconds since 1970. */
   answerBy?: number;
 } & (
@@ -675,6 +679,7 @@ export type MobileResponse = {
 export function isMobileRequest(value: unknown): value is MobileRequest {
   if (!isRecord(value)) return false;
   if (value.type !== "mobile.request" || !isString(value.requestId) || !isString(value.sessionId)) return false;
+  if (value.deviceId !== undefined && !isString(value.deviceId)) return false;
   if (value.answerBy !== undefined && !(typeof value.answerBy === "number" && Number.isFinite(value.answerBy))) return false;
   if (value.op === "snapshot") return true;
   if (value.op === "command") return isPhoneCommand(value.command);
@@ -683,7 +688,7 @@ export function isMobileRequest(value: unknown): value is MobileRequest {
 }
 
 /**
- * The window pushing what a phone should see. A snapshot answers a phone that has just arrived or
+ * The window pushing what one phone should see. A snapshot answers a phone that has just arrived or
  * fallen too far behind; a patch is what every later change costs.
  */
 export type MobileViewUpdate =
@@ -708,6 +713,6 @@ export type MobileDesktopAPI = {
   onMobileState(listener: (state: MobileServerState) => void): () => void;
   onMobileRequest(listener: (request: MobileRequest) => void): () => void;
   answerMobileRequest(response: MobileResponse): void;
-  /** What every connected phone is shown, pushed as the window's own state moves. */
-  publishMobileView(update: MobileViewUpdate): void;
+  /** What one phone's session is shown, pushed as the window's own state or that phone's screen moves. */
+  publishMobileView(update: MobileViewUpdate, sessionId: string): void;
 };

@@ -314,7 +314,12 @@ export async function startMobileHost(hooks: MobileHostOptions): Promise<void> {
   settings = readSettings();
   tailscale = { ...emptyTailscaleState(), magicDnsName: settings.magicDnsName };
   devices = new PairingStore(path.join(hooks.userData, "mobile-devices.v1.json"));
-  relay = new MobileRelay({ send: hooks.send });
+  relay = new MobileRelay({
+    send: (request) => {
+      const deviceId = server?.deviceOf(request.sessionId);
+      return hooks.send(deviceId === undefined ? request : { ...request, deviceId });
+    },
+  });
   if (settings.enabled) await inTurn(() => startServer());
   else void inTailscaleTurn(refreshTailscaleState).then(announce, (error) => console.error("Could not check Tailscale:", error));
 }
@@ -475,8 +480,8 @@ export function announceComputerName(): void {
   server?.announceName();
 }
 
-export function publishMobileView(update: MobileViewUpdate): void {
-  server?.publish(update);
+export function publishMobileView(update: MobileViewUpdate, sessionId: string): void {
+  server?.publish(update, sessionId);
 }
 
 export function answerMobileRequest(response: MobileResponse): void {

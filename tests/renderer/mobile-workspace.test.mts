@@ -6,7 +6,7 @@ import { executeWorkspaceInput } from "../../src/application/workspace-execution
 import { emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { NEW_THREAD_DRAFT } from "../../src/application/state/composer.ts";
-import { answerMobileRequest, MOBILE_DRAFT_BUSY, MOBILE_DRAFT_LEFT, MOBILE_EDIT_LATE, MOBILE_EDIT_MARGIN_MS, MOBILE_EDIT_TOO_LATE, MOBILE_EDIT_WAIT_MS, MOBILE_NO_CHECKOUT, MOBILE_NO_COMMANDS, MOBILE_QUEUED_NOT_WORDS, MOBILE_REFUSED, nextMobileUpdate, noMobileView, type MobileBridgeHost } from "../../src/host/mobile-bridge.ts";
+import { answerMobileRequest, MOBILE_EDIT_LATE, MOBILE_EDIT_MARGIN_MS, MOBILE_EDIT_TOO_LATE, MOBILE_EDIT_WAIT_MS, MOBILE_NO_CHECKOUT, MOBILE_NO_COMMANDS, MOBILE_NOTHING_TO_SEND, MOBILE_QUEUED_NOT_WORDS, MOBILE_REFUSED, nextMobileUpdates, noPhoneViews, type MobileBridgeHost } from "../../src/host/mobile-bridge.ts";
 import { QUEUED_NOT_YOURS, QUEUED_SENT } from "../../src/application/state/runs.ts";
 import { emptyMobileServerState, type MobileServerState, type MobileSessionView } from "../../src/domain/mobile.ts";
 import type { MobileCommand, MobileRequest, MobileView } from "../../src/contracts/mobile.ts";
@@ -50,7 +50,7 @@ function remoteState(overrides: Partial<MobileServerState> = {}): MobileServerSt
 }
 
 /** A host that drives the same reducer the window does, recording everything that reached it. */
-function host(initial: WorkspaceState, perform: (effect: WorkspaceEffect) => Promise<void> = async () => {}) {
+function host(initial: WorkspaceState, perform: (effect: WorkspaceEffect, dispatch: (input: WorkspaceInput) => Promise<void>) => Promise<void> = async () => {}) {
   let state = initial;
   const inputs: WorkspaceInput[] = [];
   const bridge: MobileBridgeHost = {
@@ -64,9 +64,29 @@ function host(initial: WorkspaceState, perform: (effect: WorkspaceEffect) => Pro
       commit: (next) => { inputs.push(input); state = next; },
       perform,
     }),
+    phones: noPhoneViews(),
+    refresh: () => {},
   };
-  return { bridge, inputs, current: () => state };
+  /** What a phone is shown, as its session would be sent it. */
+  const shown = (deviceId: string): MobileView => {
+    const sessions = [{ ...session(`session-${deviceId}`), deviceId }];
+    const update = nextMobileUpdates({ ...bridge.phones, sessions: new Map(), held: new Map() }, { ...state, remote: remoteState({ sessions }) }, NOW)[0]?.update;
+    assert.ok(update?.kind === "snapshot");
+    return update.view;
+  };
+  return { bridge, inputs, shown, current: () => state };
 }
+
+/** A phone's command, from the phone named. */
+function command(deviceId: string, command: MobileCommand, requestId = `${deviceId}:${command.type}`): MobileRequest {
+  return { type: "mobile.request", requestId, sessionId: `session-${deviceId}`, deviceId, op: "command", command };
+}
+
+/** Every run finds a place at once, as the host's effects would find it one. */
+const placed = async (effect: WorkspaceEffect, dispatch: (input: WorkspaceInput) => Promise<void>) => {
+  if (effect.type === "resolve-run-workspace") await dispatch({ type: "run.resolved", pendingId: effect.pendingId, workspace: PROJECTLESS });
+  if (effect.type === "send-attachments") await dispatch({ type: "attachments.saved", ...(effect.text ? { text: effect.text } : {}), ...(effect.start ? { start: effect.start } : {}), ids: effect.attachments.map((item) => item.id), attachments: [{ path: "/tmp/photo.png", labels: [] }] });
+};
 
 function request(op: MobileRequest): MobileRequest {
   return op;
@@ -87,16 +107,18 @@ test("a phone is answered as soon as the reducer has decided, not when the run e
       commit: (next) => { inputs.push(input); state = next; },
       perform: () => new Promise<void>((resolve) => { finishRun = resolve; }),
     }),
+    phones: noPhoneViews(),
+    refresh: () => {},
   };
 
   const answered = answerMobileRequest(bridge, request({
     type: "mobile.request", requestId: "req-1", sessionId: "session-1", op: "command",
-    command: { type: "task.send", text: "ship it" },
+    command: { type: "task.send", taskId: "task-1", text: "ship it" },
   }));
-  const response = await Promise.race([answered, Promise.resolve("still waiting" as const)]);
+  const response = await Promise.race([answered, new Promise<"still waiting">((resolve) => setTimeout(() => resolve("still waiting"), 0))]);
   assert.notEqual(response, "still waiting", "the phone was left holding the line for the whole run");
   assert.equal(typeof response === "object" && response.ok, true);
-  assert.deepEqual(inputs, [{ type: "task.send", text: "ship it", typed: true }]);
+  assert.deepEqual(inputs, [{ type: "task.send", taskId: "task-1", text: "ship it", typed: true }]);
   finishRun();
 });
 
@@ -120,51 +142,99 @@ test("a phone's words to a thread carry the engine's skills, as the desktop comp
 const PHOTO = { id: "photo", source: "data:image/png;base64,AQID", annotations: [] };
 const PROJECTLESS = { id: "projectless", kind: "projectless", root: "/tmp" } as const;
 
-/** The phone's images written to disk and their run started, as the host's effects would. */
-function written(state: WorkspaceState): WorkspaceState {
-  const saved = reduce(state, { type: "attachments.saved", ids: [PHOTO.id], attachments: [{ path: "/tmp/photo.png", labels: [] }] });
-  const resolving = saved.effects.find((effect) => effect.type === "resolve-run-workspace");
-  assert.ok(resolving?.type === "resolve-run-workspace", "the send never asked for a place to run");
-  return reduce(saved.state, { type: "run.resolved", pendingId: resolving.pendingId, workspace: PROJECTLESS }).state;
-}
+test("a phone starts a thread with one command, in its own draft, and nothing of the window moves", async () => {
+  const project = { id: "project-1", root: "/tmp/site", workspaceId: "workspace-1" };
+  const open = workspace({ threads: [task("task-1")], currentId: "task-1", projects: [project], prompts: { "task-1": "typed on the desktop" }, draftRole: "coordinator" });
+  const driver = host(open, placed);
+  for (const asked of [{ type: "task.new", projectId: "project-1" }, { type: "task.set-policy", policy: "autonomous" }] as const) {
+    assert.equal((await answerMobileRequest(driver.bridge, command("phone-a", asked))).ok, true);
+  }
+  assert.equal(driver.current(), open, "the phone's draft was written into the window's");
+  assert.equal(driver.shown("phone-a").draft?.settings.policy, "autonomous");
+
+  const response = await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.send", text: "From my phone" }));
+  assert.equal(response.ok, true);
+  const state = driver.current();
+  const started = required(state.threads.find((thread) => thread.id !== "task-1"));
+  assert.deepEqual({ projectId: started.projectId, policy: started.executionPolicy, role: started.role, text: started.messages[0]?.text }, { projectId: "project-1", policy: "autonomous", role: undefined, text: "From my phone" });
+  assert.deepEqual({ currentId: state.currentId, prompt: state.prompts["task-1"], role: state.draftRole, policy: state.draftPolicy }, { currentId: "task-1", prompt: "typed on the desktop", role: "coordinator", policy: "confirm" });
+  assert.equal(driver.shown("phone-a").thread?.id, started.id, "the phone was left off the thread it started");
+  assert.equal(driver.shown("phone-b").thread, null, "another phone was moved onto it");
+});
+
+test("an app that sends a new thread's words apart from the send still starts it with them", async () => {
+  const driver = host(workspace({ threads: [task("task-1")], currentId: "task-1" }), placed);
+  assert.equal((await answerMobileRequest(driver.bridge, command("phone-a", { type: "view.set-prompt", prompt: "Typed first" }))).ok, true);
+  assert.equal((await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.send" }))).ok, true);
+  const started = required(driver.current().threads.find((thread) => thread.id !== "task-1"));
+  assert.equal(started.messages[0]?.text, "Typed first");
+  assert.equal(driver.current().prompts[NEW_THREAD_DRAFT], undefined);
+
+  const empty = await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.send" }, "again"));
+  assert.equal(!empty.ok && empty.message, MOBILE_NOTHING_TO_SEND, "a send with nothing to say was answered as sent");
+});
 
 for (const [kind, text] of [["with words", "From my phone"], ["photo-only", undefined]] as const) {
-  test(`a phone's ${kind} send from the new thread's draft starts the draft's thread and opens it`, async () => {
-    const driver = host(workspace({ currentId: null, prompts: { [NEW_THREAD_DRAFT]: "typed on the desktop" }, draftRole: "coordinator" }));
-    const response = await answerMobileRequest(driver.bridge, request({
-      type: "mobile.request", requestId: "req-1", sessionId: "session-1", op: "command",
-      command: { type: "attachments.send", ...(text === undefined ? {} : { text }), attachments: [PHOTO] },
-    }));
+  test(`a phone's ${kind} pictures start a thread in its own draft`, async () => {
+    const project = { id: "project-1", root: "/tmp/site", workspaceId: "workspace-1" };
+    const driver = host(workspace({ threads: [task("task-1")], currentId: "task-1", projects: [project], prompts: { [NEW_THREAD_DRAFT]: "typed on the desktop" } }), placed);
+    await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.new", projectId: "project-1" }));
+    const response = await answerMobileRequest(driver.bridge, command("phone-a", { type: "attachments.send", ...(text === undefined ? {} : { text }), attachments: [PHOTO] }));
     assert.equal(response.ok, true);
-    assert.deepEqual(driver.inputs, [{ type: "view.set-prompt", prompt: text ?? "" }, { type: "attachments.send", attachments: [PHOTO] }]);
-    assert.equal(projectMobileView(driver.current(), NOW).draft?.starting, text ?? "", "the phone was shown nothing of the message on its way");
-
-    const started = written(driver.current());
-    const thread = required(started.threads[0]);
-    assert.equal(started.currentId, thread.id, "the computer stayed on the draft, so the phone did too");
-    assert.equal(thread.role, "coordinator", "the draft's choices were left behind");
-    assert.equal(thread.messages[0]?.text, text ?? "");
-    assert.deepEqual(thread.messages[0]?.attachments, ["/tmp/photo.png"]);
-    assert.equal(started.prompts[NEW_THREAD_DRAFT], undefined);
+    const state = driver.current();
+    const started = required(state.threads.find((thread) => thread.id !== "task-1"));
+    assert.deepEqual({ projectId: started.projectId, text: started.messages[0]?.text, attachments: started.messages[0]?.attachments }, { projectId: "project-1", text: text ?? "", attachments: ["/tmp/photo.png"] });
+    assert.deepEqual({ currentId: state.currentId, prompt: state.prompts[NEW_THREAD_DRAFT] }, { currentId: "task-1", prompt: "typed on the desktop" });
+    assert.equal(driver.shown("phone-a").thread?.id, started.id);
   });
 }
 
-test("a phone's second send from the draft is refused while the first is still on its way, which keeps the first one's words", async () => {
-  const driver = host(workspace({ currentId: null }));
-  const send = (requestId: string, text: string) => answerMobileRequest(driver.bridge, request({
-    type: "mobile.request", requestId, sessionId: "session-1", op: "command",
-    command: { type: "attachments.send", text, attachments: [PHOTO] },
-  }));
-  assert.equal((await send("req-1", "First")).ok, true);
-  const second = await send("req-2", "Second");
-  assert.equal(!second.ok && second.message, MOBILE_DRAFT_BUSY);
-  for (const command of [{ type: "view.set-prompt", prompt: "Words only" }, { type: "task.send" }] as const) {
-    const wordsOnly = await answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: command.type, sessionId: "session-1", op: "command", command }));
-    assert.equal(!wordsOnly.ok && wordsOnly.message, MOBILE_DRAFT_BUSY, `${command.type} reached the draft while its pictures were on their way`);
-  }
+test("a new thread still starting shows its words on the phone that sent it, and opens there unless that phone went elsewhere", async () => {
+  let resolve = async () => {};
+  const driver = host(workspace({ threads: [task("task-1")], currentId: null }), async (effect, dispatch) => {
+    if (effect.type !== "resolve-run-workspace") return;
+    await new Promise<void>((placed) => { resolve = async () => { placed(); }; });
+    await dispatch({ type: "run.resolved", pendingId: effect.pendingId, workspace: PROJECTLESS });
+  });
+  const sent = answerMobileRequest(driver.bridge, { ...command("phone-a", { type: "task.send", text: "Slow to start" }), answerBy: Date.now() + MOBILE_EDIT_MARGIN_MS + 20 });
+  assert.equal((await sent).ok, true, "a start slower than the answer may wait was not answered");
+  assert.equal(driver.shown("phone-a").draft?.starting, "Slow to start");
+  assert.equal(driver.shown("phone-b").draft?.starting, undefined);
 
-  const started = written(driver.current());
-  assert.equal(required(started.threads[0]).messages[0]?.text, "First");
+  await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.select", taskId: "task-1" }));
+  await resolve();
+  await vi.waitFor(() => assert.equal(driver.current().threads.length, 2));
+  assert.equal(driver.shown("phone-a").thread?.id, "task-1", "the thread took a screen that had moved on");
+});
+
+test("a start that fails after the phone was told it was on its way hands its words back, until that phone does something else", async () => {
+  let fail = async () => {};
+  const driver = host(workspace({ threads: [task("task-1")], currentId: "task-1" }), async (effect, dispatch) => {
+    if (effect.type !== "resolve-run-workspace") return;
+    await new Promise<void>((failed) => { fail = async () => { failed(); }; });
+    await dispatch({ type: "run.unresolved", pendingId: effect.pendingId, message: "No room for a checkout" });
+  });
+  const sent = { ...command("phone-a", { type: "task.send", text: "Slow to fail" }), answerBy: Date.now() + MOBILE_EDIT_MARGIN_MS + 20 };
+  assert.equal((await answerMobileRequest(driver.bridge, sent)).ok, true);
+  await fail();
+  await vi.waitFor(() => assert.deepEqual(driver.shown("phone-a").draft?.unsent, { id: sent.requestId, text: "Slow to fail" }));
+  assert.equal(driver.shown("phone-a").draft?.starting, undefined);
+  assert.equal(driver.shown("phone-b").draft?.unsent, undefined);
+
+  await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.new" }));
+  assert.equal(driver.shown("phone-a").draft?.unsent, undefined);
+});
+
+test("a thread a phone opens is on that phone alone, whatever the window opens after", async () => {
+  const driver = host(workspace({ threads: [task("task-1"), task("task-2", { outcome: "finished", outcomeUnread: true })], currentId: "task-1" }));
+  assert.equal((await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.select", taskId: "task-2" }))).ok, true);
+  assert.equal(driver.current().currentId, "task-1", "the phone moved the window");
+  assert.equal(driver.current().threads.find((thread) => thread.id === "task-2")?.outcomeUnread, undefined, "the thread the phone opened stayed unread");
+  assert.equal(driver.shown("phone-a").thread?.id, "task-2");
+  assert.equal(driver.shown("phone-b").thread, null);
+
+  driver.bridge.dispatch({ type: "task.new" });
+  assert.equal(driver.shown("phone-a").thread?.id, "task-2", "the window moved the phone");
 });
 
 test("a phone's images to a thread carry their words and leave the desktop's draft alone", async () => {
@@ -178,22 +248,17 @@ test("a phone's images to a thread carry their words and leave the desktop's dra
   assert.equal(driver.current().prompts["task-1"], "typed on the desktop");
 });
 
-test("what a phone asks of the new thread's draft never falls to a thread the computer has since opened", async () => {
+test("what a phone asks of its draft never falls to the thread the window has open", async () => {
   const opened = workspace({ threads: [task("task-1")], currentId: "task-1", prompts: { "task-1": "typed on the desktop" } });
   const driver = host(opened);
   const asked: MobileCommand[] = [
     { type: "task.set-role", role: "coordinator" },
     { type: "task.set-policy", policy: "autonomous" },
     { type: "view.set-prompt", prompt: "For a new thread" },
-    { type: "task.send" },
-    { type: "attachments.send", text: "For a new thread", attachments: [PHOTO] },
   ];
-  for (const command of asked) {
-    const response = await answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: command.type, sessionId: "session-1", op: "command", command }));
-    assert.equal(!response.ok && response.message, MOBILE_DRAFT_LEFT, `${command.type} reached the thread the computer had open`);
-  }
-  assert.deepEqual(driver.inputs, []);
+  for (const each of asked) assert.equal((await answerMobileRequest(driver.bridge, command("phone-a", each))).ok, true, each.type);
   assert.equal(driver.current(), opened);
+  assert.deepEqual({ policy: driver.shown("phone-a").draft?.settings.policy, coordinating: driver.shown("phone-a").draft?.settings.coordinating }, { policy: "autonomous", coordinating: true });
 });
 
 test("the settings screen's commands describe the bridge's work and never do it", () => {
@@ -228,7 +293,7 @@ test("what main reports about the bridge is the only thing that writes it", () =
   assert.deepEqual(deriveView(next.state).remote, remote);
 });
 
-test("a phone's snapshot request is answered from the window's own state", async () => {
+test("a phone's snapshot request is answered from the window's own state, with no thread until that phone opens one", async () => {
   const driver = host(workspace({
     threads: [task("thread-1", { title: "Rework the sidebar", messages: [message("start", NOW)] })],
     currentId: "thread-1",
@@ -238,8 +303,8 @@ test("a phone's snapshot request is answered from the window's own state", async
   assert.equal(response.ok, true);
   assert.deepEqual(driver.inputs, []);
   const view = (response as { result: MobileView }).result;
-  assert.equal(view.thread?.id, "thread-1");
-  assert.deepEqual(view.groups.map((group) => group.name), ["Recents"]);
+  assert.equal(view.thread, null);
+  assert.deepEqual(view.groups.map((group) => group.threads.map((thread) => thread.title)), [["Rework the sidebar"]]);
 });
 
 test("a phone's command goes through the same reducer and answers with what the phone now sees", async () => {
@@ -250,12 +315,11 @@ test("a phone's command goes through the same reducer and answers with what the 
     requestId: "req-2",
     sessionId: "session-1",
     op: "command",
-    command: { type: "task.select", taskId: "thread-2" },
+    command: { type: "task.rename", taskId: "thread-2", title: "Renamed on the phone" },
   }));
   assert.equal(response.ok, true);
-  assert.deepEqual(driver.inputs, [{ type: "task.select", taskId: "thread-2" }]);
-  assert.equal(driver.current().currentId, "thread-2");
-  assert.equal((response as { result: MobileView }).result.thread?.id, "thread-2");
+  assert.deepEqual(driver.inputs, [{ type: "task.rename", taskId: "thread-2", title: "Renamed on the phone" }]);
+  assert.equal((response as { result: MobileView }).result.groups.at(-1)?.threads.some((thread) => thread.title === "Renamed on the phone"), true);
 });
 
 test("a command the phone is not allowed to send never reaches the reducer", async () => {
@@ -535,24 +599,22 @@ test("a command the reducer refuses answers with what the window said about it",
   assert.match((repeated as { message: string }).message, /nowhere/);
 });
 
-test("nothing is published while no phone holds a session, and the first change after one does is whole", () => {
-  const held = noMobileView();
+test("each session is sent a whole view first and the difference after, and nothing once it is gone", () => {
+  const views = noPhoneViews();
   const alone = workspace({ threads: [task("thread-1")], currentId: "thread-1" });
-  assert.equal(nextMobileUpdate(held, alone, NOW), null);
+  assert.deepEqual(nextMobileUpdates(views, alone, NOW), []);
 
   const watched = { ...alone, remote: remoteState({ sessions: [session("session-1")] }) };
-  const first = nextMobileUpdate(held, watched, NOW);
-  assert.equal(first?.kind, "snapshot");
-  assert.equal(nextMobileUpdate(held, watched, NOW), null);
+  assert.deepEqual(nextMobileUpdates(views, watched, NOW).map((sent) => [sent.sessionId, sent.update.kind]), [["session-1", "snapshot"]]);
+  assert.deepEqual(nextMobileUpdates(views, watched, NOW), []);
 
   const renamed = { ...watched, threads: [task("thread-1", { title: "Renamed" })] };
-  const second = nextMobileUpdate(held, renamed, NOW);
-  assert.equal(second?.kind, "patch");
-  assert.deepEqual(second?.kind === "patch" ? second.patch.thread : null, { kind: "changed", id: "thread-1", delta: { title: "Renamed" } });
+  const second = nextMobileUpdates(views, renamed, NOW)[0]?.update;
+  assert.deepEqual(second?.kind === "patch" ? second.patch.groups?.at(-1)?.threads[0]?.title : null, "Renamed");
 
-  /** The last phone leaving forgets what was published, so the next one to arrive is sent everything. */
-  assert.equal(nextMobileUpdate(held, alone, NOW), null);
-  assert.equal(nextMobileUpdate(held, watched, NOW)?.kind, "snapshot");
+  /** A session that left is forgotten, so the next one to arrive is sent everything. */
+  assert.deepEqual(nextMobileUpdates(views, alone, NOW), []);
+  assert.equal(nextMobileUpdates(views, watched, NOW)[0]?.update.kind, "snapshot");
 });
 
 test("a phone's review is read from the thread's own checkout, and refused for a thread without one", async () => {

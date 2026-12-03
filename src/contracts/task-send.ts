@@ -32,6 +32,8 @@ const SEND_REACH: { readonly [Field in keyof Omit<TaskSend, "type">]-?: SendReac
   lead: "window",
   memory: "window",
   typed: "window",
+  policy: "window",
+  fastMode: "window",
 };
 
 /** The callers outside the window that may send a message: an agent's run, and a paired phone. */

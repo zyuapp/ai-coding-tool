@@ -11,6 +11,7 @@ import type { ComputerThreadQuery } from "../../src/contracts/computers.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import { threadTranscript } from "../../src/application/thread-projection.ts";
 import { task, workspace } from "../application/workspace-reducer-fixtures.mts";
+import { noPhoneViews } from "../../src/host/mobile-bridge.ts";
 
 function fixture() {
   const remote = workspace({
@@ -149,6 +150,8 @@ test("a local tool search answers from the stored history of an unloaded thread 
     execute: () => assert.fail("a list runs no command"),
     waiters: { current: [] },
     prepareThreadRequest: owner.history.prepareThreadRequest,
+    phones: noPhoneViews(),
+    refreshPhones: () => {},
     desktop,
   });
   try {

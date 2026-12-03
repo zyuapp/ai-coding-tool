@@ -14,7 +14,7 @@ import { createToastTimers } from "./toast-timers.js";
 import { createRuntimeHistory } from "./runtime-history.js";
 import { errorMessage } from "../contracts/errors.js";
 import { releaseThreadWaiters, type ThreadWaiter } from "./thread-requests.js";
-import { nextMobileUpdate, noMobileView } from "./mobile-bridge.js";
+import { nextMobileUpdates, noPhoneViews, seenOnPhones } from "./mobile-bridge.js";
 import type { EnvironmentRefreshEffect } from "./effect-host.js";
 import { runWorkspaceEffect } from "./workspace-effects.js";
 import { subscribeWorkspaceRuntime } from "./runtime-subscriptions.js";
@@ -67,7 +67,7 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
   const persistence: PersistenceQueue = { persisted: null, pending: null, inFlight: null };
   const waiters = { current: [] as ThreadWaiter[] };
   const environmentRefreshes = { current: new Map<string, EnvironmentRefreshEffect | null>() };
-  const mobileView = noMobileView();
+  const phones = noPhoneViews();
   /** Settles once the store and drafts are in, before the current thread's history; never rejects. */
   const loaded = deferred();
   const drafts = createDraftPersistence(host.storage, () => state, dispatch);
@@ -85,6 +85,11 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
     track: (completed) => trackUntilSettled(effectsInFlight, completed),
   });
 
+  function refreshPhones() {
+    if (disposed) return;
+    for (const { sessionId, update } of nextMobileUpdates(phones, state, Date.now())) desktop.publishMobileView(update, sessionId);
+  }
+
   function commit(next: WorkspaceState, input: WorkspaceInput) {
     if (disposed || next === state) return;
     const previous = state;
@@ -96,8 +101,8 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
       if (count !== badgeCount) desktop.setBadgeCount(count);
       badgeCount = count;
     }
-    const update = nextMobileUpdate(mobileView, next, Date.now());
-    if (update) desktop.publishMobileView(update);
+    refreshPhones();
+    for (const taskId of seenOnPhones(phones, previous, next)) queueMicrotask(() => void dispatch({ type: "task.seen", taskId }));
     for (const listener of listeners) listener();
     if (started) refreshEnvironment();
     for (const taskId of cameOnScreen(previous, next)) {
@@ -171,7 +176,7 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
       disposed = false;
       // Subscriptions can start effects immediately; their replies belong to this generation.
       generation += 1;
-      subscriptions = subscribeWorkspaceRuntime({ state: () => state, dispatch, execute: inputs.execute, waiters, prepareThreadRequest: history.prepareThreadRequest, hydrate: history.hydrate, desktop, frame: host.frame });
+      subscriptions = subscribeWorkspaceRuntime({ state: () => state, dispatch, execute: inputs.execute, waiters, prepareThreadRequest: history.prepareThreadRequest, hydrate: history.hydrate, phones, refreshPhones, desktop, frame: host.frame });
       started = initialize(generation);
       refreshEnvironment();
       return started;

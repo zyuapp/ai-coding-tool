@@ -13,7 +13,7 @@ vi.mock("../../src/host/workspace-effects.ts", () => ({ runWorkspaceEffect: vi.f
 const { createWorkspaceRuntime } = await import("../../src/host/workspace-runtime.ts");
 const { runWorkspaceEffect } = await import("../../src/host/workspace-effects.ts");
 const { subscribeWorkspaceRuntime } = await import("../../src/host/runtime-subscriptions.ts");
-const { answerMobileRequest } = await import("../../src/host/mobile-bridge.ts");
+const { answerMobileRequest, noPhoneViews } = await import("../../src/host/mobile-bridge.ts");
 const { noComputers } = await import("../../src/host/no-computers.ts");
 
 let desktop: DesktopAPI;
@@ -199,7 +199,7 @@ test("a phone waits for hydrated command acceptance and receives the reducer's r
   try {
     await runtime.start();
     let replied = false;
-    const response = answerMobileRequest({ state: runtime.getState, dispatch: runtime.dispatch, execute: runtime.execute }, {
+    const response = answerMobileRequest({ state: runtime.getState, dispatch: runtime.dispatch, execute: runtime.execute, phones: noPhoneViews(), refresh: () => {} }, {
       type: "mobile.request", sessionId: "phone", requestId: "request", op: "command",
       command: { type: "task.send", taskId: "cold", text: "hello", project: "missing" },
     }).then((response) => { replied = true; return response; });

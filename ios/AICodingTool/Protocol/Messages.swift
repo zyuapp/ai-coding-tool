@@ -1,7 +1,7 @@
 import Foundation
 
 /// The oldest computer this app reads. Raised only when an older computer would leave out what the app needs.
-let oldestComputerProtocolVersion = 8
+let oldestComputerProtocolVersion = 9
 
 /// A field a patch may leave out, set, or set to null: absent and null mean different things.
 enum PatchField<Value: Equatable & Sendable>: Equatable, Sendable {

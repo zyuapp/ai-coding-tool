@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Where the phone is past the thread list: the thread the computer has open, or that thread's changes.
+/// Where the phone is past the thread list: the thread it has open, or that thread's changes.
 enum Route: Hashable {
     case thread
     case changes
@@ -14,13 +14,15 @@ struct Opening: Equatable {
     var project: String?
     /// The thread id asked for, or "draft" for a new thread.
     var want: String
-    /// What the computer had open when it was asked.
+    /// What this phone had open when it asked.
     var was: String
     var commands: [PhoneCommand]
+    /// The ids the commands were sent under, by which the computer turns one down.
+    var requests: [String] = []
 }
 
-/// The phone's screens and what they ask of the computer. The conversation is the one the computer
-/// has open, so the phone asks for a thread and then shows whichever one arrives.
+/// The phone's screens and what they ask of the computer. The computer keeps this phone's open thread
+/// apart from its own window's, so the phone asks for a thread and shows it once it arrives.
 @MainActor
 @Observable
 final class PhoneModel {
@@ -29,6 +31,11 @@ final class PhoneModel {
     var path: [Route] = []
     private(set) var opening: Opening?
     private(set) var missed: Opening?
+    /// Why the computer turned the last opening down.
+    private(set) var missedReason: String?
+    /// What the thread screen is on, kept so a computer that forgot it is asked for it again, once.
+    @ObservationIgnored private var showing: String?
+    @ObservationIgnored private var reasked: String?
     var activityProject: String? {
         didSet { storage.activityProject = activityProject }
     }
@@ -46,7 +53,6 @@ final class PhoneModel {
     @ObservationIgnored private let storage: PhoneStorage
     /// The thread whose changes the changes screen shows.
     @ObservationIgnored private var changesOf: String?
-    @ObservationIgnored private var openingTimer: Task<Void, Never>?
     @ObservationIgnored private var updatesChecked: (origin: URL?, at: Date)?
     @ObservationIgnored private var usageRead: (origin: URL?, at: Date)?
     /// Each "/" menu read, by computer, checkout and engine: empty when the computer had none to give.
@@ -70,7 +76,7 @@ final class PhoneModel {
     /// Whether holding Send can listen: the computer has its speech model and the line is up.
     var canDictate: Bool { live && view.dictation == true }
 
-    /// What the computer has open: a thread's id, "draft", or "none".
+    /// What the computer shows this phone: a thread's id, "draft", or "none".
     var current: String {
         if let thread = view.thread { return thread.id }
         return view.draft != nil ? "draft" : "none"
@@ -92,10 +98,20 @@ final class PhoneModel {
         Task { _ = try? await connection.query(.listening) }
     }
 
-    /// The computer's words for a held recording.
+    /// The computer's words for a held recording. A line that drops under it is waited for, and the
+    /// recording sent again, for as long as a minute.
     func transcribe(_ wav: Data) async throws -> String {
         struct Heard: Decodable { var text: String }
-        return try await connection.query(.transcribe(audio: wav.base64EncodedString())).decode(Heard.self).text
+        let audio = wav.base64EncodedString()
+        let patience = Date().addingTimeInterval(60)
+        while true {
+            do {
+                return try await connection.query(.transcribe(audio: audio)).decode(Heard.self).text
+            } catch let error as PhoneConnection.QueryError where error.message == PhoneConnection.offline {
+                repeat { try await Task.sleep(for: .milliseconds(200)) } while !live && Date() < patience
+                guard live, Date() < patience else { throw error }
+            }
+        }
     }
 
     // MARK: Opening threads
@@ -114,47 +130,69 @@ final class PhoneModel {
     }
 
     private func request(_ ask: Opening) {
+        var ask = ask
         missed = nil
-        opening = ask
+        missedReason = nil
+        showing = ask.want
+        reasked = nil
         if path != [.thread] { path = [.thread] }
-        for command in ask.commands { send(command) }
+        ask.requests = ask.commands.map { send($0) }
+        opening = ask
         reconsiderOpening()
     }
 
-    /// Lets go of an opening once the computer has moved, and gives up three seconds after the line is up.
+    /// Lets go of an opening once what it asked for has arrived, or the computer took the ask and
+    /// shows what it did before: a thread that opens inside the one on screen. It waits for as long
+    /// as the line takes, and is missed only once its commands are let go of unanswered.
     func reconsiderOpening() {
         if let missed, current == missed.want { self.missed = nil }
-        guard let opening else {
-            openingTimer?.cancel()
+        guard let opening else { return keepShowing() }
+        let owed = opening.requests.contains { id in state.outbox.contains { $0.requestId == id } }
+        let landed = !owed && opening.want != "draft" && opening.requests.last == state.answered
+        if current != opening.was || current == opening.want || landed {
+            self.opening = nil
+            showing = current
             return
         }
-        if current != opening.was || current == opening.want {
-            self.opening = nil
-            openingTimer?.cancel()
+        guard !owed else { return }
+        self.opening = nil
+        missed = opening
+        missedReason = state.returned.flatMap { opening.requests.contains($0.requestId) ? $0.message : nil }
+    }
+
+    /// A thread this phone started or forked takes the screen. A computer that restarted shows its
+    /// draft again, and is asked once for the thread the screen was on.
+    private func keepShowing() {
+        guard path.first == .thread, missed == nil, let showing else { return }
+        if current == showing {
+            reasked = nil
             return
         }
-        openingTimer?.cancel()
-        guard live else { return }
-        openingTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, let self, self.opening == opening else { return }
-            self.opening = nil
-            self.missed = opening
+        if view.thread != nil {
+            self.showing = current
+            return
         }
+        guard showing != "draft", showing != "none", reasked != showing, live else { return }
+        reasked = showing
+        send(.select(showing))
     }
 
     func back() {
-        opening = nil
-        missed = nil
+        leaveThread()
         if !path.isEmpty { path.removeLast() }
     }
 
     /// Called when the navigation stack pops on its own, such as by the edge swipe.
     func pathChanged() {
-        if path.isEmpty {
-            opening = nil
-            missed = nil
-        }
+        if path.isEmpty { leaveThread() }
+    }
+
+    private func leaveThread() {
+        opening = nil
+        missed = nil
+        missedReason = nil
+        showing = nil
+        reasked = nil
     }
 
     func enterChanges() {
@@ -297,15 +335,14 @@ final class PhoneModel {
         }
     }
 
-    /// Starts a new thread from the draft the computer has open. Words alone become the draft's own and
-    /// are sent as it; pictures carry their words with them.
+    /// Starts a new thread from this phone's draft with one command, which carries its words and pictures.
     func sendDraft(_ text: String, sources: [String]) {
-        guard sources.isEmpty else {
-            send(.sendImages(nil, text: text, sources: sources))
-            return
-        }
-        send(.setPrompt(text))
-        connection.send(.send(nil, text: nil), draft: text)
+        send(sources.isEmpty ? .send(nil, text: text) : .sendImages(nil, text: text, sources: sources))
+    }
+
+    /// The words of a new thread this phone sent that the computer has yet to answer.
+    var startingWords: String? {
+        state.outbox.last { $0.command.taskId == nil && ($0.command.kind == .taskSend || $0.command.kind == .attachmentsSend) }?.command.text
     }
 
     /// Words the computer turned down go back to the draft they left, whichever screen is showing,
@@ -313,6 +350,7 @@ final class PhoneModel {
     func takeReturned() {
         guard let returned = state.returned, returned.requestId != returnedFrom else { return }
         returnedFrom = returned.requestId
+        reconsiderOpening()
         let command = returned.command
         let words: String? = switch command.kind {
         case .viewSetPrompt: command.taskId == nil ? command.json["prompt"]?.stringValue : nil

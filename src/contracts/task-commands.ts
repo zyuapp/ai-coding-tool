@@ -17,6 +17,9 @@ import { sendStaysInReach } from "./task-send.js";
 export type TaskDropTarget = ThreadDropTarget;
 
 /** Commands that carry no `taskId` act on the task the user is looking at, read from `currentId`. */
+/** Where a new thread starts and what it runs as, carried by the send that starts it. */
+export type ThreadStart = { project?: string; worktree?: boolean; worktreeId?: string; engine?: AgentEngine; model?: AgentModel; effort?: AgentEffort; role?: ThreadRole; policy?: ExecutionPolicy; fastMode?: boolean };
+
 export type TaskCommand =
   /** `worktreeId` starts the thread in a checkout the project already has, rather than in the project. */
   | { type: "task.new"; projectId?: string; worktreeId?: string }
@@ -126,13 +129,13 @@ export type TaskCommand =
    * keeps as the thread reads it; a lead naming a suggestion of its already started here names that
    * thread back instead.
    */
-  | { type: "task.send"; taskId?: string; project?: string; text?: string; attachments?: RunAttachment[]; steer?: boolean; worktree?: boolean; worktreeId?: string; model?: AgentModel; engine?: AgentEngine; effort?: AgentEffort; role?: ThreadRole; coordinatorId?: string; brief?: ThreadBrief; title?: string; from?: string; sender?: RemoteSender; lead?: RemoteLead; memory?: string; typed?: true }
+  | { type: "task.send"; taskId?: string; project?: string; text?: string; attachments?: RunAttachment[]; steer?: boolean; worktree?: boolean; worktreeId?: string; model?: AgentModel; engine?: AgentEngine; effort?: AgentEffort; role?: ThreadRole; coordinatorId?: string; brief?: ThreadBrief; title?: string; from?: string; sender?: RemoteSender; lead?: RemoteLead; memory?: string; typed?: true; policy?: ExecutionPolicy; fastMode?: boolean }
   /**
    * Sends the composer's message with the images in its strip, which are written out to disk first:
    * the run is started only once they are all there, and a failure to write one stops the send.
    */
-  /** `text` is the words a phone sends with its images; the desktop sends its composer's own. */
-  | { type: "attachments.send"; taskId?: string; steer?: boolean; attachments: OutgoingAttachment[]; text?: string }
+  /** `text` is the words a phone sends with its images; the desktop sends its composer's own. `start` is the new thread a phone's go to. */
+  | { type: "attachments.send"; taskId?: string; steer?: boolean; attachments: OutgoingAttachment[]; text?: string; start?: ThreadStart }
   /** What the composer's image strip has to say for itself, such as an image it could not read. */
   | { type: "attachments.notice"; taskId?: string; message: string | null }
   /** Moves to the thread `delta` away in the sidebar, which is where the keyboard walks the list. */
@@ -273,7 +276,7 @@ const PHONE_IMAGE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
  * Images a phone sends into a thread or the draft, with the words that go with them: each a picture
  * the phone holds, so never a path on this computer, a screenshot's context, or marks drawn over it.
  */
-const sendsImages: phone.PhoneRule = (command) => phone.named(command)
+const sendsImages: phone.PhoneRule = (command) => phone.named(command) && command.start === undefined
   && (command.steer === undefined || typeof command.steer === "boolean")
   && (command.text === undefined || phone.isString(command.text, phone.MAX_PROMPT_LENGTH))
   && Array.isArray(command.attachments) && command.attachments.length > 0 && command.attachments.length <= MAX_PHONE_IMAGES
@@ -281,6 +284,8 @@ const sendsImages: phone.PhoneRule = (command) => phone.named(command)
     && typeof attachment.source === "string" && attachment.source.length <= MAX_PHONE_IMAGE_LENGTH && PHONE_IMAGE.test(attachment.source)
     && Array.isArray(attachment.annotations) && attachment.annotations.length === 0
     && attachment.path === undefined && attachment.context === undefined);
+
+const threadStart = object<ThreadStart>({ project: optionalText, worktree: optionalBoolean, worktreeId: optionalText, engine: optional(isAgentEngine), model: optional(isModelId), effort: optional(isAgentEffort), role: optional(isThreadRole), policy: optional(isExecutionPolicy), fastMode: optionalBoolean });
 
 export const taskCommands = {
   "task.new": { fields: { projectId: optionalText, worktreeId: optionalText }, at: "own", leaves: true, phone: starts },
@@ -321,8 +326,8 @@ export const taskCommands = {
   "task.move-worktree": { fields: { taskId: optionalText, destination: isWorktreeDestination, afterRun: optional(literals(true)), sender: optional(remoteSender), then: optional(promptText) }, at: "thread", agent: movesToCheckout, phone: movesWorktree },
   "task.set-branch": { fields: { branch: nullableText, create: optionalBoolean }, at: "thread" },
   "task.checkout-branch": { fields: { taskId: optionalText, branch: text, create: optionalBoolean }, at: "thread" },
-  "task.send": { fields: { taskId: optionalText, project: optionalText, text: optionalText, attachments: optional(array(runAttachment)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), typed: optional(literals(true)) }, at: "own", agent: agentSend, phone: sends },
-  "attachments.send": { fields: { taskId: optionalText, steer: optionalBoolean, attachments: array(outgoingAttachment), text: optionalText }, at: "own", phone: sendsImages },
+  "task.send": { fields: { taskId: optionalText, project: optionalText, text: optionalText, attachments: optional(array(runAttachment)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), typed: optional(literals(true)), policy: optional(isExecutionPolicy), fastMode: optionalBoolean }, at: "own", agent: agentSend, phone: sends },
+  "attachments.send": { fields: { taskId: optionalText, steer: optionalBoolean, attachments: array(outgoingAttachment), text: optionalText, start: optional(threadStart) }, at: "own", phone: sendsImages },
   "attachments.notice": { fields: { taskId: optionalText, message: nullableText }, at: "local" },
   "task.steer-queued": { fields: { taskId: optionalText, messageId: text }, at: "thread", phone: namesQueued },
   "task.drop-queued": { fields: { taskId: optionalText, messageId: text, ifWaiting: optional(literals(true)) }, at: "thread", phone: namesQueued },

@@ -40,7 +40,7 @@ function headlessDesktop(host: ServeDesktopHost) {
     onMobileState: (listener) => events.on("mobile:changed", listener),
     onMobileRequest: (listener) => events.on("mobile:request", listener),
     answerMobileRequest: (response) => host.mobile().answerMobileRequest(response),
-    publishMobileView: (update) => host.mobile().publishMobileView(update),
+    publishMobileView: (update, sessionId) => host.mobile().publishMobileView(update, sessionId),
     openFile: needsDesktop("Opening a file"),
     listApps: async () => [],
     openFolderInApp: needsDesktop("Opening a folder in an application"),

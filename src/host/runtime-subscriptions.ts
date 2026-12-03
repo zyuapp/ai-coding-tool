@@ -4,6 +4,7 @@ import type { WorkspaceExecution } from "../application/workspace-execution.js";
 import type { ThreadRequest } from "../contracts/threads.js";
 import type { PreparedThreadRequest } from "./thread-reads.js";
 import type { RunReports } from "./host-module.js";
+import type { PhoneViews } from "./mobile-bridge.js";
 import { HOST_MODULES } from "./host-modules.js";
 import type { RuntimeDesktop, WorkspaceRuntimeHost } from "./runtime-desktop.js";
 import type { ThreadWaiterList } from "./thread-requests.js";
@@ -15,6 +16,9 @@ export type RuntimeSubscriptionHost = {
   waiters: ThreadWaiterList;
   prepareThreadRequest: (request: ThreadRequest) => Promise<PreparedThreadRequest | void>;
   hydrate?: (taskId: string) => Promise<void>;
+  /** What each phone has on its screen, and the push that shows it a change the workspace did not make. */
+  phones: PhoneViews;
+  refreshPhones: () => void;
   desktop: RuntimeDesktop;
   frame?: WorkspaceRuntimeHost["frame"];
 };

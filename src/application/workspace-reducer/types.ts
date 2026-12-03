@@ -42,6 +42,8 @@ export type WorkspaceEvent =
   | { type: "view.closed" }
   /** Another thread waited on this one and was handed its settled turn, so its verdict has been delivered. */
   | { type: "task.result-collected"; taskId: string }
+  /** A phone has the thread on its screen, which reads it as the window showing it does. */
+  | { type: "task.seen"; taskId: string }
   /** `resuming` names the threads whose turn an update's restart cut off, to carry on. */
   | { type: "store.loaded"; data: ThreadStoreData; hiddenTasks?: number; resuming?: string[] }
   | { type: "store.thread-loaded"; taskId: string; messages: ConversationMessage[] }

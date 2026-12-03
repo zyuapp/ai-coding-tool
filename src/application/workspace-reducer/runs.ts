@@ -350,6 +350,8 @@ function startComposerRun(state: WorkspaceState, pending: PendingRun, workspace:
     engine,
     model,
     ...(pending.effort ? { effort: pending.effort } : {}),
+    ...(pending.policy ? { policy: pending.policy } : {}),
+    ...(pending.fastMode === undefined ? {} : { fastMode: pending.fastMode }),
     ...(pending.role === "reviewer" ? { policy: capabilitiesFor(engine).unattendedPolicy } : {}),
   }, pending.role === "coordinator" ? "coordinator" : undefined);
   const thread: Thread = existing ?? {

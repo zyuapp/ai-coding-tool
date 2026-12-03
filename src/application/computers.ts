@@ -298,7 +298,10 @@ const PLACED: { [At in Exclude<CommandPlacement, "own">]: Route<PlacedCommand<At
 const OWN: { [Type in Exclude<PlacedCommand<"own">["type"], "project.add">]: Route<Extract<AppCommand, { type: Type }>> } = {
   "task.new": (state, input) => toward(computerOfProject(state, input.projectId) ?? computerOfWorktree(state, input.worktreeId), (holder) => selecting(state, holder, [input])),
   "task.send": (state, input, active) => toward(sendHolder(state, input, active), (holder) => forwardedSend(state, holder, input)),
-  "attachments.send": (state, input, active) => toward(threadHolder(state, input, active), (holder) => forwardedSend(state, holder, input)),
+  /** Images that start a thread of their own are written here, so they start it here whatever is on screen. */
+  "attachments.send": (state, input, active) => input.start
+    ? computerOfPlace(state, input.start) ? { kind: "refuse", message: ATTACHMENTS_ELSEWHERE } : LOCAL
+    : toward(threadHolder(state, input, active), (holder) => forwardedSend(state, holder, input)),
   /** The queue is the holder's and the draft is this computer's, so the message leaves there and lands here. */
   "task.edit-queued": (state, input, active) => toward(threadHolder(state, input, active), (holder) => {
     const taskId = input.taskId ?? holder.state?.currentId;

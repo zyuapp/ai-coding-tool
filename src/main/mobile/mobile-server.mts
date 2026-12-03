@@ -41,7 +41,7 @@ import type { WorkspaceInput } from "../../application/workspace-reducer.js";
 import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
 import type { WorkspaceUpdate } from "../../application/workspace-runtime.js";
 import { stringifyWorkspaceJson } from "../../application/workspace-json.js";
-import { applyMobilePatch, MOBILE_VOCABULARY } from "../../application/mobile-projection.js";
+import { MOBILE_VOCABULARY } from "../../application/mobile-projection.js";
 import type { PairedDeviceKind } from "../../domain/mobile.js";
 
 /** Where the phone app talks. Pairing happens on the same socket, as its first message. */
@@ -178,12 +178,6 @@ export class MobileServer {
   /** Sockets that have connected but not yet said who they are. */
   private pending = 0;
   private stopWorkspace: (() => void) | null = null;
-  /**
-   * The view the published patches build, which is exactly what every phone on the line holds. A
-   * phone that arrives is handed this rather than asking the window, so nothing published while it
-   * waited can fall between its snapshot and the patches after it. Null until there is one to keep.
-   */
-  private view: MobileView | null = null;
 
   constructor(private readonly options: MobileServerOptions) {}
 
@@ -294,21 +288,24 @@ export class MobileServer {
     return name ? { computer: name } : {};
   }
 
+  /** The phone a session belongs to, or undefined once the session is gone. */
+  deviceOf(sessionId: string): string | undefined {
+    return this.sessions.get(sessionId)?.deviceId;
+  }
+
   /**
-   * What every phone should see now. Offline sessions are numbered too, so a resume replays them. A
-   * whole view is ground truth, so a phone still waiting for one is handed it too.
+   * What one phone's session should see now. An offline session is numbered too, so a resume replays
+   * it. A whole view is ground truth, so a session still waiting for one takes it.
    */
-  publish(update: MobileViewUpdate) {
-    this.view = update.kind === "snapshot" ? update.view : this.view && applyMobilePatch(this.view, update.patch);
-    for (const session of this.sessions.values()) {
-      if (session.kind !== "phone") continue;
-      if (update.kind === "snapshot") {
-        session.awaitingSnapshot = false;
-        this.emit(session, { kind: "snapshot", sessionId: session.id, view: update.view, instance: this.instance, vocabulary: MOBILE_VOCABULARY, ...this.computerName(), push: true });
-      } else if (!session.awaitingSnapshot) {
-        if (congested(session)) this.fallBehind(session);
-        else this.emit(session, { kind: "patch", patch: update.patch });
-      }
+  publish(update: MobileViewUpdate, sessionId: string) {
+    const session = this.sessions.get(sessionId);
+    if (session?.kind !== "phone") return;
+    if (update.kind === "snapshot") {
+      session.awaitingSnapshot = false;
+      this.emit(session, { kind: "snapshot", sessionId: session.id, view: update.view, instance: this.instance, vocabulary: MOBILE_VOCABULARY, ...this.computerName(), push: true });
+    } else if (!session.awaitingSnapshot) {
+      if (congested(session)) this.fallBehind(session);
+      else this.emit(session, { kind: "patch", patch: update.patch });
     }
   }
 
@@ -346,8 +343,6 @@ export class MobileServer {
    */
   private forget(session: Session) {
     this.sessions.delete(session.id);
-    /** With nobody left the window stops publishing, so what was kept would only go stale. */
-    if (!this.sessions.size) this.view = null;
   }
 
   private emit(session: Session, message: OutboundMessage, sent?: () => void) {
@@ -427,15 +422,11 @@ export class MobileServer {
         this.emit(session, { kind: "workspace", sessionId: session.id, update: handedOver(workspace.snapshot()) });
         return;
       }
-      /** Only with no view kept is the window asked; the one it answers with is then what is kept. */
-      if (!this.view) {
-        const view = await this.options.snapshot(session.id);
-        /** A whole view published while this one was fetched has been handed over already, and is newer. */
-        if (!session.awaitingSnapshot) return;
-        this.view = view;
-      }
+      /** The window publishes the view it answers with, so it is usually handed over before the answer is read. */
+      const view = await this.options.snapshot(session.id);
+      if (!session.awaitingSnapshot) return;
       session.awaitingSnapshot = false;
-      this.emit(session, { kind: "snapshot", sessionId: session.id, view: this.view, instance: this.instance, vocabulary: MOBILE_VOCABULARY, ...this.computerName(), push: true });
+      this.emit(session, { kind: "snapshot", sessionId: session.id, view, instance: this.instance, vocabulary: MOBILE_VOCABULARY, ...this.computerName(), push: true });
     } catch (error) {
       /**
        * A session with no view to patch is no session. The phone hears why, is hung up on, and

@@ -1,6 +1,9 @@
 import { applyMobilePatch, diffMobileView, mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEditsQueued, phoneReachesThread, projectMobileView, remoteMemberHolder, saysQueuedGone } from "../application/mobile-projection.js";
-import { promptKey, type WorkspaceState } from "../application/workspace-state.js";
-import { NEW_THREAD_DRAFT } from "../application/state/composer.js";
+import type { WorkspaceState } from "../application/workspace-state.js";
+import { reduce } from "../application/workspace-reducer.js";
+import { coordinatorOf } from "../domain/coordination.js";
+import { newestUnreadFinding } from "../domain/attention.js";
+import type { ThreadStart } from "../contracts/task-commands.js";
 import type { WorkspaceExecution } from "../application/workspace-execution.js";
 import type { WorkspaceEffect, WorkspaceInput } from "../application/workspace-reducer.js";
 import type { WorkspaceCommandResult } from "../contracts/workspace-result.js";
@@ -12,12 +15,12 @@ import type { RuntimeDesktop } from "./runtime-desktop.js";
 import type { MobileServerState } from "../domain/mobile.js";
 import { threadWorkspaceId, threadWorkspaceRoot } from "../application/thread-location.js";
 import { messageImagePath } from "../domain/message-artifacts.js";
-import { attachmentSendFor } from "../application/composer-attachments.js";
 import { drainingQueued, editableQueued, QUEUED_SENT } from "../application/state/runs.js";
 import { REMOTE_UNSUPPORTED } from "../contracts/computer-capabilities.js";
 import { errorMessage } from "../contracts/errors.js";
 import type { EffectHandlers, EffectHost } from "./effect-host.js";
 import type { HostModule } from "./host-module.js";
+import type { RuntimeSubscriptionHost } from "./runtime-subscriptions.js";
 
 /** What a phone is refused with when it sends something outside the surface open to it. */
 export const MOBILE_REFUSED = "That command is not one a phone may send.";
@@ -40,6 +43,10 @@ export type MobileBridgeHost = {
   read?: MobileBridgeReader;
   /** Loads a thread's stored transcript into the workspace, which a thread not on screen has yet to do. */
   hydrate?: (taskId: string) => Promise<void>;
+  /** What each phone has on its screen. */
+  phones: PhoneViews;
+  /** Pushes each phone what it should now see, for a change the workspace itself did not make. */
+  refresh: () => void;
 };
 
 /**
@@ -52,7 +59,7 @@ export type MobileBridgeHost = {
  * image query reads only an image the named reply links, as the desktop's previews of it do. An
  * archived query lists what the Archive settings page lists.
  */
-async function answerQuery(host: MobileBridgeHost, query: MobileQuery): Promise<unknown> {
+async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: PhoneView): Promise<unknown> {
   if (query.kind === "archived") return mobileArchivedThreads(host.state());
   if (query.kind === "thread" || query.kind === "history") {
     const read = (state: WorkspaceState) => query.kind === "thread" ? mobileThreadRead(state, query.taskId) : mobileThreadHistory(state, query.taskId, query.before);
@@ -68,7 +75,7 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery): Promise<
   if (query.kind === "listening") return reader.prepareDictation().then(() => ({}));
   if (query.kind === "transcribe") return { text: await reader.transcribeAudio(query.audio) };
   if (query.kind === "image") return linkedImage(host, reader, query);
-  if (query.kind === "commands") return composerCommands(host, reader, query.taskId);
+  if (query.kind === "commands") return composerCommands(host, reader, query.taskId, phone);
   const state = host.state();
   const thread = state.threads.find((item) => item.id === query.taskId);
   if (!thread) throw new Error(`No thread has the ID ${query.taskId}.`);
@@ -85,16 +92,17 @@ export const MOBILE_NO_COMMANDS = "That computer does not say what this thread's
  * The "/" menu the desktop's composer would show: the engine's commands in the thread's checkout, read
  * on the computer holding it, or in the draft's project. One in no project reads the projectless checkout.
  */
-async function composerCommands(host: MobileBridgeHost, reader: MobileBridgeReader, taskId: string | undefined): Promise<CommandDiscoveryResult> {
+async function composerCommands(host: MobileBridgeHost, reader: MobileBridgeReader, taskId: string | undefined, phone: PhoneView): Promise<CommandDiscoveryResult> {
   const state = host.state();
+  const draft = phoneSight(state, { open: null, draft: phone.draft });
   const remote = taskId === undefined ? undefined : remoteMemberHolder(state, taskId)?.state;
   const holder = remote ?? state;
   const thread = taskId === undefined ? undefined : holder.threads.find((item) => item.id === taskId);
   if (taskId !== undefined && !thread) throw new Error(`No thread has the ID ${taskId}.`);
-  const engine = thread?.engine ?? state.draftEngine;
+  const engine = thread?.engine ?? draft.draftEngine;
   const workspaceId = thread
     ? threadWorkspaceId(holder, thread)
-    : state.projects.find((project) => project.id === state.draftProjectId)?.workspaceId;
+    : state.projects.find((project) => project.id === draft.draftProjectId)?.workspaceId;
   if (workspaceId) return reader.commands(workspaceId, engine);
   if (remote) return { status: "error", message: MOBILE_NO_COMMANDS };
   return reader.commands((await reader.projectlessWorkspace()).id, engine);
@@ -174,48 +182,259 @@ async function answerEdit(host: MobileBridgeHost, command: Extract<AppCommand, {
   return { ok: false, message: MOBILE_EDIT_LATE };
 }
 
-/** What a phone is refused with when it sends from the new thread's draft before the last send from there has started. */
-export const MOBILE_DRAFT_BUSY = "The last message from this new thread is still on its way. Send again once its thread opens.";
+/** What a phone is refused with when it sends a new thread no words and no pictures. */
+export const MOBILE_NOTHING_TO_SEND = "Write a message to start the thread with.";
 
-/** What a phone is refused with when what it asked of the new thread's draft arrives after the computer opened a thread. */
-export const MOBILE_DRAFT_LEFT = "Your computer opened another thread. Start the new thread again.";
+/** How long a phone's answer waits for a thread it started to open, or a folder it added to be read. */
+export const MOBILE_START_WAIT_MS = 5_000;
+
+const DRAFT_FIELDS = ["draftProjectId", "draftPolicy", "draftWorktree", "draftWorktreeId", "draftRole", "draftEngine", "draftModel", "draftEffort", "draftFastMode"] as const;
+
+/** How a phone's next thread starts, which it picks apart from the window's own draft. */
+type PhoneDraft = Pick<WorkspaceState, (typeof DRAFT_FIELDS)[number]>;
+
+/** What one phone has on its screen. The window's own thread and draft are never read for it or moved by it. */
+type PhoneView = {
+  /** The thread it has open, or null on the draft of its next one. */
+  open: string | null;
+  /** Null until the phone picks something, and the window's own draft meanwhile. */
+  draft: PhoneDraft | null;
+  /** The draft's words from an app that sends them apart from the send. */
+  prompt: string;
+  /** The first message of a thread it started that is yet to open. */
+  starting: { text: string } | null;
+  /** Words of a start that failed after the phone was told it was on its way, which go back into its draft. */
+  unsent: { id: string; text: string } | null;
+  /** Counts each time its screen went elsewhere, so a thread that opens late takes only a screen still waiting for it. */
+  moves: number;
+};
 
 /**
- * Whether a phone's command is for the new thread's draft. A phone names the thread in everything it
- * asks of one, so a command naming none was asked of the draft, and never falls to whichever thread
- * the computer has open by the time it arrives. A send with its own words starts a thread wherever
- * the computer stands.
+ * Every phone's screen by device, so a phone that sleeps past its session wakes where it was, and the
+ * view each session holds, so a change is sent as the difference. A held view is what the patches
+ * built rather than the newest projection: a patch may leave out what moved too little to draw, and
+ * the next one is measured against what the phone actually has.
  */
+export type PhoneViews = {
+  byDevice: Map<string, PhoneView>;
+  /** `listed` once the bridge's own state names the session, after which leaving that list ends it. */
+  sessions: Map<string, { deviceId: string; listed: boolean; since: number }>;
+  held: Map<string, MobileView>;
+};
+
+export function noPhoneViews(): PhoneViews {
+  return { byDevice: new Map(), sessions: new Map(), held: new Map() };
+}
+
+/** How long a session that asked for a view may go unnamed by the bridge's state before it is taken for gone. */
+const UNLISTED_SESSION_MS = 60_000;
+
+function phoneOf(views: PhoneViews, deviceId: string): PhoneView {
+  let phone = views.byDevice.get(deviceId);
+  if (!phone) views.byDevice.set(deviceId, phone = { open: null, draft: null, prompt: "", starting: null, unsent: null, moves: 0 });
+  return phone;
+}
+
+/**
+ * The workspace as one phone looks at it: its own thread open, or its own draft. A thread a paired
+ * computer holds is read from that computer's mirror, as the window reads one it has selected.
+ */
+function phoneSight(state: WorkspaceState, phone: Pick<PhoneView, "open" | "draft">): WorkspaceState {
+  const remote = phone.open === null ? null : remoteMemberHolder(state, phone.open);
+  const open = remote || !state.threads.some((thread) => thread.id === phone.open) ? null : phone.open;
+  const computers = remote
+    ? { ...state.computers, active: remote.id, paired: state.computers.paired.map((computer) => computer.id === remote.id && computer.state ? { ...computer, state: { ...computer.state, currentId: phone.open } } : computer) }
+    : state.computers.active === null ? state.computers : { ...state.computers, active: null };
+  /** A phone that has picked nothing starts where the window's draft would, less the placement and part that draft was given. */
+  const draft = phone.draft ?? { draftWorktree: false, draftWorktreeId: null, draftRole: null };
+  const same = computers === state.computers && open === state.currentId && state.draftBranch === null
+    && DRAFT_FIELDS.every((field) => !(field in draft) || draft[field as keyof typeof draft] === state[field]);
+  return same ? state : { ...state, ...draft, draftBranch: null, currentId: open, computers };
+}
+
+function viewFor(state: WorkspaceState, phone: PhoneView, at: number): MobileView {
+  return projectMobileView(state, at, { shown: phoneSight(state, phone), ...(phone.starting ? { starting: phone.starting.text } : {}), ...(phone.unsent ? { unsent: phone.unsent } : {}) });
+}
+
+/**
+ * A phone's choice for its next thread, decided as the window's own draft decides it: the command
+ * runs against that phone's draft alone, and only what it made of the draft is kept.
+ */
+function drafted(state: WorkspaceState, phone: PhoneView, command: AppCommand): WorkspaceCommandResult {
+  const draft = phoneSight(state, { open: null, draft: phone.draft });
+  const transition = reduce(draft.currentId === null ? draft : { ...draft, currentId: null }, command);
+  if (transition.result && !transition.result.ok) return transition.result;
+  if (transition.state.actionError && transition.state.actionError !== state.actionError) return { ok: false, message: transition.state.actionError };
+  phone.draft = Object.fromEntries(DRAFT_FIELDS.map((field) => [field, transition.state[field]])) as PhoneDraft;
+  return { ok: true };
+}
+
+/** Whether a phone's command names no thread and so is asked of its draft. */
 function forDraft(command: AppCommand): boolean {
-  if (!commandTakesThread(command.type) || (command as { taskId?: string }).taskId !== undefined) return false;
-  return !(command.type === "task.send" && command.text !== undefined);
+  return commandTakesThread(command.type) && (command as { taskId?: string }).taskId === undefined;
 }
 
-/** Whether a phone's command writes or sends the new thread's draft. */
-function touchesDraft(command: AppCommand): boolean {
-  if (command.type === "view.set-prompt" || command.type === "attachments.send") return command.taskId === undefined;
-  return command.type === "task.send" && command.taskId === undefined && command.text === undefined;
+function within<T>(work: Promise<T>, wait: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, wait)); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** Whether a send from the new thread's draft has yet to start: its images are being written, or its run is starting. */
-function draftSending(state: WorkspaceState): boolean {
-  return attachmentSendFor(state.attachmentSends).busy || Object.values(state.pendingRuns).some((pending) => pending.draftKey === NEW_THREAD_DRAFT);
+/** How long an answer may wait on work the computer is doing, kept back from the relay's own deadline. */
+function patience(request: MobileRequest): number {
+  return Math.min(MOBILE_START_WAIT_MS, (request.answerBy ?? Infinity) - Date.now() - MOBILE_EDIT_MARGIN_MS);
 }
 
 /**
- * A phone's words are the user's own, so they carry the engine's skills as the composer's do.
- * A phone's images leave its composer at once, so a send to a thread carries its words, even none.
- * One from the new thread's draft goes as the composer's own draft send does: its words become the
- * draft's, so the thread starts where the draft points and opens once it runs.
+ * A phone's new thread starts from one command: its words, its pictures, and where and as what its own
+ * draft says, whatever the window has open. The phone's screen follows the thread once it opens,
+ * unless the phone has gone elsewhere meanwhile, and a start refused in time is answered as refused,
+ * so the phone keeps the words.
  */
-function phoneCommands(command: AppCommand): AppCommand[] {
-  if (command.type === "task.send") return [command.text === undefined ? command : { ...command, typed: true }];
-  if (command.type !== "attachments.send") return [command];
-  if (command.taskId === undefined) {
-    const { text, ...send } = command;
-    return [{ type: "view.set-prompt", prompt: text ?? "" }, send];
+async function startThread(host: MobileBridgeHost, phone: PhoneView, request: MobileRequest, command: Extract<AppCommand, { type: "task.send" | "attachments.send" }>): Promise<WorkspaceCommandResult> {
+  const text = command.text ?? phone.prompt;
+  if (!text.trim() && command.type === "task.send") return { ok: false, message: MOBILE_NOTHING_TO_SEND };
+  const draft = phoneSight(host.state(), { open: null, draft: phone.draft });
+  const start: ThreadStart = {
+    ...(draft.draftProjectId ? { project: draft.draftProjectId } : {}),
+    ...(draft.draftWorktreeId ? { worktreeId: draft.draftWorktreeId } : draft.draftWorktree ? { worktree: true } : {}),
+    engine: draft.draftEngine,
+    model: draft.draftModel,
+    effort: draft.draftEffort,
+    policy: draft.draftPolicy,
+    fastMode: draft.draftFastMode,
+    ...(draft.draftRole ? { role: draft.draftRole } : {}),
+  };
+  const execution = host.execute(command.type === "task.send"
+    ? { type: "task.send", text, typed: true, ...start, ...placeOf(command) }
+    : { type: "attachments.send", attachments: command.attachments, text, start });
+  const accepted = await execution.accepted;
+  if (!accepted.ok) return accepted;
+  const following = phone.open === null;
+  const starting = { text };
+  const move = ++phone.moves;
+  phone.starting = starting;
+  phone.prompt = "";
+  host.refresh();
+  let answered = false;
+  const settle = (result: WorkspaceCommandResult) => {
+    if (phone.starting === starting) phone.starting = null;
+    if (!result.ok && answered) phone.unsent = { id: request.requestId, text };
+    if (result.ok && result.taskId !== undefined && following && phone.moves === move) {
+      phone.open = result.taskId;
+      /** The placement is spent on the thread it started, as the window's draft spends its own. */
+      if (phone.draft) phone.draft = { ...phone.draft, draftWorktree: false, draftWorktreeId: null, draftRole: null };
+    }
+    host.refresh();
+    return result;
+  };
+  const outcome = execution.completed.then(settle);
+  const result = await within(outcome, patience(request));
+  answered = true;
+  return result ?? { ok: true };
+}
+
+/** Where a send itself says its thread starts, which outranks the draft. */
+function placeOf(command: Extract<AppCommand, { type: "task.send" }>): ThreadStart {
+  return {
+    ...(command.project === undefined ? {} : { project: command.project }),
+    ...(command.worktree === undefined ? {} : { worktree: command.worktree }),
+    ...(command.worktreeId === undefined ? {} : { worktreeId: command.worktreeId }),
+  };
+}
+
+/** The thread a phone lands on when it asks for one: a side chat's own thread, or the coordinator a thread here works under. */
+function landing(state: WorkspaceState, taskId: string): string {
+  const chat = state.sideChats.find((item) => item.id === taskId);
+  if (chat) return chat.sourceThreadId;
+  return coordinatorOf(state.threads, state.threads.find((thread) => thread.id === taskId))?.id ?? taskId;
+}
+
+/**
+ * A phone opening a thread: it goes on that phone's screen alone, with its transcript loaded and what
+ * it had to say read. One a paired computer holds opens only while that computer's line is up, as the window's does.
+ */
+async function openThread(host: MobileBridgeHost, phone: PhoneView, taskId: string): Promise<WorkspaceCommandResult> {
+  const remote = remoteMemberHolder(host.state(), taskId);
+  const reached = remote ? reduce(host.state(), { type: "task.select", taskId }).result : undefined;
+  if (reached && !reached.ok) return reached;
+  const open = remote ? taskId : landing(host.state(), taskId);
+  phone.open = open;
+  phone.moves += 1;
+  if (!remote) {
+    await host.hydrate?.(open);
+    await host.dispatch({ type: "task.seen", taskId: open });
   }
-  return [command.text === undefined ? { ...command, text: "" } : command];
+  return { ok: true };
+}
+
+/**
+ * A folder a phone adds becomes the project its next thread starts in. The window stays where it is,
+ * so the project is added without the draft the window would open in it.
+ */
+async function addProject(host: MobileBridgeHost, phone: PhoneView, request: MobileRequest, command: Extract<AppCommand, { type: "project.add" }>): Promise<WorkspaceCommandResult> {
+  const before = host.state().projects;
+  const { start: _window, ...add } = command;
+  const execution = host.execute(add);
+  const accepted = await execution.accepted;
+  if (!accepted.ok) return accepted;
+  const added = await within(execution.completed, patience(request));
+  if (added && !added.ok) return added;
+  const projects = host.state().projects;
+  const project = projects.find((item) => !before.some((known) => known.id === item.id)) ?? projects.find((item) => item.root === command.root);
+  if (!project) return { ok: true };
+  phone.open = null;
+  phone.moves += 1;
+  return drafted(host.state(), phone, { type: "task.new", projectId: project.id });
+}
+
+/** A phone's images leave its composer at once, so a send to a thread carries its words, even none. */
+function threadCommand(command: AppCommand): AppCommand {
+  if (command.type === "task.send") return command.text === undefined ? command : { ...command, typed: true };
+  if (command.type === "attachments.send") return command.text === undefined ? { ...command, text: "" } : command;
+  return command;
+}
+
+/** Which phone a request is from. One from a session the bridge's state has yet to name still says its device. */
+function deviceOf(state: WorkspaceState, request: MobileRequest): string {
+  return request.deviceId ?? state.remote.sessions.find((session) => session.id === request.sessionId)?.deviceId ?? request.sessionId;
+}
+
+/**
+ * What a phone's command does. A command naming a thread runs as the window's own would. One naming
+ * none is asked of that phone's own screen: which thread it has open, and how its next one starts.
+ */
+async function answerCommand(host: MobileBridgeHost, phone: PhoneView, request: MobileRequest, command: AppCommand): Promise<WorkspaceCommandResult> {
+  const taskId = "taskId" in command ? command.taskId : undefined;
+  phone.unsent = null;
+  if (taskId !== undefined && !phoneReachesThread(host.state(), taskId)) return { ok: false, message: `No thread has the ID ${taskId}.` };
+  if (command.type === "task.edit-queued") return answerEdit(host, command, request.answerBy);
+  if (command.type === "task.select") return openThread(host, phone, command.taskId);
+  if (command.type === "task.new") {
+    const result = drafted(host.state(), phone, command);
+    if (result.ok) {
+      phone.open = null;
+      phone.moves += 1;
+    }
+    return result;
+  }
+  if (command.type === "project.add" && command.start) return addProject(host, phone, request, command);
+  if (taskId === undefined && (command.type === "task.send" || command.type === "attachments.send")) return startThread(host, phone, request, command);
+  if (command.type === "view.set-prompt" && taskId === undefined) {
+    phone.prompt = command.prompt;
+    return { ok: true };
+  }
+  if (forDraft(command)) return drafted(host.state(), phone, command);
+  const before = host.state();
+  const execution = host.execute(threadCommand(command));
+  const accepted = execution.accepted instanceof Promise ? await execution.accepted : execution.accepted;
+  /** A fork opens in the window, and on the phone that asked for it from the thread it has open. */
+  const forked = host.state().currentId;
+  if (accepted.ok && command.type === "task.fork" && phone.open === taskId && forked && !before.threads.some((thread) => thread.id === forked)) {
+    phone.open = forked;
+    phone.moves += 1;
+  }
+  return accepted;
 }
 
 /**
@@ -227,64 +446,87 @@ export async function answerMobileRequest(host: MobileBridgeHost, request: Mobil
   const ok = (result: unknown): MobileResponse => ({ type: "mobile.response", requestId, ok: true, result });
   const failed = (message: string): MobileResponse => ({ type: "mobile.response", requestId, ok: false, message });
   try {
-    if (request.op === "snapshot") return ok(projectMobileView(host.state(), Date.now()));
+    const deviceId = deviceOf(host.state(), request);
+    const phone = phoneOf(host.phones, deviceId);
+    if (request.op === "snapshot") {
+      /** The view goes out with the patches, in their order, so none that follows it is measured against another. */
+      if (!host.phones.sessions.has(request.sessionId)) host.phones.sessions.set(request.sessionId, { deviceId, listed: false, since: Date.now() });
+      host.phones.held.delete(request.sessionId);
+      host.refresh();
+      return ok(host.phones.held.get(request.sessionId) ?? viewFor(host.state(), phone, Date.now()));
+    }
     if (request.op === "query") {
       if (!isMobileQuery(request.query)) return failed(MOBILE_REFUSED);
-      return ok(await answerQuery(host, request.query));
+      return ok(await answerQuery(host, request.query, phone));
     }
     /** What a phone may send, and then every field as the window's own checks read it. */
     if (!isPhoneCommand(request.command) || !isWorkspaceViewInput(request.command)) return failed(MOBILE_REFUSED);
-    const taskId = "taskId" in request.command ? request.command.taskId : undefined;
-    if (taskId !== undefined && !phoneReachesThread(host.state(), taskId)) return failed(`No thread has the ID ${taskId}.`);
-    if (forDraft(request.command) && promptKey(host.state()) !== NEW_THREAD_DRAFT) return failed(MOBILE_DRAFT_LEFT);
-    /** The draft holds one send's words, so nothing may rewrite or send it until the last send from it has started. */
-    if (touchesDraft(request.command) && draftSending(host.state())) return failed(MOBILE_DRAFT_BUSY);
-    if (request.command.type === "task.edit-queued") {
-      const edited = await answerEdit(host, request.command, request.answerBy);
-      if (!edited.ok) return failed(edited.message);
-      return ok(projectMobileView(host.state(), Date.now()));
-    }
-    for (const command of phoneCommands(request.command)) {
-      const execution = host.execute(command);
-      const accepted = execution.accepted instanceof Promise ? await execution.accepted : execution.accepted;
-      if (!accepted.ok) return failed(accepted.message);
-    }
-    return ok(projectMobileView(host.state(), Date.now()));
+    const result = await answerCommand(host, phone, request, request.command);
+    host.refresh();
+    if (!result.ok) return failed(result.message);
+    return ok(viewFor(host.state(), phone, Date.now()));
   } catch (error) {
     return failed(errorMessage(error));
   }
 }
 
-/**
- * The view every connected phone holds, so a change can be sent as the difference. It is what the
- * patches built rather than the newest projection: a patch may leave out what moved too little to
- * draw, and the next one is measured against what the phones actually have.
- */
-type MobileViewHolder = { current: MobileView | null };
-
-export function noMobileView(): MobileViewHolder {
-  return { current: null };
+/** The sessions to publish to: those the bridge's state names, and one that asked for a view before it was named. */
+function trackSessions(views: PhoneViews, state: WorkspaceState, at: number) {
+  const listed = new Set<string>();
+  for (const session of state.remote.sessions) {
+    if (session.kind !== "phone") continue;
+    listed.add(session.id);
+    views.sessions.set(session.id, { deviceId: session.deviceId, listed: true, since: at });
+  }
+  for (const [id, session] of views.sessions) {
+    if (listed.has(id) || (!session.listed && at - session.since < UNLISTED_SESSION_MS)) continue;
+    views.sessions.delete(id);
+    views.held.delete(id);
+  }
 }
 
 /**
- * What to push after a state change: nothing while no phone is connected, a whole view for the first
- * change after one arrives, and the difference from then on.
+ * What to push after a state change, to each phone's session on its own: a whole view to one that
+ * holds none, and the difference to the rest. A thread a phone had open that is gone leaves it on its draft.
  */
-export function nextMobileUpdate(held: MobileViewHolder, state: WorkspaceState, at: number): MobileViewUpdate | null {
-  if (!state.remote.sessions.length) {
-    held.current = null;
-    return null;
+export function nextMobileUpdates(views: PhoneViews, state: WorkspaceState, at: number): { sessionId: string; update: MobileViewUpdate }[] {
+  trackSessions(views, state, at);
+  const updates: { sessionId: string; update: MobileViewUpdate }[] = [];
+  const projected = new Map<PhoneView, MobileView>();
+  for (const [sessionId, session] of views.sessions) {
+    const phone = phoneOf(views, session.deviceId);
+    if (phone.open !== null && !phoneReachesThread(state, phone.open)) phone.open = null;
+    const view = projected.get(phone) ?? viewFor(state, phone, at);
+    projected.set(phone, view);
+    const previous = views.held.get(sessionId);
+    if (!previous) {
+      views.held.set(sessionId, view);
+      updates.push({ sessionId, update: { kind: "snapshot", view } });
+      continue;
+    }
+    const patch = diffMobileView(previous, view);
+    if (!patch) continue;
+    views.held.set(sessionId, applyMobilePatch(previous, patch) ?? view);
+    updates.push({ sessionId, update: { kind: "patch", patch } });
   }
-  const view = projectMobileView(state, at);
-  const previous = held.current;
-  if (!previous) {
-    held.current = view;
-    return { kind: "snapshot", view };
+  return updates;
+}
+
+/**
+ * The threads a phone is reading that this change gave something new to read: what a run found or how
+ * it ended is read at once by a phone showing it, as by the window showing it.
+ */
+export function seenOnPhones(views: PhoneViews, previous: WorkspaceState, next: WorkspaceState): string[] {
+  if (previous.threads === next.threads || !views.sessions.size) return [];
+  const live = new Set(next.remote.sessions.filter((session) => session.kind === "phone" && session.connection === "live").map((session) => session.deviceId));
+  const seen = new Set<string>();
+  for (const [deviceId, phone] of views.byDevice) {
+    if (phone.open === null || !live.has(deviceId)) continue;
+    const thread = next.threads.find((item) => item.id === phone.open);
+    if (!thread || thread === previous.threads.find((item) => item.id === phone.open)) continue;
+    if (thread.outcomeUnread || newestUnreadFinding(thread)) seen.add(thread.id);
   }
-  const patch = diffMobileView(previous, view);
-  if (!patch) return null;
-  held.current = applyMobilePatch(previous, patch) ?? view;
-  return { kind: "patch", patch };
+  return [...seen];
 }
 
 /** The settings the bridge keeps in main, which is where the socket, the tokens and Tailscale live. */
@@ -302,13 +544,13 @@ async function runRemoteEffect(effect: RemoteEffect, desktop: RuntimeDesktop): P
 }
 
 /** What main pushes about the bridge, and the phone messages it forwards for the window to answer. */
-function subscribeToMobile(host: MobileBridgeHost, desktop: RuntimeDesktop): () => void {
+function subscribeToMobile(host: RuntimeSubscriptionHost, desktop: RuntimeDesktop): () => void {
   void desktop.mobileState()
     .then((remote) => host.dispatch({ type: "remote.changed", remote }))
     .catch((error) => host.dispatch({ type: "action.failed", message: errorMessage(error) }));
   const stopWatching = desktop.onMobileState((remote) => void host.dispatch({ type: "remote.changed", remote }));
   /** A request is read as a stranger's even across the preload, so a malformed one is never answered. */
-  const answering: MobileBridgeHost = { ...host, read: desktop };
+  const answering: MobileBridgeHost = { state: host.state, dispatch: host.dispatch, execute: host.execute, hydrate: host.hydrate, read: desktop, phones: host.phones, refresh: host.refreshPhones };
   const stopAnswering = desktop.onMobileRequest((request) => {
     if (!isMobileRequest(request)) return;
     void answerMobileRequest(answering, request).then((response) => desktop.answerMobileRequest(response));

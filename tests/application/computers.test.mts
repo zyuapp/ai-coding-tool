@@ -522,6 +522,12 @@ test("images cross to their holder as bytes and only the acknowledged strip is c
   }
 });
 
+test("images that start a thread of their own start it here, whichever computer's thread is on screen", () => {
+  const state = withComputers(workspace({ prompts: { "remote-thread": "Look here" } }), [paired("linux", remoteState)], { active: "linux" });
+  const shot = { id: "shot", source: "data:image/png;base64,AQID", annotations: [] };
+  assert.equal(routeInput(state, { type: "attachments.send", text: "From my phone", start: { engine: "claude" }, attachments: [shot] }).kind, "local");
+});
+
 test("file and folder chips stay here when an image or text send targets another computer", () => {
   for (const folder of [undefined, true] as const) {
     const state = withComputers(workspace({ files: { "remote-thread": [{ id: "file", path: "/mac/local", name: "local", ...(folder ? { folder } : {}) }] } }), [paired("linux", remoteState)], { active: "linux" });

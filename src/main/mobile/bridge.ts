@@ -100,5 +100,5 @@ export const mobileBridge = {
   /** Phones are told only once the bridge has loaded; before that no phone can have given a token. */
   notifyPhones: (notice: ThreadNotice) => host?.noticePhones(notice),
   answer: (response: MobileResponse) => host?.answerMobileRequest(response),
-  publish: (update: MobileViewUpdate) => host?.publishMobileView(update),
+  publish: (update: MobileViewUpdate, sessionId: string) => host?.publishMobileView(update, sessionId),
 };

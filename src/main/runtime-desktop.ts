@@ -85,7 +85,7 @@ function windowDesktop(host: RuntimeDesktopHost) {
     onMobileState: (listener) => events.on("mobile:changed", listener),
     onMobileRequest: (listener) => events.on("mobile:request", listener),
     answerMobileRequest: (response) => mobileBridge.answer(response),
-    publishMobileView: (update) => mobileBridge.publish(update),
+    publishMobileView: (update, sessionId) => mobileBridge.publish(update, sessionId),
     openFile: async (roots, candidate, line) => {
       const { openableFile } = await import("./path-policy.mjs");
       await openInEditor(await openableFile(roots, candidate), line);

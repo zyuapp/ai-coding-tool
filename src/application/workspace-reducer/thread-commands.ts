@@ -9,7 +9,7 @@ import { cancelling, fileThread } from "./run-queue.js";
 import { runDismissedIn, runsOf } from "./run-edits.js";
 import { now, targetId } from "./shared.js";
 import { coordinatorAskRefusal } from "./errors.js";
-import { allReadIn, dismissedIn, editThread, engineSwitchedIn, forkedIn, movedInListIn, removedIn, restoredIn, roleSetIn, threadsOf, unsnoozedIn, verdictCollectedIn } from "./thread-edits.js";
+import { allReadIn, dismissedIn, editThread, engineSwitchedIn, forkedIn, movedInListIn, removedIn, restoredIn, roleSetIn, rowReadIn, threadsOf, unsnoozedIn, verdictCollectedIn } from "./thread-edits.js";
 import { draftChoiceIn, draftRoleIn, freshDraftIn, landed, navigationOf, offThreadIn, onListedThreadIn, selected } from "./thread-select.js";
 import type { WorkspaceEffect, WorkspaceInput } from "./types.js";
 import type { AppCommand } from "../../contracts/commands.js";
@@ -40,7 +40,7 @@ import { catalogOf } from "../state/engines.js";
 type ThreadStep = Step<ThreadCore>;
 
 export const THREAD_COMMAND_INPUTS = [
-  "task.new", "task.select", "task.dismiss", "task.dismiss-all", "task.read-all", "task.result-collected", "task.archive", "task.snooze", "task.unsnooze", "snoozes.elapsed", "task.restore",
+  "task.new", "task.select", "task.dismiss", "task.dismiss-all", "task.read-all", "task.result-collected", "task.seen", "task.archive", "task.snooze", "task.unsnooze", "snoozes.elapsed", "task.restore",
   "task.clear-archive", "task.rename", "task.set-role", "title.suggested", "task.fork", "view.fork-name", "view.archive-prompt", "task.move", "task.set-policy", "task.set-model",
   "task.set-effort", "task.set-fast-mode"
 ] as const;
@@ -268,6 +268,9 @@ export function reduceThreadCommands(state: WorkspaceState, input: ThreadCommand
       if (!state.threads.some((thread) => thread.id === input.taskId && thread.outcomeUnread)) return {};
       return { edits: [verdictCollectedIn(threadsOf(state), input.taskId)] };
     }
+
+    case "task.seen":
+      return { edits: [rowReadIn(threadsOf(state), input.taskId)] };
 
     case "task.archive":
       return archiveThread(state, input.taskId);

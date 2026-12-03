@@ -129,6 +129,16 @@ final class ClientReducerTests: XCTestCase {
         XCTAssertEqual(state.notice, "That message has already been sent.")
     }
 
+    func testWordsOfAThreadThatFailedToStartRefillTheDraftOnce() {
+        var failed = MobileView.empty
+        failed.draft = MobileDraftView(projectId: nil, projectName: nil, settings: MobileThreadSettings(engine: "claude", model: "opus", effort: "high", fastMode: nil, policy: "confirm", coordinating: nil), worktree: false, worktreeName: nil, worktrees: [], canWorktree: false, starting: nil, unsent: .init(id: "go", text: "lost words"))
+        var state = run(paired(), [.received(.snapshot(sequence: 2, sessionId: "s1", view: failed, instance: "one", vocabulary: nil, computer: nil))]).0
+        XCTAssertEqual(state.refill, Refill(requestId: "go", taskId: "draft", words: "lost words"))
+        state.refill = nil
+        state = run(state, [.received(.snapshot(sequence: 3, sessionId: "s1", view: failed, instance: "one", vocabulary: nil, computer: nil))]).0
+        XCTAssertNil(state.refill)
+    }
+
     func testAnEditOutlivesTheAppAndItsWordsComeBackWhenTheComputerAnswers() {
         let asked = run(paired(), [.dispatch(requestId: "edit", command: .editQueued("t1", messageId: "q1"), at: 1, words: "old words")]).0
         let relaunched = MobileClientState(credential: asked.credential, code: nil, deviceName: "iPhone", outbox: asked.outbox)

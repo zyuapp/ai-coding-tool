@@ -121,10 +121,12 @@ final class VoiceRecorder {
     private nonisolated static func close(_ recorder: AVAudioRecorder, keeping: Bool) -> Data? {
         recorder.stop()
         held -= 1
-        defer {
-            try? FileManager.default.removeItem(at: recorder.url)
+        let recording = keeping ? try? Data(contentsOf: recorder.url) : nil
+        try? FileManager.default.removeItem(at: recorder.url)
+        /// Letting go of the microphone can take a moment, so the recording is handed over first.
+        queue.async {
             if held == 0 { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         }
-        return keeping ? try? Data(contentsOf: recorder.url) : nil
+        return recording
     }
 }

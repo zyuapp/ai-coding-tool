@@ -26,6 +26,7 @@ struct RootView: View {
                 model.threadMoved()
             }
             .onChange(of: model.live) { _, _ in model.reconsiderOpening() }
+            .onChange(of: model.state.answered) { _, _ in model.reconsiderOpening() }
             .onChange(of: model.state.refill?.requestId) { _, _ in model.takeRefill() }
             .onChange(of: model.state.returned?.requestId) { _, _ in model.takeReturned() }
     }

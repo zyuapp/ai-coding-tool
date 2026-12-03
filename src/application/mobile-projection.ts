@@ -163,10 +163,20 @@ export function mobileEngineView(engines: MobileEngines | undefined): MobileEngi
   return read;
 }
 
-/** Everything a phone reads, derived from workspace state alone. */
-export function projectMobileView(state: WorkspaceState, at: number): MobileView {
-  const view = deriveView(state);
-  const here = { working: view.runningThreadIds, blocked: view.blockedThreadIds, ranked: workspaceViewCollections(state).everyRanked };
+/**
+ * What one phone looks at, apart from the window: `shown` is the workspace with that phone's own
+ * thread or draft in the window's place, `starting` the words of a thread it started that is yet to open,
+ * and `unsent` those of one that failed to.
+ */
+export type PhoneSight = { shown: WorkspaceState; starting?: string; unsent?: { id: string; text: string } };
+
+/** Everything a phone reads, derived from workspace state alone. With no sight given it reads the window's own thread and draft. */
+export function projectMobileView(state: WorkspaceState, at: number, sight?: PhoneSight): MobileView {
+  const shown = sight?.shown ?? state;
+  const view = deriveView(shown);
+  /** The lists are this computer's own, even while the phone reads a thread a paired computer holds. */
+  const home = sight && selectedComputer(shown) ? deriveView({ ...state, computers: { ...state.computers, active: null } }) : view;
+  const here = { working: home.runningThreadIds, blocked: home.blockedThreadIds, ranked: workspaceViewCollections(state).everyRanked };
   const summaries = threadSummaries(state, { scope: { kind: "all" }, limit: MOBILE_THREAD_LIMIT }, at);
   const threadsById = new Map(state.threads.map((thread) => [thread.id, thread]));
   const projectsById = new Map(state.projects.map((project) => [project.id, project]));
@@ -185,7 +195,7 @@ export function projectMobileView(state: WorkspaceState, at: number): MobileView
     const roster = thread ? coordinatorRoster(state, thread, here) : undefined;
     const waiting = roster ? waitingLine(roster.waiting) : null;
     const headline = thread ? rowHeadline(thread, waiting) : null;
-    const blocked = view.blockedThreadIds.has(summary.id) || Boolean(roster?.blocked);
+    const blocked = home.blockedThreadIds.has(summary.id) || Boolean(roster?.blocked);
     const running = summary.status === "running" || Boolean(roster?.running);
     const entry: MobileThreadEntry = {
       id: summary.id,
@@ -205,11 +215,11 @@ export function projectMobileView(state: WorkspaceState, at: number): MobileView
     entriesById.set(entry.id, entry);
   }
   /** Every open project is a group even with nothing in it, because a group is how a phone starts one. */
-  const groups: MobileProjectGroup[] = view.projects.map((project) =>
+  const groups: MobileProjectGroup[] = home.projects.map((project) =>
     ({ projectId: project.id, name: projectName(project), threads: rankGroup(entries.get(project.id) ?? [], threadsById) }));
   /** Always last, and always there, because it is the only way to start a thread in no project. */
   groups.push({ projectId: null, name: "Recents", threads: rankGroup(entries.get(null) ?? [], threadsById) });
-  const thread = projectMobileThread(state, view, view.stoppableCoordinatorIds);
+  const thread = projectMobileThread(shown, view, home.stoppableCoordinatorIds);
   return {
     groups,
     activity: projectMobileActivity(state, here, entriesById),
@@ -217,10 +227,10 @@ export function projectMobileView(state: WorkspaceState, at: number): MobileView
     engines: projectMobileEngines(state.engineStatus),
     upkeep: projectMobileUpkeep(state),
     dictation: state.dictation.model === "ready",
-    usage: projectMobileUsage(state, view, at),
+    usage: projectMobileUsage(shown, view, at),
     archived: workspaceViewCollections(state).archivedThreads.length,
     thread,
-    draft: thread ? null : projectMobileDraft(state, view),
+    draft: thread ? null : projectMobileDraft(shown, view, sight ? sight.starting : draftStarting(state), sight?.unsent),
     error: state.actionError,
   };
 }
@@ -308,9 +318,8 @@ function mobileSettings(state: WorkspaceState, view: ReturnType<typeof deriveVie
 }
 
 /** What the desktop's empty composer is pointed at, which is all a thread yet to exist amounts to. */
-function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriveView>): MobileDraftView {
+function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriveView>, starting: string | undefined, unsent?: { id: string; text: string }): MobileDraftView {
   const project = view.currentProject;
-  const starting = draftStarting(state);
   return {
     projectId: project?.id ?? null,
     projectName: project ? projectName(project) : null,
@@ -320,6 +329,7 @@ function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriv
     worktrees: view.draftWorktreeChoices,
     canWorktree: Boolean(project?.workspaceId),
     ...(starting === undefined ? {} : { starting: clipText(starting, MOBILE_MESSAGE_TEXT_LIMIT) }),
+    ...(unsent ? { unsent } : {}),
   };
 }
 

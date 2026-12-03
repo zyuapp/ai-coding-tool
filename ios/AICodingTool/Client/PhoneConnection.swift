@@ -18,6 +18,9 @@ final class PhoneConnection {
     /// The computer pings every 15 seconds, so silence past this means the line is gone.
     static let staleAfter: Duration = .seconds(20)
     static let probeTimeout: Duration = .seconds(5)
+    /// A line that has said nothing for this long is asked whether it still answers before it is given more to carry.
+    static let quietAfter: Duration = .seconds(2)
+    static let largeWrite = 64 * 1024
     static let offline = "Not connected to your computer."
 
     @ObservationIgnored private let storage: PhoneStorage
@@ -29,6 +32,11 @@ final class PhoneConnection {
     @ObservationIgnored private var deadline: Task<Void, Never>?
     @ObservationIgnored private var reminder: Task<Void, Never>?
     @ObservationIgnored private var lastHeardAt = Date()
+    /// Whether the line has been asked if it still answers, and has yet to say anything.
+    @ObservationIgnored private var probing = false
+    @ObservationIgnored private var recheck: Task<Void, Never>?
+    /// Large writes still leaving the phone. A ping sent behind one waits its turn, so its answer says nothing about the line.
+    @ObservationIgnored private var uploads = 0
     @ObservationIgnored private var reads: [String: CheckedContinuation<JSONValue, Error>] = [:]
     @ObservationIgnored private var readTimers: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var monitor: NWPathMonitor?
@@ -119,6 +127,7 @@ final class PhoneConnection {
     @discardableResult
     func send(_ command: PhoneCommand, words: String? = nil, draft: String? = nil) -> String {
         let requestId = UUID().uuidString.lowercased()
+        checkLine()
         dispatch(.dispatch(requestId: requestId, command: command, at: Self.now, words: words, draft: draft))
         return requestId
     }
@@ -141,6 +150,7 @@ final class PhoneConnection {
     /// One read, answered by the computer or refused. A read is never held for a line that is down.
     func query(_ query: MobileQuery) async throws -> JSONValue {
         guard state.connection == .live, let socket else { throw QueryError(message: Self.offline) }
+        checkLine()
         let requestId = UUID().uuidString.lowercased()
         return try await withCheckedThrowingContinuation { continuation in
             reads[requestId] = continuation
@@ -149,9 +159,8 @@ final class PhoneConnection {
                 guard !Task.isCancelled else { return }
                 self?.finishRead(requestId, .failure(QueryError(message: "Your computer did not answer in time.")))
             }
-            socket.send(.string(MobileClientMessage.query(requestId: requestId, query: query).text)) { [weak self] error in
-                guard error != nil else { return }
-                Task { @MainActor [weak self] in self?.finishRead(requestId, .failure(QueryError(message: Self.offline))) }
+            write(MobileClientMessage.query(requestId: requestId, query: query).text, to: socket) { [weak self] in
+                self?.finishRead(requestId, .failure(QueryError(message: Self.offline)))
             }
         }
     }
@@ -185,7 +194,7 @@ final class PhoneConnection {
         switch effect {
         case .send(let message):
             guard let socket, socket.state == .running else { return }
-            socket.send(.string(message.text)) { _ in }
+            write(message.text, to: socket)
         case .store(let credential):
             guard let origin else { break }
             if let credential {
@@ -256,12 +265,17 @@ final class PhoneConnection {
 
     private func watch() {
         lastHeardAt = Date()
+        probing = false
         arm(Self.staleAfter)
     }
 
     /// Closes the line without asking for another: a deliberate hang-up is not a dropped call.
     private func drop() {
         disarm()
+        recheck?.cancel()
+        recheck = nil
+        probing = false
+        uploads = 0
         refuseReads()
         let closing = socket
         socket = nil
@@ -337,9 +351,38 @@ final class PhoneConnection {
     }
 
     private func probe() {
-        guard let socket, socket.state == .running, state.connection == .live else { return }
+        guard let socket, socket.state == .running, state.connection == .live, !probing else { return }
+        probing = true
         socket.send(.string(MobileClientMessage.ping(at: Self.now).text)) { _ in }
         arm(Self.probeTimeout)
+    }
+
+    /// Something is about to be asked of the line. One gone quiet is asked first whether it still
+    /// answers, so what the user just did is not left on a dead line until the line's own silence gives it away.
+    /// A line heard from just now is asked only if it then says nothing to what it is about to be given.
+    private func checkLine() {
+        recheck?.cancel()
+        recheck = nil
+        guard uploads == 0 else { return }
+        guard Date().timeIntervalSince(lastHeardAt) <= Self.quietAfter.seconds else { return probe() }
+        let asked = Date()
+        recheck = Task { [weak self] in
+            try? await Task.sleep(for: Self.quietAfter)
+            guard !Task.isCancelled, let self, self.lastHeardAt < asked, self.uploads == 0 else { return }
+            self.probe()
+        }
+    }
+
+    private func write(_ text: String, to socket: URLSessionWebSocketTask, failed: (@MainActor () -> Void)? = nil) {
+        let large = text.utf8.count > Self.largeWrite
+        if large { uploads += 1 }
+        socket.send(.string(text)) { [weak self] error in
+            guard large || error != nil else { return }
+            Task { @MainActor [weak self] in
+                if large, let self, self.socket === socket, self.uploads > 0 { self.uploads -= 1 }
+                if error != nil { failed?() }
+            }
+        }
     }
 
     /// The network moved under the app: a socket that rode the old one is redialled now, and one with

@@ -74,8 +74,10 @@ struct MobileClientState: Equatable, Sendable {
     var computerName: String?
     var outbox: [OutboxEntry] = []
     var returned: ReturnedCommand?
-    /// The words of the last edit the computer took.
+    /// Words to put back in a draft: those of the last edit the computer took, or of a thread that failed to start.
     var refill: Refill?
+    /// The last command the computer took.
+    var answered: String?
     var openedAt: Double = 0
     var attempt = 0
     var notice: String?
@@ -368,6 +370,7 @@ enum MobileClient {
             let asked = seen.outbox.first { $0.requestId == requestId }
             seen.outbox.removeAll { $0.requestId == requestId }
             if ok {
+                seen.answered = requestId
                 if let asked, let words = asked.words, let taskId = asked.command.taskId { seen.refill = Refill(requestId: requestId, taskId: taskId, words: words) }
                 return settled(seen)
             }
@@ -407,6 +410,7 @@ enum MobileClient {
     private static func shown(_ state: MobileClientState, _ view: MobileView) -> MobileClientState {
         var next = state
         if view.error != state.view.error { next.dismissedError = nil }
+        if let unsent = view.draft?.unsent, unsent != state.view.draft?.unsent { next.refill = Refill(requestId: unsent.id, taskId: "draft", words: unsent.text) }
         next.view = view
         return next
     }

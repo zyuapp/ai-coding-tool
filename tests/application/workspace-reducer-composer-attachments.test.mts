@@ -65,6 +65,21 @@ for (const [kind, writtenTo] of [["unmarked", "/tmp/shot.png"], ["marked", "/tmp
   });
 }
 
+test("images that start a thread of their own neither wait on the composer's send nor touch it", () => {
+  const busy = reduce(drafted(), { type: "attachments.send", attachments: [image("mine")] }).state;
+  const start = { engine: "claude" as const };
+  const sending = reduce(busy, { type: "attachments.send", text: "From my phone", start, attachments: [image("one")] });
+  assert.deepEqual(sending.effects, [{ type: "send-attachments", text: "From my phone", start, attachments: [image("one")] }]);
+
+  const failed = reduce(sending.state, { type: "attachments.failed", start, message: "Disk full" });
+  assert.deepEqual(failed.result, { ok: false, message: "Disk full" });
+  assert.deepEqual(attachmentSendFor(failed.state.attachmentSends), attachmentSendFor(busy.attachmentSends));
+
+  const written = reduce(sending.state, { type: "attachments.saved", text: "From my phone", start, ids: ["one"], attachments: [{ path: "/tmp/one.jpg", labels: [] }] });
+  assert.equal(Object.values(written.state.pendingRuns)[0]?.text, "From my phone");
+  assert.deepEqual(attachmentSendFor(written.state.attachmentSends), attachmentSendFor(busy.attachmentSends));
+});
+
 test("a staged image stays in the draft when its run cannot start", () => {
   const written = stagedSend("/tmp/marked-copy.png");
 

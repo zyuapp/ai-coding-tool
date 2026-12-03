@@ -190,7 +190,7 @@ test("a phone that drops resumes where it was, and falls back to a snapshot when
 
   first.socket.close();
   await until(() => server.sessionViews()[0]?.connection === "offline", "the session never went offline");
-  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "while away", threads: [] }] } });
+  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "while away", threads: [] }] } }, server.sessionViews()[0]!.id);
 
   const back = phone(socketUrl);
   t.onTestFinished(() => back.socket.close());
@@ -205,13 +205,13 @@ test("a phone that drops resumes where it was, and falls back to a snapshot when
   back.socket.close();
   await until(() => server.sessionViews()[0]?.connection === "offline", "the session never went offline");
   setSnapshot(view("second"));
-  for (let sent = 0; sent <= MOBILE_EVENT_BUFFER; sent += 1) server.publish({ kind: "patch", patch: { groups: [] } });
+  for (let sent = 0; sent <= MOBILE_EVENT_BUFFER; sent += 1) server.publish({ kind: "patch", patch: { groups: [] } }, server.sessionViews()[0]!.id);
   const behind = phone(socketUrl);
   t.onTestFinished(() => behind.socket.close());
   await behind.opened();
   behind.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token: paired.token, sessionId, lastSequence: missed.sequence });
   const snapshot = await behind.waitFor("snapshot");
-  assert.deepEqual(snapshot.view, { ...view("first"), groups: [] }, "the view the published patches built, which nothing published can fall outside of");
+  assert.deepEqual(snapshot.view, view("second"), "a phone too far behind is handed the view the window has now");
   assert.notEqual(snapshot.sessionId, sessionId, "a phone too far behind is given a session of its own");
 });
 
@@ -536,7 +536,7 @@ test("a command a phone re-sends after falling past the buffer is still only run
 
   first.socket.close();
   await until(() => server.sessionViews()[0]?.connection === "offline", "the session never went offline");
-  for (let sent = 0; sent <= MOBILE_EVENT_BUFFER; sent += 1) server.publish({ kind: "patch", patch: { groups: [] } });
+  for (let sent = 0; sent <= MOBILE_EVENT_BUFFER; sent += 1) server.publish({ kind: "patch", patch: { groups: [] } }, server.sessionViews()[0]!.id);
 
   const behind = phone(socketUrl);
   t.onTestFinished(() => behind.socket.close());
@@ -560,13 +560,13 @@ test("what a phone missed before its first snapshot is not sent with the wrong n
   client.send({ kind: "pair", version: MOBILE_PROTOCOL_VERSION, code: code.code, deviceName: "iPhone" });
   await client.waitFor("paired");
 
-  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "too early", threads: [] }] } });
+  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "too early", threads: [] }] } }, server.sessionViews()[0]!.id);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(client.messages.some((message) => message.kind === "patch"), false, "a patch outran the snapshot it belongs after");
 
   release();
   const snapshot = await client.waitFor("snapshot");
-  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "in order", threads: [] }] } });
+  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "in order", threads: [] }] } }, server.sessionViews()[0]!.id);
   const patch = await client.waitFor("patch");
   assert.equal(patch.sequence, snapshot.sequence + 1);
 });

@@ -5,7 +5,7 @@
 
 import Foundation
 
-let mobileProtocolVersion = 8
+let mobileProtocolVersion = 9
 
 /// A comparison's file list. Patches are fetched one at a time and never travel with the list.
 enum DiffSummaryResult: Decodable, Equatable, Sendable {
@@ -372,6 +372,11 @@ struct MobileThreadView: Codable, Equatable, Sendable {
 /// The thread the desktop is about to start: an empty composer pointed at a project. A thread exists
 /// only once its first message is sent, so this is what stands in the open thread's place until then.
 struct MobileDraftView: Codable, Equatable, Sendable {
+    struct Unsent: Codable, Equatable, Sendable {
+        var id: String
+        var text: String
+    }
+
     var projectId: String?
     /// The folder the thread would start in, or null when it would belong to no project.
     var projectName: String?
@@ -386,6 +391,8 @@ struct MobileDraftView: Codable, Equatable, Sendable {
     var canWorktree: Bool
     /// The words of a first message sent from here whose thread has yet to start. Absent from older desktops.
     var starting: String?
+    /// The words of a first message whose thread failed to start after the phone was told it was on its way.
+    var unsent: Unsent?
 }
 
 /// The desktop's theme as a phone can wear it: the family's dark and light faces, and which of them

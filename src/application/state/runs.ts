@@ -29,6 +29,7 @@ export type PendingRun = Pick<HeldMessage, "usersOwn"> & {
   model?: AgentModel;
   engine?: AgentEngine;
   effort?: AgentEffort;
+  fastMode?: boolean;
   role?: ThreadRole;
   coordination?: CoordinationSend;
   /** Composer only: which draft to clear once the run starts, and its text as sent. */
