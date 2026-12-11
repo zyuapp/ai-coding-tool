@@ -169,7 +169,7 @@
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
 .work-area { position: relative; min-height: 0; display: flex; grid-column: 1; grid-row: 2; }
 .workspace.dock-open { grid-template-columns: minmax(0, 1fr) var(--dock-width); }
-.workspace.summary-open :is(.composer-wrap, .draft-recents) { margin-right: 282px; }
+.workspace.summary-open .composer-wrap { margin-right: 282px; }
 .workspace.summary-open .conversation { padding-right: calc(var(--page-inset) + 282px); }
 /** The transcript runs on under the composer, which is glass, and rests its last line above it. */
 .workspace:not(.drafting) > .work-area > .conversation { margin-bottom: calc(-1 * var(--composer-space, 0px)); padding-bottom: calc(24px + var(--composer-space, 0px)); }

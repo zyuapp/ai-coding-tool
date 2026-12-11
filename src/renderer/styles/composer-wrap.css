@@ -12,13 +12,6 @@
   pointer-events: none;
 }
 .composer-wrap > * { pointer-events: auto; }
-/** The threads last active where a new thread starts, in the composer's own column under it. */
-.draft-recents { grid-column: 1; grid-row: 4; min-height: 0; overflow: hidden; padding: 0 var(--page-inset); }
-.draft-recents > div { max-width: 860px; margin: 0 auto; padding: 6px 4px 0; display: grid; animation: draft-recents-in var(--glide-time) var(--glide-ease) both; }
-.draft-recents .list-row { min-height: 36px; }
-.draft-recents time { color: var(--quiet); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
-@keyframes draft-recents-in { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .draft-recents > div { animation: none; } }
 /** Where a thread this build can only read would take a message, one line says why, beside Stop while it runs. */
 .composer.unopenable { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; }
 .composer-unopenable { flex: 1; margin: 0; color: var(--muted); font-size: var(--text-control); }
