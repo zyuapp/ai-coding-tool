@@ -26,7 +26,7 @@ function itemCompleted(threadId: string, turnId: string, item: ThreadItem): Noti
 function turn(threadId: string, id: string, status: "inProgress" | "completed" | "interrupted" | "failed" = "inProgress"): NotificationParams<"turn/started"> {
   return {
     threadId,
-    turn: { id, rootTurnId: null, status, items: [], itemsView: "summary", error: null, startedAt: 1, completedAt: status === "inProgress" ? null : 2, durationMs: null },
+    turn: { id, rootTurnId: null, clientTurnId: null, status, items: [], itemsView: "summary", error: null, startedAt: 1, completedAt: status === "inProgress" ? null : 2, durationMs: null },
   };
 }
 

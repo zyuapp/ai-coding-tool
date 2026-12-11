@@ -122,9 +122,9 @@ test("Codex sets a native goal and keeps the run through its follow-up turns", a
   await tick();
   assert.equal(settled, false, "an active goal owns the next native turn");
 
-  client.notify("turn/started", { threadId, turn: { id: "turn-2", rootTurnId: null, items: [], itemsView: "notLoaded", status: "inProgress", error: null, startedAt: 2, completedAt: null, durationMs: null } });
+  client.notify("turn/started", { threadId, turn: { id: "turn-2", rootTurnId: null, clientTurnId: null, items: [], itemsView: "notLoaded", status: "inProgress", error: null, startedAt: 2, completedAt: null, durationMs: null } });
   client.notify("thread/goal/cleared", { threadId });
-  client.notify("turn/completed", { threadId, turn: { id: "turn-2", rootTurnId: null, items: [], itemsView: "summary", status: "completed", error: null, startedAt: 2, completedAt: 3, durationMs: 1000 } });
+  client.notify("turn/completed", { threadId, turn: { id: "turn-2", rootTurnId: null, clientTurnId: null, items: [], itemsView: "summary", status: "completed", error: null, startedAt: 2, completedAt: 3, durationMs: 1000 } });
 
   assert.deepEqual(await running, { status: "succeeded" });
   assert.deepEqual(goals, [
