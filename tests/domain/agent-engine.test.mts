@@ -52,7 +52,7 @@ test("per-engine settings and operations are catalogue entries", () => {
 
 test("manual compaction belongs to the model and only through the engine that offers it", () => {
   assert.equal(modelSupportsManualCompaction(catalog, "codex", "gpt-6.2-sol"), true);
-  assert.equal(modelSupportsManualCompaction(catalog, "codex", "gpt-6.2-astra"), true);
+  assert.equal(modelSupportsManualCompaction(catalog, "codex", "gpt-6.3-astra"), true);
   assert.equal(modelSupportsManualCompaction(catalog, "claude", "opus"), true);
   assert.equal(modelSupportsManualCompaction(catalog, "claude", "gpt-6.2-sol"), false);
   for (const engine of engines) {

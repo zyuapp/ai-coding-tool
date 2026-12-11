@@ -349,7 +349,7 @@ const breakdown = (totalTokens: number) => ({ totalTokens, inputTokens: totalTok
 
 test.each([
   { model: "gpt-6.1-terra", effort: "high", limit: 258_400 },
-  { model: "gpt-6.2-astra", effort: "ultra", limit: 872_000 },
+  { model: "gpt-6.3-astra", effort: "ultra", limit: 872_000 },
 ] as const)("$model sends its effort and reports context usage through compaction", async ({ model, effort, limit }) => {
   const emitted: ProviderEvent[] = [];
   const codex = harness();

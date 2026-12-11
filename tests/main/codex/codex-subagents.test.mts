@@ -99,11 +99,11 @@ test("Codex enriches a discovered child with collaboration input, then authorita
     receiverThreadIds: ["child"], prompt: "  Full\nassignment  ", model: "gpt-6.2-sol", reasoningEffort: "high", agentsStates: {},
   }));
   const child = spawnedThread("child", "Review", "reviewer", "reviewer", "/root/reviewer");
-  child.thread.model = "gpt-6.2-astra";
+  child.thread.model = "gpt-6.3-astra";
   child.thread.reasoningEffort = "xhigh";
   tracker.threadStarted(child);
   const details = reports.filter((report) => report.type === "subagent.metadata");
-  assert.deepEqual(details.at(-1), { type: "subagent.metadata", id: "child", prompt: "  Full\nassignment  ", model: "gpt-6.2-astra", effort: "xhigh" });
+  assert.deepEqual(details.at(-1), { type: "subagent.metadata", id: "child", prompt: "  Full\nassignment  ", model: "gpt-6.3-astra", effort: "xhigh" });
 });
 
 test("MultiAgentV2 discovery exposes child settings without treating its preview as a plaintext prompt", () => {
@@ -112,11 +112,11 @@ test("MultiAgentV2 discovery exposes child settings without treating its preview
   tracker.setRootThreadId(rootId);
   tracker.itemStarted(itemStarted(rootId, "turn", activity("discover", "child", "/root/reviewer")));
   const child = spawnedThread("child", "", "Mencius", "reviewer", "/root/reviewer");
-  child.thread.model = "gpt-6.2-astra";
+  child.thread.model = "gpt-6.3-astra";
   child.thread.reasoningEffort = "high";
   tracker.threadStarted(child);
   const metadata = reports.filter((report) => report.type === "subagent.metadata");
-  assert.deepEqual(metadata.at(-1), { type: "subagent.metadata", id: "child", model: "gpt-6.2-astra", effort: "high" });
+  assert.deepEqual(metadata.at(-1), { type: "subagent.metadata", id: "child", model: "gpt-6.3-astra", effort: "high" });
   assert.equal(reports.some((report) => "prompt" in report), false, "encrypted NEW_TASK bodies are not available on the app-server event path");
 });
 
@@ -212,7 +212,7 @@ test("child messages, tools, cumulative usage, resume, and terminal errors becom
 test("V2 discovery fetches child settings through the session without a thread/started notification", async () => {
   const reports: SubagentReport[] = [];
   const codex = harness({ "thread/read": (params: { threadId: string }) => ({ thread: { id: params.threadId, model: "gpt-6.2-sol", reasoningEffort: "medium" } }) });
-  const running = codex.provider.execute(input({ model: "gpt-6.2-astra", effort: "high", reportSubagent: (report) => reports.push(report) }));
+  const running = codex.provider.execute(input({ model: "gpt-6.3-astra", effort: "high", reportSubagent: (report) => reports.push(report) }));
   const client = await opened(codex);
   await sentBy(client, "turn/start");
   client.notify("item/started", itemStarted(rootId, "turn-1", activity("discover", "ui-smoke", "/root/ui_smoke")));
@@ -255,13 +255,13 @@ test("metadata reads are bounded, do not overwrite newer notifications, and stop
   for (let index = 0; index < 12; index += 1) tracker.itemStarted(itemStarted(rootId, "turn", activity(`discover-${index}`, `child-${index}`, `/root/child-${index}`)));
   assert.equal(pending.length, 4);
   const newer = spawnedThread("child-0", "", "", "", "/root/child-0");
-  newer.thread.model = "gpt-6.2-astra";
+  newer.thread.model = "gpt-6.3-astra";
   newer.thread.reasoningEffort = "high";
   tracker.threadStarted(newer);
   pending[0].resolve({ id: pending[0].id, model: "gpt-6.2-sol", reasoningEffort: "medium" });
   await tick();
   assert.equal(pending.length, 5);
-  assert.deepEqual(reports.filter((report) => report.type === "subagent.metadata" && report.id === "child-0").at(-1), { type: "subagent.metadata", id: "child-0", model: "gpt-6.2-astra", effort: "high" });
+  assert.deepEqual(reports.filter((report) => report.type === "subagent.metadata" && report.id === "child-0").at(-1), { type: "subagent.metadata", id: "child-0", model: "gpt-6.3-astra", effort: "high" });
   tracker.close();
   const count = reports.length;
   for (const item of pending.slice(1)) item.resolve({ id: item.id, model: "gpt-6.2-sol", reasoningEffort: "medium" });
