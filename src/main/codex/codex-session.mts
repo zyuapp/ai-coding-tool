@@ -1,5 +1,6 @@
 import { CodexQuestions } from "./codex-questions.mjs";
 import { BUILT_IN_MODELS, contextWindowLimit } from "../../domain/agent-engine.js";
+import { formatElapsed } from "../../domain/workflow.js";
 import type { BackgroundProcess, ToolIntent } from "../../domain/run.js";
 import { continuationOf, type ProviderResult, type ProviderRunInput } from "../agent/agent-provider.mjs";
 import { grantsTool } from "../agent/approval-grant.mjs";
@@ -85,6 +86,8 @@ export function intentOf(item: ThreadItem): ToolIntent | undefined {
       return { toolId: item.id, name: "web_search", input: { query: item.query } };
     case "imageGeneration":
       return { toolId: item.id, name: "image_generation", input: { description: "Generating image" } };
+    case "sleep":
+      return { toolId: item.id, name: "sleep", input: { duration: formatElapsed(item.durationMs) } };
     default:
       return undefined;
   }

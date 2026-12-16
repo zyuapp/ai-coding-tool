@@ -61,10 +61,12 @@
 .effort-stops { position: relative; height: 16px; margin-top: 9px; }
 .effort-stop { position: absolute; left: calc(var(--effort-travel) * var(--effort-stop) + var(--effort-knob) / 2); color: var(--quiet); font-size: var(--text-meta); line-height: 16px; white-space: nowrap; transform: translateX(-50%); transition: color 140ms ease; }
 .effort-stop:first-child { left: 0; transform: none; }
-.effort-stop:last-child:not(:first-child) { left: auto; right: 0; transform: none; }
+.effort-stop:last-child:not(:first-child, :nth-child(7)) { left: auto; right: 0; transform: none; }
+/** Seven names only fit centred, so the rail stops short to keep the last one inside. */
+.effort-slider:has(.effort-stop:nth-child(7)) { padding-right: 22px; }
 .effort-stop:hover { color: var(--ink-soft); }
 .effort-stop.current { color: var(--ink); font-weight: 560; }
-.effort-slider.delegates .effort-stop.current { color: var(--accent-bright); }
+.effort-slider.special .effort-stop.current { color: var(--accent-bright); }
 .effort-knob {
   position: absolute;
   top: -7px;
@@ -84,7 +86,7 @@
 }
 .effort-slider:hover:not(.dragging) .effort-knob { transform: scale(1.1); }
 .effort-slider.dragging .effort-fill, .effort-slider.dragging .effort-knob { transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), background 160ms ease; }
-.effort-slider.delegates .effort-fill { background: var(--accent); }
+.effort-slider.special .effort-fill { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .effort-fill, .effort-knob, .effort-stop { transition: none; } }
 /** The layout follows the pane's own width, so it holds wherever the pane is drawn. */
 .model-library { container: model-library / inline-size; }

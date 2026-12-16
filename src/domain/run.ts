@@ -21,7 +21,7 @@ export const POLICIES: Record<ExecutionPolicy, { label: string; description: str
 export const POLICY_CHOICES: readonly ExecutionPolicy[] = ["autonomous", "bypass", "allow-edits", "confirm"];
 
 /** How much reasoning a run asks for. Models that do not offer a level fall back to the nearest one they do. */
-export type AgentEffort = "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+export type AgentEffort = "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 export const DEFAULT_EFFORT: AgentEffort = "high";
 
 /** An engine's own handle on a thread, named by the engine that made it. */

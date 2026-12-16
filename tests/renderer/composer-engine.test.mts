@@ -374,9 +374,9 @@ test("the model menu's effort strip offers what the model takes, and says so for
 
   const astra = await efforts("codex", "gpt-6.3-astra");
   assert.equal(astra.chip, "Astra·High·Confirm");
-  assert.deepEqual(astra.labels, ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
+  assert.deepEqual(astra.labels, ["Low", "Medium", "High", "Extra high", "Max", "Ultra", "Persistent"]);
   assert.deepEqual(changes, ["xhigh"], "the slider steps to the next effort up");
-  assert.equal((await efforts("codex", "gpt-6.3-astra", true)).labels.at(-1), "Max", "a coordinator hands work only to threads, so it has no ultra");
+  assert.equal((await efforts("codex", "gpt-6.3-astra", true)).labels.includes("Ultra"), false, "a coordinator hands work only to threads, so it has no ultra");
   assert.equal((await efforts("codex", "gpt-6-luna")).labels.includes("Ultra"), false, "a nondelegating model has no ultra");
   const haiku = await efforts("claude", "haiku");
   assert.equal(haiku.chip, "Haiku·Confirm", "Haiku reasons at one depth, so its chip names no effort");

@@ -57,7 +57,7 @@ struct EngineCatalog: Equatable, Sendable {
     }
 
     /// Every effort, deepest first, which is the order a clamp walks.
-    private var effortOrder: [String] { vocabulary?.efforts.map(\.id) ?? ["ultra", "max", "xhigh", "high", "medium", "low"] }
+    private var effortOrder: [String] { vocabulary?.efforts.map(\.id) ?? ["persistent", "ultra", "max", "xhigh", "high", "medium", "low"] }
 
     /// The engine's models: what it sent of its own, else what its build ships knowing.
     func models(_ engine: String) -> [ModelSpec] {
@@ -123,5 +123,5 @@ struct EngineCatalog: Equatable, Sendable {
     private static let fallbackLabels = ["claude": "Claude", "codex": "Codex", "opencode": "OpenCode"]
     private static let fallbackPolicies = ["autonomous": "Auto", "bypass": "Bypass", "allow-edits": "Edits", "confirm": "Confirm", "plan": "Plan"]
     private static let fallbackRoles = [("coordinator", "Coordinator"), ("implementer", "Implementer"), ("reviewer", "Reviewer"), ("researcher", "Researcher")].map { MobileRoleTerm(id: $0.0, label: $0.1) }
-    private static let fallbackEfforts = ["ultra": "Ultra", "max": "Max", "xhigh": "Extra high", "high": "High", "medium": "Medium", "low": "Low"]
+    private static let fallbackEfforts = ["persistent": "Persistent", "ultra": "Ultra", "max": "Max", "xhigh": "Extra high", "high": "High", "medium": "Medium", "low": "Low"]
 }

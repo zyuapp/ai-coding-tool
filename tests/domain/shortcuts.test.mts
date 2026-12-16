@@ -176,7 +176,7 @@ test("effort shortcuts step through the model's levels and stop at its limits", 
   const draft = workspace({ draftEngine: "codex", draftModel: "gpt-6.3-astra", draftEffort: "high" });
   assert.equal(step(draft, up).draftEffort, "xhigh");
   assert.equal(step(draft, down).draftEffort, "medium");
-  assert.equal(step({ ...draft, draftEffort: "ultra" }, up).draftEffort, "ultra");
+  assert.equal(step({ ...draft, draftEffort: "persistent" }, up).draftEffort, "persistent");
   assert.equal(step({ ...draft, draftEffort: "low" }, down).draftEffort, "low");
   const main = workspace({ currentId: "a", threads: [thread("a", { model: "opus", effort: "high" })] });
   assert.equal(step(main, up).threads[0].effort, "xhigh");

@@ -127,8 +127,7 @@ test("a snapshot names this build's engines, modes, models and efforts for a pho
   assert.equal(claude?.label, "Claude");
   assert.ok(claude?.models.some((model) => model.id === "opus" && model.efforts.includes("high")));
   assert.deepEqual(claude?.policies.map((policy) => policy.id), ["autonomous", "bypass", "allow-edits", "confirm"]);
-  assert.equal(MOBILE_VOCABULARY.efforts[0]?.id, "ultra");
-  assert.equal(MOBILE_VOCABULARY.efforts[0]?.delegates, true);
+  assert.equal(MOBILE_VOCABULARY.efforts.find((effort) => effort.id === "ultra")?.delegates, true);
 });
 
 test("a snapshot says the computer takes a push token, and a phone's token is kept on its pairing", async (t) => {

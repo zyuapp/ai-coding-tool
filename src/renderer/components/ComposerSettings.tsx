@@ -199,7 +199,7 @@ function EffortSlider({ steps, value, onChange }: { steps: readonly EffortSpec[]
     setDrag(null);
   };
   return <div
-    className={`effort-slider${drag === null ? "" : " dragging"}${steps[shown]?.delegates ? " delegates" : ""}`}
+    className={`effort-slider${drag === null ? "" : " dragging"}${steps[shown]?.description ? " special" : ""}`}
     role="slider"
     tabIndex={0}
     aria-label="Effort"
@@ -381,7 +381,7 @@ export function ModelMenu({ onOpen, ...props }: ModelLibraryProps & { onOpen: ()
     value={modelLabel}
     danger={modeChoice?.danger}
     detail={effortLabel || mode ? <>
-      {effortLabel && <span className={`setting-effort${shown?.delegates ? " delegates" : ""}`}>{effortLabel}</span>}
+      {effortLabel && <span className={`setting-effort${shown?.description ? " special" : ""}`}>{effortLabel}</span>}
       {effortLabel && mode && <span className="setting-dot" aria-hidden="true">·</span>}
       {mode && <span className="setting-mode">{ModeIcon && <ModeIcon size={12} aria-hidden="true" />}{modeLabel}</span>}
     </> : undefined}

@@ -18,6 +18,7 @@ export const DEFAULT_ENGINE: AgentEngine = "claude";
  * description, so only an effort that does something else says anything.
  */
 const EFFORTS = {
+  persistent: { label: "Persistent", description: "Keeps working for hours, and uses more of your plan" },
   ultra: { label: "Ultra", description: "Splits the work across agents", delegates: true },
   max: { label: "Max" },
   xhigh: { label: "Extra high" },
@@ -37,9 +38,10 @@ export function efforts(...ids: readonly AgentEffort[]): readonly EffortSpec[] {
 const EFFORTS_THROUGH_MAX = efforts("max", "xhigh", "high", "medium", "low");
 /** Codex's deepest tier hands work to sub-agents, which its smallest model does not do. */
 const EFFORTS_THROUGH_ULTRA = efforts("ultra", ...EFFORTS_THROUGH_MAX.map((spec) => spec.id));
+const EFFORTS_THROUGH_PERSISTENT = efforts("persistent", ...EFFORTS_THROUGH_ULTRA.map((spec) => spec.id));
 
 /** The efforts the Claude SDK accepts, which its `EffortLevel` type must keep matching. */
-export type ClaudeEffort = Exclude<AgentEffort, "ultra">;
+export type ClaudeEffort = Exclude<AgentEffort, "ultra" | "persistent">;
 
 const CLAUDE_MODELS = [
   { id: "fable", label: "Fable", description: "Most capable for demanding work", contextWindow: 1_000_000, efforts: EFFORTS_THROUGH_MAX, manualCompaction: true },
@@ -52,7 +54,7 @@ const CLAUDE_MODELS = [
 const CODEX_CONTEXT_WINDOW = 272_000;
 
 const CODEX_MODELS = [
-  { id: "gpt-6.3-astra", label: "Astra", description: "Most capable model for complex, demanding work", contextWindow: CODEX_CONTEXT_WINDOW, efforts: EFFORTS_THROUGH_ULTRA, manualCompaction: true },
+  { id: "gpt-6.3-astra", label: "Astra", description: "Most capable model for complex, demanding work", contextWindow: CODEX_CONTEXT_WINDOW, efforts: EFFORTS_THROUGH_PERSISTENT, manualCompaction: true },
   { id: "gpt-6.2-sol", label: "Sol", description: "Strong coding model for everyday work", contextWindow: CODEX_CONTEXT_WINDOW, efforts: EFFORTS_THROUGH_ULTRA, manualCompaction: true },
   { id: "gpt-6.1-terra", label: "Terra", description: "Balanced agentic coding model for everyday work", contextWindow: CODEX_CONTEXT_WINDOW, efforts: EFFORTS_THROUGH_ULTRA, manualCompaction: true },
   { id: "gpt-6-luna", label: "Luna", description: "Efficient model for lightweight work", contextWindow: CODEX_CONTEXT_WINDOW, efforts: EFFORTS_THROUGH_MAX, manualCompaction: true },

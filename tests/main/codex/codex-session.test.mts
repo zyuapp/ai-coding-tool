@@ -324,6 +324,7 @@ test("items the agent starts become tool intents under the names the thread file
     client.notify("item/started", started(fileChange("patch-1", "/tmp/project/src/app.ts", "/tmp/project/README.md")));
     client.notify("item/started", started(mcpCall("mcp-1", "aicodingtool-browser", "browser_open", { url: "https://example.com" })));
     client.notify("item/started", started({ type: "webSearch", id: "search-1", query: "vitest forks pool", action: null, results: null }));
+    client.notify("item/started", started({ type: "sleep", id: "sleep-1", durationMs: 1_800_000 }));
     client.notify("item/started", started({ type: "plan", id: "plan-1", text: "1. look" }));
     client.notify("item/started", started({ type: "imageView", id: "img-1", path: "/tmp/shot.png" }));
   });
@@ -341,6 +342,7 @@ test("items the agent starts become tool intents under the names the thread file
     },
     { toolId: "mcp-1", name: "browser_open", input: { url: "https://example.com" } },
     { toolId: "search-1", name: "web_search", input: { query: "vitest forks pool" } },
+    { toolId: "sleep-1", name: "sleep", input: { duration: "30:00" } },
   ] satisfies ToolIntent[]);
   codex.provider.closeAll();
 });
@@ -349,7 +351,7 @@ const breakdown = (totalTokens: number) => ({ totalTokens, inputTokens: totalTok
 
 test.each([
   { model: "gpt-6.1-terra", effort: "high", limit: 258_400 },
-  { model: "gpt-6.3-astra", effort: "ultra", limit: 872_000 },
+  { model: "gpt-6.3-astra", effort: "persistent", limit: 872_000 },
 ] as const)("$model sends its effort and reports context usage through compaction", async ({ model, effort, limit }) => {
   const emitted: ProviderEvent[] = [];
   const codex = harness();

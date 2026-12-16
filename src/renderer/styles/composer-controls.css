@@ -41,7 +41,7 @@
 .setting-menu.danger > .menu-opener:has(.setting-mode):is(:hover, [open] > *) { color: var(--ink-soft); }
 .setting-menu.danger .setting-mode { color: var(--danger-soft); }
 .setting-menu[open] .setting-detail, .setting-menu > .menu-opener:hover .setting-detail { color: var(--ink-faint); }
-.setting-detail .delegates { color: var(--accent-soft); }
+.setting-detail .special { color: var(--accent-soft); }
 .setting-popover {
   position: absolute;
   z-index: 20;
