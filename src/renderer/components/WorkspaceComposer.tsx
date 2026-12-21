@@ -66,6 +66,7 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
       question={workspace.question}
       onQuestionAnswerChange={(question, text) => { if (thread) void workspace.dispatch({ type: "question.set-answer", taskId: thread.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId, text }); }}
       onAnswerQuestion={(question) => { if (thread) void workspace.dispatch({ type: "question.answer", taskId: thread.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId }); }}
+      onDismissQuestion={(question) => { if (thread) void workspace.dispatch({ type: "question.dismiss", taskId: thread.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId }); }}
       goal={workspace.goal}
       unopenable={workspace.unopenable}
       updateAvailable={workspace.appUpdate.status !== "idle"}

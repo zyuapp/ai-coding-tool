@@ -321,7 +321,7 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "task.dismiss": true, "task.dismiss-all": true, "task.fork": true, "task.set-policy": true, "task.set-model": true,
     "task.set-effort": true, "task.set-fast-mode": true, "task.set-worktree": true, "task.move-worktree": true,
     "task.steer-queued": true, "task.drop-queued": true,
-    "run.cancel": true, "run.decide": true, "run.stop-process": true, "question.answer": true,
+    "run.cancel": true, "run.decide": true, "run.stop-process": true, "question.answer": true, "question.dismiss": true,
     "annotation.add": true, "annotation.note": true, "annotation.remove": true, "annotation.recall": true,
     "paste.add": true, "paste.remove": true, "paste.recall": true,
     "view.set-prompt": true, "task.set-role": true, "project.add": true, "attachments.send": true,
@@ -330,7 +330,7 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "decision.answer": true, "proposal.start": true, "resource.resume": true, "limit.resume": true, "limit.cancel": true, "task.snooze": true, "task.unsnooze": true,
     "coordination.stop-all": true, "task.edit-queued": true,
   };
-  assert.equal(Object.keys(types).length, 49);
+  assert.equal(Object.keys(types).length, 50);
   for (const type of ["terminal.input", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "run.compact"]) {
     assert.equal(isPhoneCommand({ type, taskId: "task-1" }), false, type);
   }

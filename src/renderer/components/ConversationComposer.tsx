@@ -215,6 +215,7 @@ export type ConversationComposerProps = {
   question?: PendingQuestion;
   onQuestionAnswerChange?: (question: QuestionAddress, text: string) => void;
   onAnswerQuestion?: (question: QuestionAddress) => void;
+  onDismissQuestion?: (question: QuestionAddress) => void;
   goal?: ActiveGoal | null;
   /** The decisions waiting on the user, drawn above the composer of the coordinator they reach. */
   decisions?: ReactNode;
@@ -311,7 +312,7 @@ export function ConversationComposer({
   runActive,
   question,
   onQuestionAnswerChange = NOTHING,
-  onAnswerQuestion = NOTHING,
+  onAnswerQuestion = NOTHING, onDismissQuestion = NOTHING,
   goal = null,
   queuedMessages,
   annotations = [],
@@ -381,7 +382,7 @@ export function ConversationComposer({
     <ComposerWrap surface={surface}>
       {surface === "main" && goal && <GoalBar goal={goal} onClear={onGoalClear} />}
       {surface === "main" && <ReturnFocusContext.Provider value={caret.textareaRef}>{decisions}</ReturnFocusContext.Provider>}
-      {question && <QuestionPrompt question={question} answer={question.answer ?? ""} disabled={disabled || waiting} onAnswerChange={(text) => onQuestionAnswerChange(question, text)} onSubmit={() => onAnswerQuestion(question)} />}
+      {question && <QuestionPrompt question={question} answer={question.answer ?? ""} disabled={disabled || waiting} onAnswerChange={(text) => onQuestionAnswerChange(question, text)} onSubmit={() => onAnswerQuestion(question)} onDismiss={() => onDismissQuestion(question)} />}
       <QueuedRow messages={queuedMessages} surface={surface} canSteer={runActive} onEdit={onEditQueued} onSteer={onSteerQueued} onDrop={onDropQueued} />
       {planUsage && model !== undefined && <PlanUsageWarning engine={engine} engineLabel={engineLabel} model={model} {...planUsage} />}
       {surface === "main" && startOptions}

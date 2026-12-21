@@ -64,7 +64,7 @@ export function denialReason(decision: Exclude<ToolDecision, "allow">) {
 }
 
 export type ProviderRunInput = {
-  /** Null means the request expired; aborting the signal withdraws its unanswered questions. */
+  /** Null means the request expired or was dismissed whole, and a dismissed question has no answer; aborting the signal withdraws its unanswered questions. */
   askQuestion: (request: QuestionRequest, signal?: AbortSignal) => Promise<QuestionAnswers | null>;
   channel: RunChannel;
   /** Which thread is asking, which is what a warm session belongs to. */

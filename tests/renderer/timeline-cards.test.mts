@@ -12,7 +12,7 @@ const question: PendingQuestion = { id: "q", header: "Color", question: "Which c
 
 test("Enter on a picked option sends it, only where Enter sends", async () => {
   let sent = 0;
-  const prompt = (submitOnEnter: boolean) => React.createElement(QuestionPrompt, { question, answer: "Blue", submitOnEnter, onAnswerChange() {}, onSubmit() { sent += 1; } });
+  const prompt = (submitOnEnter: boolean) => React.createElement(QuestionPrompt, { question, answer: "Blue", submitOnEnter, onAnswerChange() {}, onSubmit() { sent += 1; }, onDismiss() {} });
   const view = await mount(prompt(true));
   const enter = () => act(async () => { query<HTMLInputElement>(view.container, 'input[type="radio"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
   await enter();

@@ -552,7 +552,7 @@ export function applyRunEvent<T extends RunTransitionState>(state: T, event: Run
     return updateThread(next, event.taskId, (thread) => ({ ...thread, messages: [...thread.messages, ...messages], updatedAt: now() }));
   }
   if (event.type === "question.answered" || event.type === "question.closed") {
-    const questions = (active.questions ?? []).filter((question) => question.requestId !== event.requestId || (event.type === "question.answered" && question.questionId !== event.questionId));
+    const questions = (active.questions ?? []).filter((question) => question.requestId !== event.requestId || (event.questionId !== undefined && question.questionId !== event.questionId));
     const next = withActiveRun(withSequence, event.taskId, { ...withSequence.activeRuns[event.taskId], questions });
     if (event.type === "question.closed") return next;
     return updateThread(next, event.taskId, (thread) => ({ ...thread, messages: [...thread.messages, createConversationMessage("user", event.text)], updatedAt: now() }));

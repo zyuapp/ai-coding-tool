@@ -26,6 +26,8 @@ type PendingApproval = {
 type PendingQuestions = {
   request: QuestionRequest;
   answers: QuestionAnswers;
+  /** The questions the user declined, which settle without an answer. */
+  dismissed: Set<string>;
   close: (answers: QuestionAnswers | null) => void;
 };
 
@@ -302,12 +304,37 @@ export class RunCoordinator {
   answerQuestion(taskId: string, runId: string, requestId: string, questionId: string, text: string) {
     const active = this.runs.get(taskId);
     if (!active || active.runId !== runId || active.terminal || !text.trim()) return false;
-    const pending = active.questions.get(requestId);
-    if (!pending || !pending.request.questions.some((question) => question.id === questionId) || Object.hasOwn(pending.answers, questionId)) return false;
+    const pending = this.openQuestion(active, requestId, questionId);
+    if (!pending) return false;
     active.unattended = false;
     pending.answers[questionId] = text;
     this.publish(active, { type: "question.answered", requestId, questionId, text });
-    if (pending.request.questions.every((question) => Object.hasOwn(pending.answers, question.id))) pending.close(pending.answers);
+    this.settleQuestions(pending);
+    return true;
+  }
+
+  dismissQuestion(taskId: string, runId: string, requestId: string, questionId: string) {
+    const active = this.runs.get(taskId);
+    if (!active || active.runId !== runId || active.terminal) return false;
+    const pending = this.openQuestion(active, requestId, questionId);
+    if (!pending) return false;
+    active.unattended = false;
+    pending.dismissed.add(questionId);
+    if (!this.settleQuestions(pending)) this.publish(active, { type: "question.closed", requestId, questionId });
+    return true;
+  }
+
+  /** The request a question belongs to, while that question is still waiting. */
+  private openQuestion(active: ActiveRun, requestId: string, questionId: string) {
+    const pending = active.questions.get(requestId);
+    if (!pending || !pending.request.questions.some((question) => question.id === questionId)) return undefined;
+    return Object.hasOwn(pending.answers, questionId) || pending.dismissed.has(questionId) ? undefined : pending;
+  }
+
+  /** Closes a request once none of its questions is waiting: on its answers, or on none if every one was dismissed. */
+  private settleQuestions(pending: PendingQuestions) {
+    if (!pending.request.questions.every((question) => Object.hasOwn(pending.answers, question.id) || pending.dismissed.has(question.id))) return false;
+    pending.close(pending.dismissed.size === pending.request.questions.length ? null : pending.answers);
     return true;
   }
 
@@ -320,6 +347,7 @@ export class RunCoordinator {
       const pending: PendingQuestions = {
         request,
         answers: Object.create(null) as QuestionAnswers,
+        dismissed: new Set(),
         close: (answers) => {
           if (!active.questions.delete(requestId)) return;
           clearTimeout(deadline);

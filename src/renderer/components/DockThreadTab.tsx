@@ -123,6 +123,7 @@ const DockThreadTab = memo(function DockThreadTab({ tab, dispatch, attachmentSen
           notice: (message) => void dispatch({ type: "attachments.notice", taskId: tab.id, message }),
         }}
         onAnswerQuestion={(question) => void dispatch({ type: "question.answer", taskId: tab.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId })}
+        onDismissQuestion={(question) => void dispatch({ type: "question.dismiss", taskId: tab.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId })}
         onQuestionAnswerChange={(question, text) => void dispatch({ type: "question.set-answer", taskId: tab.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId, text })}
         chat={tab}
         favoriteModels={favoriteModels}

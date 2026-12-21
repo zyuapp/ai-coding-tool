@@ -68,6 +68,9 @@ extension PhoneCommand {
     static func answer(_ taskId: String, question: PendingQuestion, text answer: String) -> PhoneCommand {
         .questionAnswer(taskId: taskId, runId: question.runId, requestId: question.requestId, questionId: question.questionId, text: answer)
     }
+    static func dismiss(_ taskId: String, question: PendingQuestion) -> PhoneCommand {
+        .questionDismiss(taskId: taskId, runId: question.runId, requestId: question.requestId, questionId: question.questionId)
+    }
     static func answerDecision(_ decision: MobileDecision, answer: String) -> PhoneCommand { .decisionAnswer(taskId: decision.taskId, decisionId: decision.id, answer: answer) }
     static func startSuggestion(_ coordinatorId: String, proposalId: String) -> PhoneCommand { .proposalStart(taskId: coordinatorId, proposalId: proposalId) }
     static func resumeLimit(_ taskId: String) -> PhoneCommand { .limitResume(taskId: taskId) }

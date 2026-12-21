@@ -31,7 +31,7 @@ export class CodexQuestions {
     const answers = await input.askQuestion({ questions, blocking: false });
     const turnId = activeTurnId();
     if (!answers || !turnId) return;
-    const text = questions.map((question) => `${question.question}\n${answers[question.id]}`).join("\n\n");
+    const text = questions.filter((question) => Object.hasOwn(answers, question.id)).map((question) => `${question.question}\n${answers[question.id]}`).join("\n\n");
     await client.request("turn/steer", { threadId, expectedTurnId: turnId, input: [{ type: "text", text, text_elements: [] }] });
   }
 

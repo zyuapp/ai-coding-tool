@@ -148,6 +148,12 @@ export type AnswerQuestionCommand = {
   taskId: string; runId: string; requestId: string; questionId: string; text: string;
 };
 
+/** Declines one question, so its request settles on the answers the others were given. */
+export type DismissQuestionCommand = {
+  type: "dismiss-question";
+  taskId: string; runId: string; requestId: string; questionId: string;
+};
+
 export type ApprovalDecisionCommand = {
   type: "approval";
   taskId: string;
@@ -190,7 +196,7 @@ export type ArchiveThreadCommand = { type: "archive"; taskId: string; channel: R
  */
 export type ThreadRoleCommand = { type: "role"; taskId: string; coordinationRole?: CoordinationRole };
 
-export type RunCommand = { type: "memory-protection"; enabled: boolean } | ReloadAgentSettingsCommand | StartRunCommand | CancelRunCommand | AnswerQuestionCommand | ApprovalDecisionCommand | SteerRunCommand | StopProcessCommand | LabelThreadCommand | ArchiveThreadCommand | ThreadRoleCommand;
+export type RunCommand = { type: "memory-protection"; enabled: boolean } | ReloadAgentSettingsCommand | StartRunCommand | CancelRunCommand | AnswerQuestionCommand | DismissQuestionCommand | ApprovalDecisionCommand | SteerRunCommand | StopProcessCommand | LabelThreadCommand | ArchiveThreadCommand | ThreadRoleCommand;
 
 /** The same commands as the agent process reads them: a start arrives already resolved against its workspace. */
 export type InternalRunCommand = Exclude<RunCommand, StartRunCommand> | InternalStartRunCommand;
@@ -332,7 +338,8 @@ type RunEventBase = {
 export type RunEvent =
   | (RunEventBase & { type: "question.requested"; requestId: string; request: QuestionRequest })
   | (RunEventBase & { type: "question.answered"; requestId: string; questionId: string; text: string })
-  | (RunEventBase & { type: "question.closed"; requestId: string })
+  /** Without a question it closes every question of the request still open. */
+  | (RunEventBase & { type: "question.closed"; requestId: string; questionId?: string })
   /** `agentInitiated` marks a turn the agent started itself, which the thread takes on a run for. */
   | (RunEventBase & { type: "run.started"; agentInitiated?: true })
   /** `limit` marks a run that failed because the account reached its plan's usage limit. */
@@ -493,6 +500,7 @@ export function isRunCommand(value: unknown): value is RunCommand {
   if (command.type === "reload-settings") return true;
   if (command.type === "cancel") return isString(command.taskId) && isString(command.runId);
   if (command.type === "answer-question") return isString(command.taskId) && isString(command.runId) && isString(command.requestId) && isString(command.questionId) && isString(command.text, MAX_PROMPT_LENGTH) && command.text.trim().length > 0;
+  if (command.type === "dismiss-question") return isString(command.taskId) && isString(command.runId) && isString(command.requestId) && isString(command.questionId);
   if (command.type === "approval") return isString(command.taskId) && isString(command.runId) && isString(command.approvalId) && typeof command.allow === "boolean";
   if (command.type === "steer") return isString(command.taskId) && isString(command.runId) && isString(command.messageId) && isString(command.prompt, MAX_PROMPT_LENGTH) && isSkills(command.skills);
   if (command.type === "stop-process") return isString(command.taskId) && isString(command.processId);
@@ -642,7 +650,7 @@ export function isRunEvent(value: unknown): value is RunEvent {
   if (!isString(event.taskId) || !isString(event.runId) || typeof event.sequence !== "number" || !Number.isSafeInteger(event.sequence) || event.sequence < 1) return false;
   if (event.type === "question.requested") return isString(event.requestId) && isQuestionRequest(event.request);
   if (event.type === "question.answered") return isString(event.requestId) && isString(event.questionId) && isString(event.text, MAX_PROMPT_LENGTH);
-  if (event.type === "question.closed") return isString(event.requestId);
+  if (event.type === "question.closed") return isString(event.requestId) && (event.questionId === undefined || isString(event.questionId));
   if (event.type === "run.started") return event.agentInitiated === undefined || event.agentInitiated === true;
   if (event.type === "run.status") return (event.status === "running" || event.status === "awaiting-approval" || event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") && (event.message === undefined || isString(event.message, 100_000)) && (event.limit === undefined || event.status === "failed" && isUsageLimit(event.limit));
   if (event.type === "assistant.delta") return isString(event.messageId) && typeof event.text === "string" && (event.append === undefined || event.append === true) && (event.artifact === undefined || event.artifact === true);

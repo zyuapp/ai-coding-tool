@@ -69,6 +69,20 @@ test("question drafts are addressed independently and stale submissions preserve
   assert.equal(deriveView(ended).prompt, "Keep this");
 });
 
+test("dismissing a question sends no answer and leaves the request's other questions waiting", () => {
+  const dismiss = { ...answer, type: "question.dismiss" as const };
+  const sent = reduce(reduce(asked(), draft).state, dismiss);
+  assert.deepEqual(effectAt(sent, "send-run-command").command, { type: "dismiss-question", taskId: "task-a", runId: "run-a", requestId: "request", questionId: "region" });
+  assert.deepEqual(reduce(sent.state, dismiss).effects, []);
+  assert.deepEqual(reduce(asked(), { ...dismiss, questionId: "old" }).effects, []);
+  const messages = sent.state.threads[0].messages.length;
+  const closed = reduce(sent.state, { type: "run.event", event: { type: "question.closed", taskId: "task-a", runId: "run-a", requestId: "request", questionId: "region", sequence: 2 } }).state;
+  assert.equal(deriveView(closed).question?.id, "color");
+  assert.equal(closed.threads[0].messages.length, messages);
+  assert.equal(isPhoneCommand(dismiss), true);
+  assert.equal(isPhoneCommand({ ...dismiss, questionId: null }), false);
+});
+
 test("question events and external answers validate their addresses and content", () => {
   assert.equal(isRunEvent(request), true);
   assert.equal(isRunEvent({ ...request, request: { ...request.request, questions: [request.request.questions[0], request.request.questions[0]] } }), false);

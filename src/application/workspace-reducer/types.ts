@@ -7,7 +7,7 @@ import type { WorkspaceState } from "../workspace-state.js";
 import type { AppCommand } from "../../contracts/commands.js";
 import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
 import type { ActionFailedEvent, FindResultsEvent, ShortcutEvent } from "../../contracts/workspace-view-input.js";
-import type { AgentEvent, AnswerQuestionCommand, ApprovalDecisionCommand, ArchiveThreadCommand, CancelRunCommand, CreatedWorktree, LabelThreadCommand, RunEvent, StartRunCommand, SteerRunCommand, StopProcessCommand, ThreadEvent, ThreadNotice, ThreadRoleCommand } from "../../contracts/ipc.js";
+import type { AgentEvent, AnswerQuestionCommand, ApprovalDecisionCommand, DismissQuestionCommand, ArchiveThreadCommand, CancelRunCommand, CreatedWorktree, LabelThreadCommand, RunEvent, StartRunCommand, SteerRunCommand, StopProcessCommand, ThreadEvent, ThreadNotice, ThreadRoleCommand } from "../../contracts/ipc.js";
 import type { ViewPreferences } from "../../contracts/preferences.js";
 import type { AgentEngine, AgentModel } from "../../domain/agent-engine.js";
 import type { ConversationMessage } from "../../domain/conversation.js";
@@ -136,7 +136,7 @@ type WorkspaceWork =
       checkout?: { workspaceId: string; branch: string };
     }
   | { type: "start-run"; command: StartRunCommand }
-  | { type: "send-run-command"; command: { type: "memory-protection"; enabled: boolean } | CancelRunCommand | AnswerQuestionCommand | ApprovalDecisionCommand | SteerRunCommand | StopProcessCommand | LabelThreadCommand | ArchiveThreadCommand | ThreadRoleCommand }
+  | { type: "send-run-command"; command: { type: "memory-protection"; enabled: boolean } | CancelRunCommand | AnswerQuestionCommand | DismissQuestionCommand | ApprovalDecisionCommand | SteerRunCommand | StopProcessCommand | LabelThreadCommand | ArchiveThreadCommand | ThreadRoleCommand }
   | { type: "suggest-title"; taskId: string; engine: AgentEngine; model: AgentModel; text: string; attachments: string[] }
   | { type: "preserve-message-images"; text: string; root: string; messageId: string }
   | { type: "load-subagent-activity"; taskId: string; subagentId: string }

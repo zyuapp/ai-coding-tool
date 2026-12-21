@@ -1,17 +1,19 @@
 import { useId, useState } from "react";
 import type { PendingQuestion } from "../../domain/agent-question";
-import { Button } from "../ui/Button";
+import { LuX as X } from "react-icons/lu";
+import { Button, IconButton } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import "../ui/glass.css";
 import "./question-prompt.css";
 
-export function QuestionPrompt({ question, answer, disabled = false, submitOnEnter = true, onAnswerChange, onSubmit }: {
+export function QuestionPrompt({ question, answer, disabled = false, submitOnEnter = true, onAnswerChange, onSubmit, onDismiss }: {
   question: PendingQuestion;
   answer: string;
   disabled?: boolean;
   submitOnEnter?: boolean;
   onAnswerChange: (answer: string) => void;
   onSubmit: () => void;
+  onDismiss: () => void;
 }) {
   const id = useId();
   const unavailable = disabled || question.submitting;
@@ -32,11 +34,14 @@ export function QuestionPrompt({ question, answer, disabled = false, submitOnEnt
       event.preventDefault();
       if (!unavailable && answer.trim()) onSubmit();
     }}>
-      <div className="question-prompt-content" aria-live="polite">
-        <div className="question-prompt-heading">
+      <div className="question-prompt-heading">
+        <div className="question-prompt-title">
           <strong>{question.header || "Question"}</strong>
           <span>{question.blocking ? "Waiting for your answer" : "Working while you answer"}</span>
         </div>
+        <IconButton className="question-dismiss" label="Dismiss question" tip="Dismiss without answering" disabled={unavailable} onClick={onDismiss}><X size={14} aria-hidden="true" /></IconButton>
+      </div>
+      <div className="question-prompt-content" aria-live="polite">
         <p id={id}>{question.question}</p>
         {question.options.length > 0 && <div className="question-options" role="radiogroup" aria-labelledby={id}>
           {question.options.map((option, index) => <label className="question-option raised" key={index}>

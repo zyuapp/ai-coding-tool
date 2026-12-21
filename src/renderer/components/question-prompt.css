@@ -13,7 +13,9 @@
   overflow-wrap: anywhere;
 }
 .question-prompt-content { min-height: 0; overflow-y: auto; }
-.question-prompt-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.question-prompt-heading { display: flex; align-items: flex-start; gap: 8px; flex: none; }
+.question-prompt-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
+.question-dismiss { flex: none; margin: -5px -6px -5px 0; }
 .question-prompt-heading strong { color: var(--accent-text); font-weight: 650; }
 .question-prompt-heading span { color: var(--muted); font-size: var(--text-meta); }
 .question-prompt p { margin: 6px 0; color: var(--ink); font-size: var(--text-control); font-weight: 600; white-space: pre-wrap; }

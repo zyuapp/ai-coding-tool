@@ -25,7 +25,7 @@ import type { RemoteLead } from "../../domain/coordination.js";
 import { originFields, type MessageOrigin } from "../../domain/message-origin.js";
 import { heldByLimit } from "../limit-pauses.js";
 
-export const SEND_INPUTS = ["task.send", "question.answer", "question.set-answer", "task.steer-queued", "task.drop-queued", "task.edit-queued"] as const;
+export const SEND_INPUTS = ["task.send", "question.answer", "question.set-answer", "question.dismiss", "task.steer-queued", "task.drop-queued", "task.edit-queued"] as const;
 type SendInput = Extract<WorkspaceInput, { type: (typeof SEND_INPUTS)[number] }>;
 
 /**
@@ -42,6 +42,7 @@ type SendSaid = { answers?: string; step?: true };
 export function reduceSending(state: WorkspaceState, input: SendInput, coordination: Pick<CoordinationSend, "proposalId"> = {}, said: SendSaid = {}): Step {
   switch (input.type) {
     case "question.set-answer":
+    case "question.dismiss":
     case "question.answer": {
       const active = state.activeRuns[input.taskId];
       const question = active?.questions?.find((question) => question.requestId === input.requestId && question.questionId === input.questionId);
@@ -50,6 +51,13 @@ export function reduceSending(state: WorkspaceState, input: SendInput, coordinat
       if (input.type === "question.set-answer") {
         if (question.answer === input.text) return {};
         return { edits: [questionAnswerIn(runsOf(state), input.taskId, question, { answer: input.text })] };
+      }
+      if (input.type === "question.dismiss") {
+        const dismissing = { edits: [questionAnswerIn(runsOf(state), input.taskId, question, { submitting: true })] };
+        return andThen(state, dismissing, (next) => ({
+          ...attendedRun(next, input.taskId),
+          effects: [{ type: "send-run-command", command: { type: "dismiss-question", taskId: input.taskId, runId: input.runId, requestId: input.requestId, questionId: input.questionId } }],
+        }));
       }
       const text = (input.text ?? question.answer ?? "").trim();
       if (!text) return {};

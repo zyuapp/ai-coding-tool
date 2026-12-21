@@ -52,6 +52,7 @@ type DockConversationProps = {
   readingPoint?: ReadingPoint;
   onReadingPointMove?: (point: ReadingPoint) => void;
   onAnswerQuestion?: (question: QuestionAddress) => void;
+  onDismissQuestion?: (question: QuestionAddress) => void;
   onQuestionAnswerChange?: (question: QuestionAddress, text: string) => void;
   outbox: ComposerOutbox;
   onCancel: () => void;
@@ -73,7 +74,7 @@ type DockConversationProps = {
  * A thread talked to from a dock tab: its transcript, its approval, and its composer. The tab draws
  * its own header and says what the thread is.
  */
-export function DockConversation({ chat, engineLabel, focusToken = 0, find = null, findBar, folder = "", workspaceId, threads, onPrompt, onAnnotateAdd, onAnnotateNote, onAnnotateRecall, onAnnotateRemove, onAnnotateReveal, onPasteAdd, onPasteRecall, onPasteRemove, onFilesAdd, onFileRecall, onFileRemove, appendedSkills, onSkillToggle, onImageRecall, onImageRemove, readingPoint, onReadingPointMove, outbox, onAnswerQuestion, onQuestionAnswerChange, onCancel, onDecide, onPolicyChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onFastModeChange, onEditQueued, onSteerQueued, onDropQueued, updateAvailable = false, className, label, header, empty, surface, disabled = false, error = null, note }: DockConversationProps & {
+export function DockConversation({ chat, engineLabel, focusToken = 0, find = null, findBar, folder = "", workspaceId, threads, onPrompt, onAnnotateAdd, onAnnotateNote, onAnnotateRecall, onAnnotateRemove, onAnnotateReveal, onPasteAdd, onPasteRecall, onPasteRemove, onFilesAdd, onFileRecall, onFileRemove, appendedSkills, onSkillToggle, onImageRecall, onImageRemove, readingPoint, onReadingPointMove, outbox, onAnswerQuestion, onDismissQuestion, onQuestionAnswerChange, onCancel, onDecide, onPolicyChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onFastModeChange, onEditQueued, onSteerQueued, onDropQueued, updateAvailable = false, className, label, header, empty, surface, disabled = false, error = null, note }: DockConversationProps & {
   className: string;
   label: string;
   header: ReactNode;
@@ -136,6 +137,7 @@ export function DockConversation({ chat, engineLabel, focusToken = 0, find = nul
         runActive={chat.running}
         question={chat.question}
         onAnswerQuestion={onAnswerQuestion}
+        onDismissQuestion={onDismissQuestion}
         onQuestionAnswerChange={onQuestionAnswerChange}
         queuedMessages={chat.queuedMessages}
         annotations={chat.annotations}

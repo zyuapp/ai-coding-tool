@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The composer sits above the keyboard and never scrolls with the transcript. Return inserts a
 /// newline; sending is the button, or Command-Return on a hardware keyboard.
-/// A command of this thread's the computer turned down: a message's words, or the question it answered.
+/// A command of this thread's the computer turned down: a message's words, or the question it answered or dismissed.
 struct ComposerReturned: Equatable {
     var id: String
     var text: String?
@@ -23,6 +23,7 @@ struct ComposerView<Above: View>: View {
     var onSteer: ((String, [String]) -> Void)?
     var onStop: (() -> Void)?
     var onAnswer: ((PendingQuestion, String) -> Void)?
+    var onDismiss: ((PendingQuestion) -> Void)?
     var quick: QuickSettings
     /// Where the "/" menu is read from; nil offers none.
     var commandScope: PhoneModel.CommandScope?
@@ -118,8 +119,8 @@ struct ComposerView<Above: View>: View {
             if let warning = usage?.warning {
                 UsageWarningRow(warning: warning, onOpen: quick.onUsage) { model.send(.dismissUsageWarning(warning.key)) }
             }
-            if let question, let onAnswer {
-                QuestionPromptView(question: question, refused: returned?.answer != nil ? returned?.id : nil, onSubmit: { onAnswer(question, $0) })
+            if let question, let onAnswer, let onDismiss {
+                QuestionPromptView(question: question, refused: returned?.answer != nil ? returned?.id : nil, onSubmit: { onAnswer(question, $0) }, onDismiss: { onDismiss(question) })
                     .id("\(question.runId)|\(question.requestId)|\(question.questionId)")
                     .fitsShortScreens()
             }
@@ -710,8 +711,8 @@ struct ComposerView<Above: View>: View {
 }
 
 extension ComposerView where Above == EmptyView {
-    init(model: PhoneModel, draftKey: String, running: Bool, settings: MobileThreadSettings, question: PendingQuestion?, returned: ComposerReturned?, onSend: @escaping (String, [String]) -> Void, onSteer: ((String, [String]) -> Void)?, onStop: (() -> Void)?, onAnswer: ((PendingQuestion, String) -> Void)?, quick: QuickSettings, commandScope: PhoneModel.CommandScope?) {
-        self.init(model: model, draftKey: draftKey, running: running, settings: settings, question: question, returned: returned, onSend: onSend, onSteer: onSteer, onStop: onStop, onAnswer: onAnswer, quick: quick, commandScope: commandScope) { EmptyView() }
+    init(model: PhoneModel, draftKey: String, running: Bool, settings: MobileThreadSettings, question: PendingQuestion?, returned: ComposerReturned?, onSend: @escaping (String, [String]) -> Void, onSteer: ((String, [String]) -> Void)?, onStop: (() -> Void)?, onAnswer: ((PendingQuestion, String) -> Void)?, onDismiss: ((PendingQuestion) -> Void)?, quick: QuickSettings, commandScope: PhoneModel.CommandScope?) {
+        self.init(model: model, draftKey: draftKey, running: running, settings: settings, question: question, returned: returned, onSend: onSend, onSteer: onSteer, onStop: onStop, onAnswer: onAnswer, onDismiss: onDismiss, quick: quick, commandScope: commandScope) { EmptyView() }
     }
 }
 
@@ -1107,21 +1108,24 @@ struct SettingsTray: View {
     }
 }
 
-/// A question the agent asked: pick an option, or type an answer. Typing stays local until sent.
+/// A question the agent asked: pick an option, type an answer, or dismiss it. Typing stays local until sent.
 struct QuestionPromptView: View {
     var question: PendingQuestion
     var refused: String?
     var onSubmit: (String) -> Void
+    var onDismiss: () -> Void
     @Environment(\.palette) private var palette
     @State private var answer: String
     @State private var typed = false
     @State private var submitting = false
+    @State private var dismissing = false
     @State private var released: String?
 
-    init(question: PendingQuestion, refused: String?, onSubmit: @escaping (String) -> Void) {
+    init(question: PendingQuestion, refused: String?, onSubmit: @escaping (String) -> Void, onDismiss: @escaping () -> Void) {
         self.question = question
         self.refused = refused
         self.onSubmit = onSubmit
+        self.onDismiss = onDismiss
         _answer = State(initialValue: question.answer ?? "")
         _released = State(initialValue: refused)
     }
@@ -1130,12 +1134,29 @@ struct QuestionPromptView: View {
         !typed && question.options.contains(where: { $0.label == answer }) ? answer : nil
     }
 
-    private var unavailable: Bool { submitting || question.submitting == true }
+    private var unavailable: Bool { submitting || dismissing || question.submitting == true }
 
     var body: some View {
         let empty = answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let sending = unavailable && !dismissing
         VStack(alignment: .leading, spacing: Space.m) {
-            CardHead(symbol: "questionmark.bubble.fill", caption: (question.header.isEmpty ? "Question" : question.header) + (question.blocking ? " · Waiting for you" : " · Still working"), title: question.question)
+            HStack(alignment: .top, spacing: 0) {
+                CardHead(symbol: "questionmark.bubble.fill", caption: (question.header.isEmpty ? "Question" : question.header) + (question.blocking ? " · Waiting for you" : " · Still working"), title: question.question)
+                Button {
+                    guard !unavailable else { return }
+                    dismissing = true
+                    onDismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(palette.muted)
+                        .frame(width: 44, height: 32)
+                        .minimumTapTarget()
+                }
+                .buttonStyle(.target)
+                .disabled(unavailable)
+                .accessibilityLabel("Dismiss question")
+            }
             if !question.options.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
@@ -1188,7 +1209,7 @@ struct QuestionPromptView: View {
                 submitting = true
                 onSubmit(text)
             } label: {
-                ActionLabel(title: unavailable ? "Sending…" : "Send Answer", busy: unavailable, enabled: !empty || unavailable)
+                ActionLabel(title: sending ? "Sending…" : "Send Answer", busy: sending, enabled: !empty || sending)
             }
             .buttonStyle(.press)
             .disabled(unavailable || empty)
@@ -1199,6 +1220,7 @@ struct QuestionPromptView: View {
             if let next, next != released {
                 released = next
                 submitting = false
+                dismissing = false
             }
         }
     }

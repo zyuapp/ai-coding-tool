@@ -9,6 +9,8 @@ export type RunControlCommand =
   | { type: "run.compact"; taskId?: string }
   | { type: "question.set-answer"; taskId: string; runId: string; requestId: string; questionId: string; text: string }
   | { type: "question.answer"; taskId: string; runId: string; requestId: string; questionId: string; text?: string }
+  /** Declines a question, so the agent goes on without an answer to it. */
+  | { type: "question.dismiss"; taskId: string; runId: string; requestId: string; questionId: string }
   | { type: "run.decide"; allow: boolean; taskId: string; runId: string; approvalId: string }
   /** Kills one process the run left running, without ending the run. */
   | { type: "run.stop-process"; taskId?: string; processId: string }
@@ -30,8 +32,10 @@ const decides: phone.PhoneRule = (command) => phone.isString(command.taskId) && 
 
 const stopsProcess: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.processId);
 
-const answers: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.runId)
-  && phone.isString(command.requestId) && phone.isString(command.questionId)
+const addressesQuestion: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.runId)
+  && phone.isString(command.requestId) && phone.isString(command.questionId);
+
+const answers: phone.PhoneRule = (command) => addressesQuestion(command)
   && (command.text === undefined || phone.isString(command.text, phone.MAX_PROMPT_LENGTH)) && command.attachments === undefined;
 
 export const runControlCommands = {
@@ -40,6 +44,7 @@ export const runControlCommands = {
   "run.compact": { fields: { taskId: optionalText }, at: "thread" },
   "question.set-answer": { fields: { taskId: text, runId: text, requestId: text, questionId: text, text }, at: "thread" },
   "question.answer": { fields: { taskId: text, runId: text, requestId: text, questionId: text, text: optionalText }, at: "thread", phone: answers },
+  "question.dismiss": { fields: { taskId: text, runId: text, requestId: text, questionId: text }, at: "thread", phone: addressesQuestion },
   "run.decide": { fields: { allow: boolean, taskId: text, runId: text, approvalId: text }, at: "thread", phone: decides },
   "run.stop-process": { fields: { taskId: optionalText, processId: text }, at: "thread", phone: stopsProcess },
   "limit.resume": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },

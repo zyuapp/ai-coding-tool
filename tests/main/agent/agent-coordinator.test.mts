@@ -693,6 +693,35 @@ test("questions collect answers independently of approvals and reject stale or d
   coordinator.cancel("task", "run");
 });
 
+test("a dismissed question settles its request on the answers the others were given, or on none", async () => {
+  const provider = new FakeProvider();
+  const events: AgentEvent[] = [];
+  const coordinator = new RunCoordinator(provider, (event) => events.push(event));
+  coordinator.start(base("task", "run"));
+  const request = { blocking: true, questions: [
+    { id: "region", header: "Region", question: "Which region?", options: [] },
+    { id: "color", header: "Color", question: "Which color?", options: [] },
+  ] };
+  const requestIds = () => events.flatMap((event) => event.type === "question.requested" ? [event.requestId] : []);
+  const partial = provider.runs[0].input.askQuestion(request);
+  const [first] = requestIds();
+  assert.equal(coordinator.dismissQuestion("task", "old", first, "region"), false);
+  assert.equal(coordinator.dismissQuestion("task", "run", first, "region"), true);
+  assert.ok(events.some((event) => event.type === "question.closed" && event.questionId === "region"));
+  assert.equal(coordinator.dismissQuestion("task", "run", first, "region"), false);
+  assert.equal(coordinator.answerQuestion("task", "run", first, "region", "Chicago"), false);
+  assert.equal(coordinator.answerQuestion("task", "run", first, "color", "Blue"), true);
+  assert.deepEqual({ ...await partial }, { color: "Blue" });
+
+  const whole = provider.runs[0].input.askQuestion(request);
+  const second = requestIds()[1];
+  coordinator.dismissQuestion("task", "run", second, "region");
+  coordinator.dismissQuestion("task", "run", second, "color");
+  assert.equal(await whole, null);
+  assert.ok(events.some((event) => event.type === "question.closed" && event.requestId === second && event.questionId === undefined));
+  coordinator.cancel("task", "run");
+});
+
 test("withdrawal, cancellation, and unattended deadlines close outstanding questions", async () => {
   const provider = new FakeProvider();
   const events: AgentEvent[] = [];

@@ -86,6 +86,7 @@ const DockSideChatTab = memo(function DockSideChatTab({ chat, dispatch, attachme
           notice: (message) => void dispatch({ type: "attachments.notice", taskId: chat.id, message }),
         }}
         onAnswerQuestion={(question) => void dispatch({ type: "question.answer", taskId: chat.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId })}
+        onDismissQuestion={(question) => void dispatch({ type: "question.dismiss", taskId: chat.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId })}
         onQuestionAnswerChange={(question, text) => void dispatch({ type: "question.set-answer", taskId: chat.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId, text })}
         chat={chat}
         favoriteModels={favoriteModels}
