@@ -981,7 +981,9 @@ struct SettingsTray: View {
                         .tint(palette.accent)
                     if !skillQuery.isEmpty {
                         Button { skillQuery = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(palette.quiet)
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(palette.quiet)
+                                .minimumTapTarget()
                         }
                         .buttonStyle(.target)
                         .accessibilityLabel("Clear search")

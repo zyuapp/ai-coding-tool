@@ -196,6 +196,7 @@ private struct SectionHeading: View {
                             .transition(.pop)
                             .accessibilityLabel(mark == .needsYou ? "Needs you" : "Unread")
                     }
+                    Spacer(minLength: 0)
                 }
                 .frame(minHeight: 32)
                 .contentShape(Rectangle())
@@ -203,7 +204,6 @@ private struct SectionHeading: View {
             .buttonStyle(.target)
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(open ? "Expanded" : "Collapsed")
-            Spacer(minLength: Space.s)
             if let onDismissAll {
                 Button("Dismiss All", action: onDismissAll)
                     .font(.footnote.weight(.semibold))
