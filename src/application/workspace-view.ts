@@ -2,9 +2,8 @@ import { sideChatView, threadTabView, type SideChatView, type ThreadTabView } fr
 import { worktreeMenuView, type WorktreeMenuState } from "./worktree-menu.js";
 import type { ApprovalView } from "./thread-run-state.js";
 import { runStatus, threadBusy } from "./run-record.js";
-import { threadActivity, threadLists, waitingOn } from "./thread-activity.js";
+import { waitingOn } from "./thread-activity.js";
 import { compactableSession, reviewableSession } from "./session-operations.js";
-import { sidebarLists } from "./sidebar-lists.js";
 import { worktreeChoices } from "./worktree-choices.js";
 import type { MobileWorktreeChoice } from "../contracts/mobile.js";
 import { effortRoleOf, type OverviewFolds } from "../domain/coordination.js";
@@ -114,12 +113,11 @@ function waitView(state: WorkspaceState, currentThread: Thread | undefined, runn
 }
 
 /**
- * The threads ⌘1 through ⌘9 reach, read straight from state so each keystroke follows the current
- * visible order.
+ * The threads ⌘1 through ⌘9 reach, read straight from state so each keystroke follows the rows the
+ * sidebar draws, a paired computer's among them.
  */
 export function threadSlots(state: WorkspaceState): string[] {
-  const { ranked, blocked } = threadActivity(state);
-  return sidebarLists(state, state.projects, threadLists(state).visibleThreads, ranked, blocked).threadSlots;
+  return workspaceViewCollections(state).lists.threadSlots;
 }
 
 const NO_OVERVIEW_FOLDS: OverviewFolds = {};

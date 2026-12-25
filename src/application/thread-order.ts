@@ -2,17 +2,17 @@ import type { ThreadDropTarget } from "../domain/project.js";
 import type { Thread } from "../domain/thread.js";
 import { wantsAttention } from "../domain/attention.js";
 import { coordinatedThreadIds } from "../domain/coordination.js";
-import type { SidebarSections } from "../domain/sidebar.js";
+import { SIDEBAR_SECTIONS, type SidebarSection, type SidebarSections } from "../domain/sidebar.js";
 import type { ThreadHost } from "./computers.js";
 
 /**
  * Every order a thread list is drawn in lives here: {@link orderThreads} where the user put each row,
- * {@link recentFirst} newest `rankedAt` first, and Snoozed's next to wake first. Lists take one of
+ * {@link recentFirst} newest `rankedAt` first, Pinned's oldest pin first, and Snoozed's next to wake first. Lists take one of
  * these rather than sorting threads themselves, so no row moves while its run speaks.
  */
 
-/** The activity sidebar's lists, in the order they are drawn. */
-export type ActivitySections = Record<"priority" | "running" | "threads" | "snoozed", Thread[]>;
+/** The threads in each of the sidebar's lists. */
+export type ActivitySections = Record<SidebarSection, Thread[]>;
 
 /** Newest `rankedAt` first, in a new array. */
 export function recentFirst(threads: readonly Thread[]): Thread[] {
@@ -23,16 +23,19 @@ export function recentFirst(threads: readonly Thread[]): Thread[] {
  * Ranks threads by what wants the user rather than by where they live. A thread leads when it is
  * blocked on the user, or when it is idle and its last run left a verdict or a run found something;
  * a thread still working belongs among the runs however it ended last time. Reviewers stay in Threads
- * unless blocked on the user. A snoozed thread waits in Snoozed, the next to wake first. Every thread
- * appears once. Running holds its rows where the user put them.
+ * unless blocked on the user. A snoozed thread waits in Snoozed, the next to wake first. A pinned thread
+ * stays in Pinned whatever it is doing, a new pin last. Every thread appears once. Running holds its rows where the user put them.
  */
 export function activitySections(threads: Thread[], busy: Set<string>, blocked: Set<string>): ActivitySections {
+  const pinned: Thread[] = [];
   const priority: Thread[] = [];
   const running: Thread[] = [];
   const settled: Thread[] = [];
   const snoozed: Thread[] = [];
   for (const thread of threads) {
-    if (thread.snoozedUntil !== undefined) {
+    if (thread.pinnedAt !== undefined) {
+      pinned.push(thread);
+    } else if (thread.snoozedUntil !== undefined) {
       snoozed.push(thread);
     } else if (blocked.has(thread.id)) {
       priority.push(thread);
@@ -45,6 +48,7 @@ export function activitySections(threads: Thread[], busy: Set<string>, blocked: 
     }
   }
   return {
+    pinned: pinned.sort((left, right) => left.pinnedAt! - right.pinnedAt!),
     priority: recentFirst(priority),
     running: orderThreads(running),
     threads: recentFirst(settled),
@@ -127,8 +131,6 @@ export function moveThread(threads: Thread[], threadId: string, target: ThreadDr
   });
 }
 
-const ACTIVITY_ORDER = ["priority", "running", "threads", "snoozed"] as const;
-
 /**
  * The threads a digit reaches: the first nine rows the sidebar draws, top to bottom. A folded
  * section draws no rows, so the threads under it have no shortcut slot.
@@ -141,6 +143,6 @@ export function slotThreadIds(sections: SidebarSections, activityThreads: Activi
       ids.push(thread.id);
     }
   };
-  for (const section of ACTIVITY_ORDER) if (sections[section]) take(activityThreads[section]);
+  for (const section of SIDEBAR_SECTIONS) if (sections[section]) take(activityThreads[section]);
   return ids;
 }

@@ -21,6 +21,12 @@ extension MobileThreadHistory {
     var end: Int { start + messages.count }
 }
 
+extension MobileActivity {
+    /// The rows the user pinned, which `threads` carries ahead of its own.
+    var pinned: [MobileThreadEntry] { threads.filter { $0.pinned == true } }
+    var unpinned: [MobileThreadEntry] { threads.filter { $0.pinned != true } }
+}
+
 extension MobileMember {
     /// Whether the phone can open it: one on this computer, or one elsewhere whose computer is reachable.
     var openable: Bool { computer == nil || online == true }

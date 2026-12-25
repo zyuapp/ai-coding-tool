@@ -213,6 +213,16 @@ test("a thread's role is set when it starts, changed later, or taken off", async
   assert.match(textOf(cleared), /^Took the role off /);
 });
 
+test("a thread is pinned or unpinned by the one tool, the caller's own when none is named", async () => {
+  const bridge = fakeBridge();
+  const pinned = await toolNamed(bridge, "pin_thread").handler({ threadId: "task-2", pinned: true }, {});
+  assert.deepEqual(bridge.calls.at(-1), ["command", { type: "task.set-pinned", taskId: "task-2", pinned: true }]);
+  assert.match(textOf(pinned), /^Pinned /);
+  const unpinned = await toolNamed(bridge, "pin_thread").handler({ pinned: false }, {});
+  assert.deepEqual(bridge.calls.at(-1), ["command", { type: "task.set-pinned", pinned: false }]);
+  assert.match(textOf(unpinned), /^Unpinned /);
+});
+
 test("waiting reports what the thread said, or that it is still going", async () => {
   const bridge = fakeBridge();
 

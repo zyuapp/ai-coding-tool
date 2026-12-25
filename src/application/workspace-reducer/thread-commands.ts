@@ -8,7 +8,7 @@ import { leadsDiscarded } from "./coordination-remote.js";
 import { cancelling, fileThread } from "./run-queue.js";
 import { runDismissedIn, runsOf } from "./run-edits.js";
 import { now, targetId } from "./shared.js";
-import { coordinatorAskRefusal } from "./errors.js";
+import { coordinatorAskRefusal, PIN_ARCHIVED_ERROR, PIN_MEMBER_ERROR, PIN_SIDE_CHAT_ERROR } from "./errors.js";
 import { allReadIn, dismissedIn, editThread, engineSwitchedIn, forkedIn, movedInListIn, removedIn, restoredIn, roleSetIn, rowReadIn, threadsOf, unsnoozedIn, verdictCollectedIn } from "./thread-edits.js";
 import { draftChoiceIn, draftRoleIn, freshDraftIn, landed, navigationOf, offThreadIn, onListedThreadIn, selected } from "./thread-select.js";
 import type { WorkspaceEffect, WorkspaceInput } from "./types.js";
@@ -27,7 +27,7 @@ import { threadActivity, threadLists } from "../thread-activity.js";
 import { hasUnreadAttention, wantsAttention } from "../../domain/attention.js";
 import { archivePromptIn, archivePromptView, dialogsOf, forkNameIn, menuIn } from "../workspace-dialogs.js";
 import { clampTitle, forkTitle, type Thread, type ThreadCore } from "../../domain/thread.js";
-import { effortRoleOf } from "../../domain/coordination.js";
+import { coordinatedThreadIds, effortRoleOf } from "../../domain/coordination.js";
 import { isSnoozeHours } from "../../domain/thread-snooze.js";
 import { pauseCancelled } from "../limit-pauses.js";
 import { capabilitiesFor, defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, modelHasEffort, threadModel, type AgentEngine, type AgentModel, type EngineId } from "../../domain/agent-engine.js";
@@ -40,7 +40,7 @@ import { catalogOf } from "../state/engines.js";
 type ThreadStep = Step<ThreadCore>;
 
 export const THREAD_COMMAND_INPUTS = [
-  "task.new", "task.select", "task.dismiss", "task.dismiss-all", "task.read-all", "task.result-collected", "task.seen", "task.archive", "task.snooze", "task.unsnooze", "snoozes.elapsed", "task.restore",
+  "task.new", "task.select", "task.dismiss", "task.dismiss-all", "task.read-all", "task.result-collected", "task.seen", "task.archive", "task.set-pinned", "task.snooze", "task.unsnooze", "snoozes.elapsed", "task.restore",
   "task.clear-archive", "task.rename", "task.set-role", "title.suggested", "task.fork", "view.fork-name", "view.archive-prompt", "task.move", "task.set-policy", "task.set-model",
   "task.set-effort", "task.set-fast-mode"
 ] as const;
@@ -172,7 +172,7 @@ function readAll(state: WorkspaceState, localOnly = false): ThreadStep {
 function archiveThread(state: WorkspaceState, taskId: string): ThreadStep {
   const active = state.activeRuns[taskId];
   const dock = dockFor(state, taskId);
-  const filing: ThreadStep = { edits: [editThread(threadsOf<ThreadCore>(state), taskId, () => ({ archivedAt: now() })), offThreadIn(navigationOf(state), taskId)] };
+  const filing: ThreadStep = { edits: [editThread(threadsOf<ThreadCore>(state), taskId, () => ({ archivedAt: now(), pinnedAt: undefined })), offThreadIn(navigationOf(state), taskId)] };
   const shown = frontDock(afterward(state, filing)).owner === taskId ? dock.tab : null;
   const browsing = state.sideChats.some((chat) => chat.sourceThreadId === taskId && state.activeRuns[chat.id]);
   const closed = new Set(browsing ? [] : dock.browserTabs.filter((tab) => tab.id !== shown).map((tab) => tab.id));
@@ -223,6 +223,18 @@ export function newThread(state: WorkspaceState, projectIdNamed?: string, worktr
   };
 }
 
+/** Pins a thread that has a row of its own, last in Pinned and awake if it was snoozed, or takes its pin off. */
+function pinThread(state: WorkspaceState, taskId: string, pinned: boolean): ThreadStep {
+  const thread = state.threads.find((item) => item.id === taskId);
+  if (!thread || (thread.pinnedAt !== undefined) === pinned) return {};
+  if (pinned) {
+    if (thread.archivedAt !== undefined) return { refusal: PIN_ARCHIVED_ERROR };
+    if (sideChatIds(state).has(taskId)) return { refusal: PIN_SIDE_CHAT_ERROR };
+    if (coordinatedThreadIds(state.threads).has(taskId)) return { refusal: PIN_MEMBER_ERROR };
+  }
+  return { edits: [editThread(threadsOf<ThreadCore>(state), taskId, () => pinned ? { pinnedAt: now(), snoozedUntil: undefined } : { pinnedAt: undefined })], closesMenu: true };
+}
+
 /** A refusal shown where the window shows errors that answers nothing, so the input it came with still succeeds. */
 function shownNotAnswered(state: WorkspaceState, step: ThreadStep): ThreadStep {
   const { refusal, result: _result, ...shown } = step;
@@ -233,6 +245,9 @@ export function reduceThreadCommands(state: WorkspaceState, input: ThreadCommand
   switch (input.type) {
     case "snoozes.elapsed":
       return {};
+
+    case "task.set-pinned":
+      return input.taskId ? pinThread(state, input.taskId, input.pinned) : {};
 
     case "task.snooze": {
       if (!isSnoozeHours(input.hours) || !priorityThreads(state).some((thread) => thread.id === input.taskId)) return {};

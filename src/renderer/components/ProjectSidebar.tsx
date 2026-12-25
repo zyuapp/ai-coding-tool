@@ -66,6 +66,7 @@ export type ProjectSidebarProps = {
   onArchiveThread: (threadId: string) => void;
   /** Takes the dot off one thread, and off every thread carrying one. */
   onDismissThread: (threadId: string) => void;
+  onSetPinned: (threadId: string, pinned: boolean) => void;
   onSnoozeThread: (threadId: string, hours: SnoozeHours) => void;
   onUnsnoozeThread: (threadId: string) => void;
   /** Takes the dot off every thread in Priority, or only off those in `projectId`. */
@@ -128,6 +129,7 @@ export const ProjectSidebar = memo(function ProjectSidebar({
   onSelectThread,
   onArchiveThread,
   onDismissThread,
+  onSetPinned,
   onSnoozeThread, onUnsnoozeThread,
   onDismissAll,
   onRenameThread,
@@ -158,6 +160,7 @@ export const ProjectSidebar = memo(function ProjectSidebar({
     onSelectThread,
     onArchiveThread,
     onDismissThread,
+    onSetPinned,
     onSnoozeThread,
     onUnsnoozeThread,
     onRenameThread, onMoveThread,

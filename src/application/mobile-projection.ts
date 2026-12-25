@@ -1,6 +1,6 @@
 import type { QueuedMessage, WorkspaceState } from "./workspace-state.js";
 import { deriveView } from "./workspace-view.js";
-import { clipText, labelOf, threadSummaries, threadTranscript } from "./thread-projection.js";
+import { clipText, labelOf, threadSummaries, threadSummary, threadTranscript } from "./thread-projection.js";
 import { projectName } from "../domain/project.js";
 import type { Thread } from "../domain/thread.js";
 import { hasUnreadAttention, newestUnreadFinding } from "../domain/attention.js";
@@ -18,7 +18,7 @@ import { NEW_THREAD_DRAFT } from "./state/composer.js";
 import { attachmentSendFor } from "./composer-attachments.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
 import { describeToolCall } from "../domain/tool-call.js";
-import { deliveryLabel, isCoordinator } from "../domain/coordination.js";
+import { coordinatedThreadIds, deliveryLabel, isCoordinator } from "../domain/coordination.js";
 import type { CoordinationDecisionView, ProposalView } from "./coordination-view.js";
 import { ARCHIVE_RETENTION_MS } from "../domain/thread-retention.js";
 import type { ConversationMessage } from "../domain/conversation.js";
@@ -178,6 +178,10 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
   const home = sight && selectedComputer(shown) ? deriveView({ ...state, computers: { ...state.computers, active: null } }) : view;
   const here = { working: home.runningThreadIds, blocked: home.blockedThreadIds, ranked: workspaceViewCollections(state).everyRanked };
   const summaries = threadSummaries(state, { scope: { kind: "all" }, limit: MOBILE_THREAD_LIMIT }, at);
+  /** A pinned thread is listed however long ago it last spoke. */
+  const recent = new Set(summaries.map((summary) => summary.id));
+  for (const thread of workspaceViewCollections(state).visibleThreads) if (thread.pinnedAt !== undefined && !recent.has(thread.id)) summaries.push(threadSummary(state, thread));
+  const members = coordinatedThreadIds(state.threads);
   const threadsById = new Map(state.threads.map((thread) => [thread.id, thread]));
   const projectsById = new Map(state.projects.map((project) => [project.id, project]));
   const entries = new Map<string | null, MobileThreadEntry[]>();
@@ -208,7 +212,9 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
       ...(thread?.outcome ? { outcome: thread.outcome } : {}),
       ...(headline !== null ? { headline } : {}),
       ...(waiting !== null ? { waiting: true as const } : {}),
-      attention: Boolean(roster?.dismissable),
+      /** Dismissing is for Priority, which a pinned row never waits in. */
+      attention: summary.pinned !== true && Boolean(roster?.dismissable),
+      ...(members.has(summary.id) ? {} : { pinned: summary.pinned === true }),
       ...(thread?.snoozedUntil !== undefined ? { snoozedUntil: thread.snoozedUntil } : {}),
     };
     entries.get(key)?.push(entry) ?? entries.set(key, [entry]);
@@ -289,7 +295,7 @@ function projectMobileActivity(state: WorkspaceState, here: Pick<ThreadActivity,
   const { sections } = ownCoordinationSections(state, listed, here, state.computers.paired);
   const rows = (threads: Thread[]) => threads.flatMap((thread) => entriesById.get(thread.id) ?? []);
   const snoozable = (entry: MobileThreadEntry): MobileThreadEntry => ({ ...entry, snoozable: true });
-  return { priority: rows(sections.priority).map(snoozable), running: rows(sections.running), threads: rows(sections.threads), snoozed: rows(sections.snoozed) };
+  return { priority: rows(sections.priority).map(snoozable), running: rows(sections.running), threads: rows([...sections.pinned, ...sections.threads]), snoozed: rows(sections.snoozed) };
 }
 
 /** The desktop's family in both faces, so a phone on "auto" can pick its own without asking. */

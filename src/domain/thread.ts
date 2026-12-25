@@ -61,6 +61,8 @@ export type ThreadCore = {
    * a run starts, and a run ends, never while a run speaks, so a working thread holds its place.
    */
   rankedAt: number;
+  /** When the user pinned it, which holds it in Pinned, oldest pin first, whatever its runs do. */
+  pinnedAt?: number;
   /** Temporarily files this thread under Threads, preserving everything that needs attention. */
   snoozedUntil?: number;
   /** Absent on threads written before they were timestamped; {@link threadCreatedAt} fills those in. */

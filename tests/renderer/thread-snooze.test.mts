@@ -57,7 +57,7 @@ test("snooze is offered on approval rows and gated by the actual section", async
     const [openMenu, onSetOpenMenu] = useState<string | null>(null);
     return renderProjectSidebar({
       openMenu, onSetOpenMenu,
-      activityThreads: { priority: [asked], running: [busy], threads: [], snoozed: [] },
+      activityThreads: { pinned: [], priority: [asked], running: [busy], threads: [], snoozed: [] },
       blockedThreadIds: new Set([asked.id]), runningThreadIds: new Set([asked.id, busy.id]),
       onSnoozeThread: (id, hours) => { snoozed = { id, hours }; },
     });

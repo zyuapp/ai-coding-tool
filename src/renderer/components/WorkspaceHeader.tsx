@@ -36,6 +36,7 @@ type WorkspaceHeaderProps = {
   onRenameThread: (threadId: string, title: string) => void;
   onForkThread: (threadId: string, worktree: boolean) => void;
   onArchiveThread: (threadId: string) => void;
+  onSetPinned: (threadId: string, pinned: boolean) => void;
   onSetThreadRole: (threadId: string, role: ThreadRole | null) => void;
   /** The coordinators on the computer holding the thread, which are the only ones that can take it. */
   coordinators: readonly Thread[];
@@ -52,7 +53,7 @@ type WorkspaceHeaderProps = {
   onChooseFolder: () => void;
 };
 
-function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onSetOpenMenu, onRenameThread, onForkThread, onArchiveThread, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll }: Pick<WorkspaceHeaderProps, "currentThread" | "folder" | "folderLabel" | "host" | "openMenu" | "onSetOpenMenu" | "onRenameThread" | "onForkThread" | "onArchiveThread" | "onSetThreadRole" | "coordinators" | "onSetCoordinator" | "notifications" | "onSetMuted" | "stoppable" | "onStopAll">) {
+function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onSetOpenMenu, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll }: Pick<WorkspaceHeaderProps, "currentThread" | "folder" | "folderLabel" | "host" | "openMenu" | "onSetOpenMenu" | "onRenameThread" | "onForkThread" | "onArchiveThread" | "onSetPinned" | "onSetThreadRole" | "coordinators" | "onSetCoordinator" | "notifications" | "onSetMuted" | "stoppable" | "onStopAll">) {
   const name = useRenaming((threadId, value) => { if (value.trim()) onRenameThread(threadId, value); });
   return (
     <div className="thread-heading-line">
@@ -96,6 +97,7 @@ function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onS
           onRename: () => name.start(currentThread.id),
           onFork: (worktree) => onForkThread(currentThread.id, worktree),
           onArchive: () => onArchiveThread(currentThread.id),
+          onSetPinned: (pinned) => onSetPinned(currentThread.id, pinned),
           onSetRole: (role) => onSetThreadRole(currentThread.id, role),
           coordinators,
           onSetCoordinator: (coordinatorId) => onSetCoordinator(currentThread.id, coordinatorId),
@@ -109,7 +111,7 @@ function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onS
   );
 }
 
-export function WorkspaceHeader({ currentThread, folder, folderLabel, host, sidebarOpen, sessionPanelOpen, rightDockOpen, zen, workingSubagents, openMenu, canOpenFolder, apps, onListApps, onSetOpenMenu, onOpenInApp, onRenameThread, onForkThread, onArchiveThread, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll, onToggleSidebar, onToggleSessionPanel, onToggleRightDock, onChooseFolder }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({ currentThread, folder, folderLabel, host, sidebarOpen, sessionPanelOpen, rightDockOpen, zen, workingSubagents, openMenu, canOpenFolder, apps, onListApps, onSetOpenMenu, onOpenInApp, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll, onToggleSidebar, onToggleSessionPanel, onToggleRightDock, onChooseFolder }: WorkspaceHeaderProps) {
   const working = workingSubagents > 0 ? `${workingSubagents} ${workingSubagents === 1 ? "agent" : "agents"} working` : "";
   const openIn = { blocked: canOpenFolder ? null : "Worktree is still being created", apps, onListApps, onOpenInApp };
   return (
@@ -130,6 +132,7 @@ export function WorkspaceHeader({ currentThread, folder, folderLabel, host, side
             onRenameThread={onRenameThread}
             onForkThread={onForkThread}
             onArchiveThread={onArchiveThread}
+            onSetPinned={onSetPinned}
             onSetThreadRole={onSetThreadRole}
             coordinators={coordinators}
             onSetCoordinator={onSetCoordinator}

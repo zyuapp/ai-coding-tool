@@ -233,6 +233,14 @@ test("a dismiss naming no thread dismisses the caller's own, never the one on sc
   assert.equal(host.state().threads.find((thread) => thread.id === "shown")?.outcome, "finished");
 });
 
+test("a pin naming no thread pins the caller's own, and a listing marks it", async () => {
+  const host = driver(workspace({ threads: [task("caller"), task("shown")], currentId: "shown" }));
+  const pinned = await answerThreadRequest(host, { type: "thread.request", requestId: "r1", taskId: "caller", op: "command", command: { type: "task.set-pinned", pinned: true } });
+  assert.equal(pinned.ok, true);
+  const listed = await answerThreadRequest(host, { type: "thread.request", requestId: "r2", taskId: "caller", op: "list", project: "all" });
+  assert.deepEqual(listed.ok && (listed.result as { id: string; pinned?: true }[]).filter((thread) => thread.pinned).map((thread) => thread.id), ["caller"]);
+});
+
 test("only a coordinator and its threads report or raise decisions", async () => {
   const host = driver(workspace({ threads: [task("lead", { role: "coordinator" }), task("worker", { parentId: "lead" }), task("alone")] }));
   const alone = await answerThreadRequest(host, { type: "thread.request", requestId: "r1", taskId: "alone", op: "report", state: "done", summary: "Done" });

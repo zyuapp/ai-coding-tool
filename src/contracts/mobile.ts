@@ -70,13 +70,19 @@ export type MobileThreadEntry = {
   waiting?: true;
   /** Whether Dismiss files anything away from the row, by the desktop's own rule. */
   attention: boolean;
+  /** Whether the user pinned it, on a row that can be: one under a coordinator is not. Absent from older desktops, which cannot pin. */
+  pinned?: boolean;
   /** Set on a Priority row, which Snooze takes out of the list for a while. Absent from older desktops. */
   snoozable?: true;
   /** When a snoozed thread comes back, which Unsnooze brings forward. Absent from older desktops. */
   snoozedUntil?: number;
 };
 
-/** The list ranked by what wants the user, as the desktop's activity sidebar ranks it. */
+/**
+ * The list ranked by what wants the user, as the desktop's activity sidebar ranks it. Pinned rows lead
+ * `threads`, each marked `pinned`, so a phone from before pins still lists them; a newer one draws them
+ * in a section of their own.
+ */
 export type MobileActivity = {
   priority: MobileThreadEntry[];
   running: MobileThreadEntry[];

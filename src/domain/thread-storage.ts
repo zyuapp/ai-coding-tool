@@ -400,6 +400,7 @@ function isThreadBase(value: unknown): value is StoredThread {
     (value.findings === undefined || Array.isArray(value.findings) && value.findings.every(isAutomationFinding)) &&
     (value.lastFindingAt === undefined || finiteNumber(value.lastFindingAt)) &&
     (value.handledIssues === undefined || Array.isArray(value.handledIssues) && value.handledIssues.every((key: unknown) => nonEmptyString(key))) &&
+    (value.pinnedAt === undefined || finiteNumber(value.pinnedAt) && value.pinnedAt > 0) &&
     (value.snoozedUntil === undefined || finiteNumber(value.snoozedUntil) && value.snoozedUntil > 0) &&
     (value.resourceStop === undefined || isResourceStop(value.resourceStop)) &&
     (value.limitPause === undefined || isLimitPause(value.limitPause) && (value.limitPause.held ?? []).every(isHeldMessage)) &&

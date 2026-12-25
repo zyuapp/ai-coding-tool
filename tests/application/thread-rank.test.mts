@@ -95,7 +95,7 @@ test("a row says when its thread was ranked, not when it last spoke", async () =
   const working = task("task-a", { projectId: "project-1", rankedAt: ranked, messages: [{ id: "m", kind: "assistant", text: "Still reading.", at: new Date().setHours(14, 40, 0, 0) }] });
   const view = await mount(renderProjectSidebar({
     projects: [{ id: "project-1", root: "/work/api" }],
-    activityThreads: { priority: [], running: [], threads: [working], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [working], snoozed: [] },
   }));
   const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(ranked);
   assert.equal(query(view.container, ".task-row-text small").textContent, `api · ${time}`);

@@ -17,9 +17,10 @@ struct ThreadListScreen: View {
 
     /// The activity list's sections, in the order the desktop draws them.
     private static let sections = [
+        ActivitySection(key: \.pinned, id: "pinned", label: "Pinned"),
         ActivitySection(key: \.priority, id: "priority", label: "Priority"),
         ActivitySection(key: \.running, id: "running", label: "Running"),
-        ActivitySection(key: \.threads, id: "threads", label: "Threads"),
+        ActivitySection(key: \.unpinned, id: "threads", label: "Threads"),
         ActivitySection(key: \.snoozed, id: "snoozed", label: "Snoozed"),
     ]
 
@@ -372,6 +373,9 @@ struct ThreadRow: View {
             Section {
                 Button { model.dismiss(thread.id) } label: { Label("Dismiss", systemImage: "checkmark.circle") }
             }
+        }
+        if let pinned = thread.pinned {
+            Button { model.send(.taskSetPinned(taskId: thread.id, pinned: !pinned)) } label: { Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") }
         }
         if thread.snoozable == true {
             Menu {

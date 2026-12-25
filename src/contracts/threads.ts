@@ -60,6 +60,8 @@ export type ThreadSummary = {
   /** Set while the thread waits for its usage limit to lift; it counts as running until then. */
   pausedUntil?: number;
   archived: boolean;
+  /** Set while the user keeps it in Pinned, at the top of the sidebar. */
+  pinned?: true;
   createdAt: number;
   lastActivityAt: number;
   messageCount: number;

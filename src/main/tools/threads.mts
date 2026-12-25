@@ -153,6 +153,7 @@ function describe(thread: ThreadSummary, at: number) {
     `${thread.messageCount} messages`,
     ...(thread.attachmentCount ? [`${thread.attachmentCount} with images`] : []),
     `idle ${elapsed(Math.max(0, at - thread.lastActivityAt))}`,
+    ...(thread.pinned ? ["pinned"] : []),
     ...(thread.archived ? ["archived"] : []),
   ];
   return parts.join(" · ");
@@ -288,6 +289,19 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
     run: ({ bridge, now }, args) => report(async () => {
       const { thread } = await bridge.command({ type: "task.dismiss", ...(args.threadId ? { taskId: args.threadId } : {}) });
       return thread ? `Dismissed ${describe(thread, now())}` : "The thread was not dismissed.";
+    }),
+  }),
+  defineTool({
+    name: "pin_thread",
+    description: "Pin a thread to the top of the sidebar, where it stays whatever its runs do, or unpin it. list_threads marks pinned threads. Only pin or unpin when the user asked for it.",
+    input: {
+      threadId: z.string().min(1).max(MAX_ID_LENGTH).optional().describe("The thread's ID, an unambiguous prefix of it, or its exact title. Omit for this thread."),
+      pinned: z.boolean().describe("true pins the thread, false unpins it."),
+    },
+    readOnly: false,
+    run: ({ bridge, now }, args) => report(async () => {
+      const { thread } = await bridge.command({ type: "task.set-pinned", ...(args.threadId ? { taskId: args.threadId } : {}), pinned: args.pinned });
+      return thread ? `${args.pinned ? "Pinned" : "Unpinned"} ${describe(thread, now())}` : "The thread's pin was not changed.";
     }),
   }),
   defineTool({

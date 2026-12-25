@@ -270,6 +270,14 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(PhoneCommand.editQueued("t1", messageId: "q1").json, .object(["type": .string("task.edit-queued"), "taskId": .string("t1"), "messageId": .string("q1")]))
     }
 
+    func testPinnedRowsLeaveThreadsForTheirOwnSection() throws {
+        let row = { (id: String, pinned: String) in #"{"id":"\#(id)","title":"","projectId":null,"projectName":null,"status":"idle","lastActivityAt":1,"unread":false,"attention":false\#(pinned)}"# }
+        let json = #"{"threads":[\#(row("a", #","pinned":true"#)),\#(row("b", #","pinned":false"#)),\#(row("old", ""))],"priority":[],"running":[],"snoozed":[]}"#
+        let activity = try JSONDecoder().decode(MobileActivity.self, from: Data(json.utf8))
+        XCTAssertEqual(activity.pinned.map(\.id), ["a"])
+        XCTAssertEqual(activity.unpinned.map(\.id), ["b", "old"])
+    }
+
     func testSnoozeAndArchiveTravel() throws {
         let view = try snapshotView()
         XCTAssertNil(view.archived, "a computer too old to list its archive never says so")

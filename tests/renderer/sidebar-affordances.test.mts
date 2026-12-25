@@ -16,7 +16,7 @@ function menuItem(label: string) {
 }
 
 function listed(...threads: ReturnType<typeof task>[]) {
-  return { priority: [], running: [], threads, snoozed: [] };
+  return { pinned: [], priority: [], running: [], threads, snoozed: [] };
 }
 
 function Harness(props: Partial<ProjectSidebarProps>) {
@@ -276,7 +276,7 @@ test("a rail shows every mark a row carries, with status and engine at the right
 test("in Priority, Dismiss takes the engine's slot so the status mark stays in view, and the menu never repeats it", async () => {
   const dismissed: string[] = [];
   const view = await mount(React.createElement(Harness, {
-    activityThreads: { priority: [task("done", { outcome: "finished", outcomeUnread: true })], running: [task("busy")], threads: [], snoozed: [] },
+    activityThreads: { pinned: [], priority: [task("done", { outcome: "finished", outcomeUnread: true })], running: [task("busy")], threads: [], snoozed: [] },
     onDismissThread: (id) => { dismissed.push(id); },
   }));
   try {
@@ -333,7 +333,7 @@ test("an activity row holds its buttons without being one, is marked current whe
   const selected: string[] = [];
   const view = await mount(renderProjectSidebar({
     currentId: "open",
-    activityThreads: { priority: [], running: [], threads: [task("open"), task("other")], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [task("open"), task("other")], snoozed: [] },
     onSelectThread: (id) => { selected.push(id); },
   }));
   try {

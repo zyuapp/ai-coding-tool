@@ -46,14 +46,23 @@ function coordinationActions(dispatch: (input: WorkspaceInput) => Promise<void>)
   };
 }
 
+/** Which of the sidebar's lists a thread waits in. */
+function placementActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
+  return {
+    setPinned: (threadId: string, pinned: boolean) => dispatch({ type: "task.set-pinned", taskId: threadId, pinned }),
+    snoozeThread: (threadId: string, hours: SnoozeHours) => dispatch({ type: "task.snooze", taskId: threadId, hours }),
+    unsnoozeThread: (threadId: string) => dispatch({ type: "task.unsnooze", taskId: threadId }),
+    dismissThread: (threadId: string) => dispatch({ type: "task.dismiss", taskId: threadId }),
+    dismissAllThreads: (projectId: string | null) => dispatch({ type: "task.dismiss-all", ...(projectId ? { projectId } : {}) }),
+  };
+}
+
 /** The named shorthands the UI reaches for, each one a single command through the same door. */
 export function workspaceActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
   return {
     newThread: (projectId?: string, worktreeId?: string) => dispatch({ type: "task.new", ...(projectId ? { projectId } : {}), ...(worktreeId ? { worktreeId } : {}) }),
     openFolder: () => dispatch({ type: "project.open" }),
     selectThread: (threadId: string) => dispatch({ type: "task.select", taskId: threadId }),
-    snoozeThread: (threadId: string, hours: SnoozeHours) => dispatch({ type: "task.snooze", taskId: threadId, hours }),
-    unsnoozeThread: (threadId: string) => dispatch({ type: "task.unsnooze", taskId: threadId }),
     archiveThread: (threadId: string) => dispatch({ type: "view.archive-prompt", threadId }),
     restoreThread: (threadId: string) => dispatch({ type: "task.restore", taskId: threadId }),
     clearArchive: () => dispatch({ type: "task.clear-archive" }),
@@ -66,8 +75,6 @@ export function workspaceActions(dispatch: (input: WorkspaceInput) => Promise<vo
     editProject: (projectId: string, edit: { name?: string | null; root?: string }) => dispatch({ type: "project.edit", projectId, ...edit }),
     editProjectOpen: (projectId: string) => dispatch({ type: "view.edit-project", projectId }),
     editProjectClose: () => dispatch({ type: "view.edit-project", projectId: null }),
-    dismissThread: (threadId: string) => dispatch({ type: "task.dismiss", taskId: threadId }),
-    dismissAllThreads: (projectId: string | null) => dispatch({ type: "task.dismiss-all", ...(projectId ? { projectId } : {}) }),
     setSectionOpen: (section: SidebarSection, open: boolean) => dispatch({ type: "view.set-section-open", section, open }),
     setSubagentGroup: (group: SubagentGroup, open: boolean) => dispatch({ type: "view.set-subagent-group", group, open }),
     setTheme: (theme: string) => dispatch({ type: "view.set-theme", theme }),
@@ -170,6 +177,7 @@ export function workspaceActions(dispatch: (input: WorkspaceInput) => Promise<vo
     sendToSimulator: (udid: string, input: SimulatorInput) => dispatch({ type: "simulator.input", udid, input }),
     openFolderInApp: (appId: string) => dispatch({ type: "app.open-folder", appId }),
     ...noticeActions(dispatch),
+    ...placementActions(dispatch),
     ...coordinationActions(dispatch),
     closeTerminal: (terminalId: string) => dispatch({ type: "terminal.close", terminalId }),
     sendToTerminal: (terminalId: string, data: string) => dispatch({ type: "terminal.input", terminalId, data }),

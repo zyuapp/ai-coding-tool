@@ -209,7 +209,7 @@ export function App() {
             onSetOpenMenu={workspace.actions.setOpenMenu} apps={workspace.installedApps} onListApps={() => void workspace.actions.listApps()}
             onOpenInApp={(appId) => void workspace.actions.openFolderInApp(appId)}
             onRenameThread={workspace.actions.renameThread} onForkThread={workspace.actions.forkThread}
-            onArchiveThread={workspace.actions.archiveThread} onSetThreadRole={workspace.actions.setThreadRole}
+            onArchiveThread={workspace.actions.archiveThread} onSetPinned={workspace.actions.setPinned} onSetThreadRole={workspace.actions.setThreadRole}
             coordinators={workspace.coordinatorsByComputer.get(workspace.activeComputer?.id ?? null) ?? NO_COORDINATORS} onSetCoordinator={workspace.actions.setCoordinator}
             notifications={workspace.notifications} onSetMuted={workspace.actions.setMuted}
             stoppable={Boolean(workspace.currentThread && workspace.stoppableCoordinatorIds.has(workspace.currentThread.id))}

@@ -48,6 +48,7 @@ extension PhoneCommand {
         case taskSetEffort = "task.set-effort"
         case taskSetFastMode = "task.set-fast-mode"
         case taskSetModel = "task.set-model"
+        case taskSetPinned = "task.set-pinned"
         case taskSetPolicy = "task.set-policy"
         case taskSetRole = "task.set-role"
         case taskSetWorktree = "task.set-worktree"
@@ -100,6 +101,7 @@ extension PhoneCommand {
     static func taskSetEffort(taskId: String? = nil, engine: String, effort: String) -> PhoneCommand { PhoneCommand(.taskSetEffort, ["taskId": taskId.map { JSONValue.string($0) }, "engine": JSONValue.string(engine), "effort": JSONValue.string(effort)]) }
     static func taskSetFastMode(taskId: String? = nil, fastMode: Bool) -> PhoneCommand { PhoneCommand(.taskSetFastMode, ["taskId": taskId.map { JSONValue.string($0) }, "fastMode": JSONValue.bool(fastMode)]) }
     static func taskSetModel(taskId: String? = nil, engine: String, model: String? = nil) -> PhoneCommand { PhoneCommand(.taskSetModel, ["taskId": taskId.map { JSONValue.string($0) }, "engine": JSONValue.string(engine), "model": model.map { JSONValue.string($0) }]) }
+    static func taskSetPinned(taskId: String? = nil, pinned: Bool) -> PhoneCommand { PhoneCommand(.taskSetPinned, ["taskId": taskId.map { JSONValue.string($0) }, "pinned": JSONValue.bool(pinned)]) }
     static func taskSetPolicy(taskId: String? = nil, policy: String) -> PhoneCommand { PhoneCommand(.taskSetPolicy, ["taskId": taskId.map { JSONValue.string($0) }, "policy": JSONValue.string(policy)]) }
     static func taskSetRole(taskId: String? = nil, role: String?) -> PhoneCommand { PhoneCommand(.taskSetRole, ["taskId": taskId.map { JSONValue.string($0) }, "role": role.map { JSONValue.string($0) } ?? .null]) }
     static func taskSetWorktree(taskId: String? = nil, worktree: Bool) -> PhoneCommand { PhoneCommand(.taskSetWorktree, ["taskId": taskId.map { JSONValue.string($0) }, "worktree": JSONValue.bool(worktree)]) }

@@ -37,6 +37,10 @@ export function coordinatorAskRefusal(
   return subject.worktreeId !== undefined || creatingWorktree ? WORKTREE_COORDINATOR_ROLE_ERROR : undefined;
 }
 
+export const PIN_MEMBER_ERROR = "A thread under a coordinator is listed with it, so pin the coordinator instead.";
+export const PIN_SIDE_CHAT_ERROR = "A side chat has no row of its own to pin. Pin the thread holding it instead.";
+export const PIN_ARCHIVED_ERROR = "An archived thread can't be pinned. Restore it first.";
+
 /** What a thread's own report, decision or memory change is told when nothing was recorded. */
 export const NO_COORDINATOR = "This thread works under no coordinator, so there is no one to report to and nothing was recorded. Say it in your reply instead.";
 export const OUTSIDE_COORDINATION = "Only a coordinator and the threads working under it can raise decisions, so nothing was recorded. Ask the user in your reply instead.";

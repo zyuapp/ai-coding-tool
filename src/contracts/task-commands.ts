@@ -73,6 +73,8 @@ export type TaskCommand =
   | { type: "proposal.dismiss"; taskId: string; proposalId?: string; proposalIds?: string[] }
   /** Takes the dot off a thread, which is the only thing that does. Opening the thread only dims it. */
   | { type: "task.dismiss"; taskId?: string }
+  /** Holds a thread in Pinned, which no run moves it out of, or lets it go back among the others. */
+  | { type: "task.set-pinned"; taskId?: string; pinned: boolean }
   | { type: "task.snooze"; taskId: string; hours: SnoozeHours }
   /** Brings a snoozed thread back before its time. */
   | { type: "task.unsnooze"; taskId: string }
@@ -260,6 +262,8 @@ const answersDecision: phone.PhoneRule = (command) => phone.isString(command.tas
 const startsProposal: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.proposalId)
   && command.proposalIds === undefined && command.place === undefined;
 
+const pins: phone.PhoneRule = (command) => phone.isString(command.taskId) && typeof command.pinned === "boolean";
+
 const snoozes: phone.PhoneRule = (command) => phone.isString(command.taskId) && isSnoozeHours(command.hours);
 
 /** A thread or the draft made a coordinator or made plain again; only an agent says who asked. */
@@ -311,6 +315,7 @@ export const taskCommands = {
   "proposal.start": { fields: { taskId: text, proposalId: optionalText, proposalIds: optional(proposalIds), place: optional(proposalPlace) }, at: "thread", phone: startsProposal },
   "proposal.dismiss": { fields: { taskId: text, proposalId: optionalText, proposalIds: optional(proposalIds) }, at: "thread" },
   "task.dismiss": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: phone.namesThread },
+  "task.set-pinned": { fields: { taskId: optionalText, pinned: boolean }, at: "thread", agent: agentThread, phone: pins },
   "task.snooze": { fields: { taskId: text, hours: isSnoozeHours }, at: "thread", phone: snoozes },
   "task.unsnooze": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   /** The reducer itself carries this to the computers shown in the sidebar. */

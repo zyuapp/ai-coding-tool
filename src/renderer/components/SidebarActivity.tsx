@@ -100,6 +100,7 @@ function ProjectFilter({ projects, projectHosts, project, onSetProject, openMenu
 
 /** The sidebar's lists, top to bottom, with the heading each is drawn under. */
 const ACTIVITY_SECTIONS = [
+  { key: "pinned", label: "Pinned" },
   { key: "priority", label: "Priority" },
   { key: "running", label: "Running" },
   { key: "threads", label: "Threads" },
@@ -131,8 +132,8 @@ export function SidebarActivity({ activityThreads, sections, blockedThreadIds, t
       {(projectFilter.projects.length > 1 || projectFilter.project !== null) && <ProjectFilter {...projectFilter} />}
       {ACTIVITY_SECTIONS.map(({ key, label }) => {
         const threads = activityThreads[key];
-        /** Running and Snoozed only show while something is in them, so neither is ever a heading over nothing. */
-        if ((key === "running" || key === "snoozed") && threads.length === 0) return null;
+        /** Pinned, Running and Snoozed only show while something is in them, so none is ever a heading over nothing. */
+        if ((key === "pinned" || key === "running" || key === "snoozed") && threads.length === 0) return null;
         const dottedCount = key === "priority" ? dismissableRows(threads, threadsByCoordinator, blockedThreadIds).length : 0;
         return (
           <section className="activity-group" key={key}>

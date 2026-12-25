@@ -70,7 +70,7 @@ test("rows on a paired computer carry its name, and rows on one that cannot be r
   const elsewhere = task("elsewhere", { title: "Unreachable work" });
   const view = await mount(renderProjectSidebar({
     projects: [{ id: "remote-project", root: "/linux/app" }],
-    activityThreads: { priority: [], running: [], threads: [here, there, elsewhere], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [here, there, elsewhere], snoozed: [] },
     threadHosts: new Map([["there", linux], ["elsewhere", gone]]),
     projectHosts: new Map([["remote-project", linux]]),
     computerLinks: [{ id: "linux", name: "linux-box", host: "linux.tail.ts.net", status: "connected", error: null, pairedAt: 1 }],
@@ -211,7 +211,7 @@ test("the Priority view narrows to one project from its own list, naming the com
   const props = (activityProject: string | null, openMenu: string | null = null) => renderProjectSidebar({
     projects,
     projectHosts: new Map([["remote-api", linux]]),
-    activityThreads: { priority: [task("done", { projectId: "web", outcome: "finished" })], running: [], threads: [], snoozed: [] },
+    activityThreads: { pinned: [], priority: [task("done", { projectId: "web", outcome: "finished" })], running: [], threads: [], snoozed: [] },
     activityProject,
     openMenu,
     onSetActivityProject: (projectId) => picked.push(projectId),
@@ -245,7 +245,7 @@ test("an unreachable computer's row offers nothing: no rename, no menu", async (
   const here = task("here", { title: "Local work" });
   const elsewhere = task("elsewhere", { title: "Unreachable work" });
   const view = await mount(renderProjectSidebar({
-    activityThreads: { priority: [], running: [], threads: [here, elsewhere], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [here, elsewhere], snoozed: [] },
     threadHosts: new Map([["elsewhere", gone]]),
     computerLinks: [{ id: "old", name: "old-laptop", host: "old.tail.ts.net", status: "offline", error: "Timed out", pairedAt: 1 }],
     onSetOpenMenu: (menu) => menus.push(menu),
@@ -269,7 +269,7 @@ test("a row whose computer goes away takes back the menu it had open", async () 
   const menus: (string | null)[] = [];
   const elsewhere = task("elsewhere", { title: "Unreachable work" });
   const view = await mount(renderProjectSidebar({
-    activityThreads: { priority: [], running: [], threads: [elsewhere], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [elsewhere], snoozed: [] },
     threadHosts: new Map([["elsewhere", gone]]),
     computerLinks: [{ id: "old", name: "old-laptop", host: "old.tail.ts.net", status: "offline", error: "Timed out", pairedAt: 1 }],
     openMenu: "task:elsewhere",
@@ -288,7 +288,7 @@ test("a paired computer's thread offers to move under only that computer's coord
   const there = task("there", { title: "Linux thread" });
   const coordination = (byComputer: ReadonlyMap<string | null, readonly Thread[]>) => ({ threadsByCoordinator: new Map(), waitingLines: new Map(), coordinatorsByComputer: byComputer, onSetCoordinator() {}, notifications: true, onSetMuted() {}, stoppable: new Set<string>(), onStopAll() {} });
   const offered = async (byComputer: ReadonlyMap<string | null, readonly Thread[]>) => {
-    const view = await mount(renderProjectSidebar({ activityThreads: { priority: [], running: [], threads: [there], snoozed: [] }, threadHosts: new Map([["there", linux]]), computerLinks: [{ id: "linux", name: "linux", host: "linux.tail.ts.net", status: "connected", error: null, pairedAt: 1 }], openMenu: "task:there", sidebarCoordination: coordination(byComputer) }));
+    const view = await mount(renderProjectSidebar({ activityThreads: { pinned: [], priority: [], running: [], threads: [there], snoozed: [] }, threadHosts: new Map([["there", linux]]), computerLinks: [{ id: "linux", name: "linux", host: "linux.tail.ts.net", status: "connected", error: null, pairedAt: 1 }], openMenu: "task:there", sidebarCoordination: coordination(byComputer) }));
     const labels = [...dom.window.document.querySelectorAll("[role=menu] button")].map((item) => item.textContent ?? "");
     await view.unmount();
     return labels;

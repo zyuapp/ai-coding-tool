@@ -6,7 +6,7 @@ import type { Thread } from "../../../src/domain/thread.ts";
 import { task } from "../../application/workspace-reducer-fixtures.mts";
 
 function entries(thread: Thread, notifications = true, onSetMuted: (muted: boolean) => void = () => {}, stoppable = false, onStopAll: () => void = () => {}): MenuItem[] {
-  const menu: MenuEntry[] = threadMenuEntries(thread, { onRename: () => {}, onFork: () => {}, onArchive: () => {}, onSetRole: () => {}, coordinators: [], onSetCoordinator: () => {}, notifications, onSetMuted, stoppable, onStopAll });
+  const menu: MenuEntry[] = threadMenuEntries(thread, { onRename: () => {}, onFork: () => {}, onArchive: () => {}, onSetPinned: () => {}, onSetRole: () => {}, coordinators: [], onSetCoordinator: () => {}, notifications, onSetMuted, stoppable, onStopAll });
   return menu.filter((entry): entry is MenuItem => entry !== "separator");
 }
 
@@ -57,6 +57,6 @@ test("a thread a coordinator on another computer started moves out from under it
   const there = entries(task("far", { remoteLead })).find((entry) => entry.label.startsWith("Move out"));
   assert.equal(there?.label, "Move out of Planner");
   assert.deepEqual(there?.command, { type: "task.set-coordinator", taskId: "far", coordinatorId: null });
-  const menu = threadMenuEntries(task("far", { remoteLead }), { onRename: () => {}, onFork: () => {}, onArchive: () => {}, onSetRole: () => {}, coordinators: [task("lead", { role: "coordinator", title: "Lead here" })], onSetCoordinator: () => {}, notifications: true, onSetMuted: () => {}, stoppable: false, onStopAll: () => {} });
+  const menu = threadMenuEntries(task("far", { remoteLead }), { onRename: () => {}, onFork: () => {}, onArchive: () => {}, onSetPinned: () => {}, onSetRole: () => {}, coordinators: [task("lead", { role: "coordinator", title: "Lead here" })], onSetCoordinator: () => {}, notifications: true, onSetMuted: () => {}, stoppable: false, onStopAll: () => {} });
   assert.ok(menu.some((entry) => entry !== "separator" && entry.label === "Move out of Lead here"), "the coordinator's own computer names it as it is called there");
 });

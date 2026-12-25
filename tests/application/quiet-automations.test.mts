@@ -688,7 +688,7 @@ function sidebar(overrides: Partial<ProjectSidebarProps> = {}) {
     worktreeGroups: [],
     sidebarCoordination: { threadsByCoordinator: new Map(), waitingLines: new Map(), coordinatorsByComputer: new Map([[null, []]]), onSetCoordinator() {}, notifications: true, onSetMuted() {}, stoppable: new Set<string>(), onStopAll() {} },
     worktreeThreadIds: new Set<string>(),
-    activityThreads: { priority: [], running: [], threads: [], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [], snoozed: [] },
     threadHosts: new Map(),
     projectHosts: new Map(),
     computerLinks: [],
@@ -697,7 +697,7 @@ function sidebar(overrides: Partial<ProjectSidebarProps> = {}) {
     onSetComputerFilter() {},
     activityProject: null,
     onSetActivityProject() {},
-    sections: { priority: true, running: true, threads: true, snoozed: true },
+    sections: { pinned: true, priority: true, running: true, threads: true, snoozed: true },
     openMenu: null,
     settingsOpen: false,
     canGoBack: false,
@@ -705,7 +705,7 @@ function sidebar(overrides: Partial<ProjectSidebarProps> = {}) {
     onGoBack() {}, onGoForward() {},
     onNewThread() {}, onOpenFolder() {},
     onSetSectionOpen() {}, onSetOpenMenu() {},
-    onSelectThread() {}, onArchiveThread() {}, onRenameThread() {}, onDismissThread() {}, onSnoozeThread() {}, onUnsnoozeThread() {}, onDismissAll() {},
+    onSelectThread() {}, onArchiveThread() {}, onRenameThread() {}, onDismissThread() {}, onSetPinned() {}, onSnoozeThread() {}, onUnsnoozeThread() {}, onDismissAll() {},
     onMoveThread() {}, onForkThread() {}, onSetThreadRole() {}, onOpenSettings() {},
     appUpdate: { status: "idle" }, onDownloadUpdate() {}, onInstallUpdate() {},
     ...overrides,
@@ -717,13 +717,13 @@ test("a priority row says what was found rather than where it lives and when it 
     projectId: "project-1",
     findings: [{ id: "f1", headline: "Checkout is returning 5xx", at: 1 }],
   });
-  const view = await mount(sidebar({ activityThreads: { priority: [found], running: [], threads: [], snoozed: [] } }));
+  const view = await mount(sidebar({ activityThreads: { pinned: [], priority: [found], running: [], threads: [], snoozed: [] } }));
 
   assert.equal(query(view.container, ".task-row-text small").textContent, "Checkout is returning 5xx");
   assert.equal(query(view.container, ".task-attention").getAttribute("aria-label"), "Checkout is returning 5xx", "a screen reader hears the reason, not \"Finished\"");
 
   const read: Thread = { ...found, findings: [{ ...item(found.findings?.[0]), read: true }] };
-  await view.render(sidebar({ activityThreads: { priority: [read], running: [], threads: [], snoozed: [] } }));
+  await view.render(sidebar({ activityThreads: { pinned: [], priority: [read], running: [], threads: [], snoozed: [] } }));
   assert.equal(view.container.querySelector(".task-attention"), null, "read takes the dot off");
   assert.match(query(view.container, ".task-row-text small").textContent ?? "", /^api · /, "and the row goes back to saying where it lives");
   await view.unmount();
@@ -735,7 +735,7 @@ test("priority says when it holds nothing, speaks its changes, and running does 
   assert.equal(query(view.container, ".activity-group .sidebar-empty").textContent, "Nothing waiting");
   assert.equal(view.container.querySelector('[aria-label="Running"]'), null, "with nothing running there is no heading over nothing");
   assert.equal(query(view.container, '[aria-label="Priority"]').getAttribute("aria-live"), "polite");
-  await view.render(sidebar({ activityThreads: { priority: [], running: [task("task-a")], threads: [], snoozed: [] } }));
+  await view.render(sidebar({ activityThreads: { pinned: [], priority: [], running: [task("task-a")], threads: [], snoozed: [] } }));
   assert.equal(query(view.container, '[aria-label="Running"]').getAttribute("aria-live"), null, "a spinner appearing is not news");
   await view.unmount();
 });
@@ -743,7 +743,7 @@ test("priority says when it holds nothing, speaks its changes, and running does 
 test("the schedule mark and the dismiss button both say what state the schedule is in", async () => {
   const scheduled = task("task-a", { outcome: "finished", outcomeUnread: true });
   const marks = (schedule: Partial<AutomationView>) => sidebar({
-    activityThreads: { priority: [scheduled], running: [], threads: [], snoozed: [] },
+    activityThreads: { pinned: [], priority: [scheduled], running: [], threads: [], snoozed: [] },
     schedules: new Map([["task-a", automationView({ nextRunAt: 2, ...schedule })]]),
   });
   const view = await mount(marks({}));

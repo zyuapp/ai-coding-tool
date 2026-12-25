@@ -154,6 +154,7 @@ type ThreadRowsOptions = {
   onSelectThread: (threadId: string) => void;
   onArchiveThread: (threadId: string) => void;
   onDismissThread: (threadId: string) => void;
+  onSetPinned: (threadId: string, pinned: boolean) => void;
   onSnoozeThread: (threadId: string, hours: SnoozeHours) => void;
   onUnsnoozeThread: (threadId: string) => void;
   onRenameThread: (threadId: string, title: string) => void;
@@ -264,6 +265,7 @@ type RowHandlers = {
   dismiss: (threadId: string) => void;
   snooze: (threadId: string, hours: SnoozeHours) => void;
   unsnooze: (threadId: string) => void;
+  setPinned: (threadId: string, pinned: boolean) => void;
   fork: (threadId: string, worktree: boolean) => void;
   move: (threadId: string, projectId: string | null) => void;
   setRole: (threadId: string, role: ThreadRole | null) => void;
@@ -359,6 +361,7 @@ function rowMenuEntries(row: RowState, priority: boolean): MenuEntry[] {
     onRename: () => handlers.startRename(thread.id),
     onFork: (worktree) => handlers.fork(thread.id, worktree),
     onArchive: () => handlers.archive(thread.id),
+    onSetPinned: (pinned) => handlers.setPinned(thread.id, pinned),
     onSetRole: (role) => handlers.setRole(thread.id, role),
     coordinators: row.coordinators,
     onSetCoordinator: (coordinatorId) => handlers.setCoordinator(thread.id, coordinatorId),
@@ -477,6 +480,7 @@ export function useThreadRows({
   onSelectThread,
   onArchiveThread,
   onDismissThread,
+  onSetPinned,
   onSnoozeThread,
   onUnsnoozeThread,
   onRenameThread,
@@ -495,14 +499,15 @@ export function useThreadRows({
     if (openMenu?.startsWith("task:") && offline(openMenu.slice("task:".length))) onSetOpenMenu(null);
   });
 
-  const latest = useRef({ onSelectThread, onArchiveThread, onDismissThread, onSnoozeThread, onUnsnoozeThread, onMoveThread, onForkThread, onSetThreadRole, onSetOpenMenu, coordination, threadNames });
-  latest.current = { onSelectThread, onArchiveThread, onDismissThread, onSnoozeThread, onUnsnoozeThread, onMoveThread, onForkThread, onSetThreadRole, onSetOpenMenu, coordination, threadNames };
+  const latest = useRef({ onSelectThread, onArchiveThread, onDismissThread, onSetPinned, onSnoozeThread, onUnsnoozeThread, onMoveThread, onForkThread, onSetThreadRole, onSetOpenMenu, coordination, threadNames });
+  latest.current = { onSelectThread, onArchiveThread, onDismissThread, onSetPinned, onSnoozeThread, onUnsnoozeThread, onMoveThread, onForkThread, onSetThreadRole, onSetOpenMenu, coordination, threadNames };
   const { input: renameInput, row: menuReturn } = threadNames;
   const handlers = useMemo<RowHandlers>(() => ({
     select: (threadId) => latest.current.onSelectThread(threadId),
     archive: (threadId) => latest.current.onArchiveThread(threadId),
     dismiss: (threadId) => latest.current.onDismissThread(threadId),
     snooze: (threadId, hours) => latest.current.onSnoozeThread(threadId, hours),
+    setPinned: (threadId, pinned) => latest.current.onSetPinned(threadId, pinned),
     unsnooze: (threadId) => latest.current.onUnsnoozeThread(threadId),
     fork: (threadId, worktree) => latest.current.onForkThread(threadId, worktree),
     move: (threadId, projectId) => latest.current.onMoveThread(threadId, { projectId, index: 0 }),

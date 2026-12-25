@@ -51,6 +51,7 @@ export function Sidebar({ workspace, open, settingsVisible, onOpenSettings }: {
       onSelectThread={workspace.actions.selectThread}
       onArchiveThread={workspace.actions.archiveThread}
       onDismissThread={workspace.actions.dismissThread}
+      onSetPinned={workspace.actions.setPinned}
       onSnoozeThread={workspace.actions.snoozeThread}
       onUnsnoozeThread={workspace.actions.unsnoozeThread}
       onDismissAll={workspace.actions.dismissAllThreads}

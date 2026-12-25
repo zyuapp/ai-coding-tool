@@ -296,6 +296,17 @@ test("a number shortcut opens the thread in that position when the panel has no 
   ], "a thread asked for from the settings sheet leaves it");
 });
 
+test("a number shortcut counts the rows the sidebar draws, pinned first and a paired computer's among them", () => {
+  const remote = workspace({ threads: [thread("remote-pin", { pinnedAt: 2 }), thread("remote", { rankedAt: 5 })] });
+  const local = workspace({ threads: [thread("here", { rankedAt: 1 }), thread("pin", { pinnedAt: 1 })] });
+  const state: WorkspaceState = { ...local, computers: { ...local.computers, paired: [{ id: "linux", name: "linux", host: "linux.ts.net", status: "connected", error: null, pairedAt: 1, state: remote, capabilities: COMPUTER_CAPABILITIES }] } };
+  const reached = (next: WorkspaceState) => [1, 2, 3, 4].flatMap((slot) => shortcutCommands(next, `slot-${slot}`, "any").map((command) => command.type === "task.select" && command.taskId));
+  assert.deepEqual(reached(state), ["pin", "remote-pin", "remote", "here"]);
+  assert.deepEqual(reached({ ...state, sections: { ...state.sections, pinned: false } }), ["remote", "here"]);
+  assert.deepEqual(reached({ ...state, computers: { ...state.computers, filter: "linux" } }), ["remote-pin", "remote"]);
+  assert.deepEqual(reached({ ...state, computers: { ...state.computers, filter: "this" } }), ["pin", "here"]);
+});
+
 test("changing a binding persists it, hands it to the window, and stops the capture", () => {
   const capturing = reduce(workspace({ settingsOpen: true }), { type: "view.capture-shortcut", action: "run.allow" });
   assert.equal(capturing.state.capturingShortcut, "run.allow");

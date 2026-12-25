@@ -285,6 +285,7 @@ export function coordinationSections(threads: Thread[], busy: Set<string>, block
   if (!promoted.length) return sections;
   const moved = new Set(promoted.map((thread) => thread.id));
   return {
+    pinned: sections.pinned,
     priority: [...sections.priority, ...promoted],
     running: sections.running,
     threads: sections.threads.filter((thread) => !moved.has(thread.id)),
@@ -316,6 +317,7 @@ export function projectActivity(sections: ActivitySections, threads: Thread[], p
   for (const thread of threads) if (members.has(thread.id) && thread.projectId === projectId) leads.add(leadIdOf(thread)!);
   const keep = (thread: Thread) => thread.projectId === projectId || leads.has(thread.id);
   return {
+    pinned: sections.pinned.filter(keep),
     priority: sections.priority.filter(keep),
     running: sections.running.filter(keep),
     threads: sections.threads.filter(keep),

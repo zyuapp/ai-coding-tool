@@ -17,7 +17,7 @@ test("the Priority view's project menu is searched by project or computer name, 
   const view = await mount(renderProjectSidebar({
     projects,
     projectHosts: new Map([["ml", linux]]),
-    activityThreads: { priority: [task("done", { projectId: "web", outcome: "finished" })], running: [], threads: [], snoozed: [] },
+    activityThreads: { pinned: [], priority: [task("done", { projectId: "web", outcome: "finished" })], running: [], threads: [], snoozed: [] },
     activityProject: null,
     openMenu: "activity:project",
     onSetActivityProject: (projectId) => picked.push(projectId),

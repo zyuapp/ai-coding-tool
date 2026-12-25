@@ -10,6 +10,7 @@ export function threadMenuEntries(thread: Thread, actions: {
   onRename: () => void;
   onFork: (worktree: boolean) => void;
   onArchive: () => void;
+  onSetPinned: (pinned: boolean) => void;
   onSnooze?: (hours: SnoozeHours) => void;
   onUnsnooze?: () => void;
   onSetRole: (role: ThreadRole | null) => void;
@@ -48,6 +49,8 @@ export function threadMenuEntries(thread: Thread, actions: {
   ];
   return [
     { label: "Rename", command: { type: "task.rename", taskId: thread.id, title: thread.title }, onSelect: actions.onRename },
+    /** A thread under a coordinator is listed with it, so it has no row to pin. */
+    ...(under === undefined ? [{ label: thread.pinnedAt === undefined ? "Pin" : "Unpin", command: { type: "task.set-pinned" as const, taskId: thread.id, pinned: thread.pinnedAt === undefined }, onSelect: () => actions.onSetPinned(thread.pinnedAt === undefined) }] : []),
     ...(actions.onUnsnooze ? [{ label: "Unsnooze", command: { type: "task.unsnooze" as const, taskId: thread.id }, onSelect: actions.onUnsnooze }] : []),
     ...(actions.onSnooze ? [{ label: "Snooze", items: SNOOZE_OPTIONS.map(({ label, hours }) => ({ label, command: { type: "task.snooze" as const, taskId: thread.id, hours }, onSelect: () => actions.onSnooze!(hours) })) }] : []),
     { label: "Role", items: [

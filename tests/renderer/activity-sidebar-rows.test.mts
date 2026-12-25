@@ -37,6 +37,7 @@ test("the sidebar ranks threads into priority, running, and the rest, and only p
     worktreeGroups: [],
     worktreeThreadIds: new Set(),
     activityThreads: {
+      pinned: [],
       priority: [thread("asked", { projectId: "project-1" }), thread("unread", { outcome: "finished", outcomeUnread: true }), thread("seen", { outcome: "finished" })],
       running: [thread("busy"), thread("watching", { outcome: "finished", outcomeUnread: true })],
       threads: [thread("quiet")],
@@ -94,7 +95,7 @@ test("a row marks and says what waits on the user, as the lists word it", async 
   const rows = [thread("suggests", { role: "coordinator" }), thread("quiet", { role: "coordinator" })];
   const said = "A decision and a suggested thread are waiting on you";
   const view = await mount(renderProjectSidebar({
-    activityThreads: { priority: rows.slice(0, 1), running: [], threads: rows.slice(1), snoozed: [] },
+    activityThreads: { pinned: [], priority: rows.slice(0, 1), running: [], threads: rows.slice(1), snoozed: [] },
     sidebarCoordination: { threadsByCoordinator: new Map(), waitingLines: new Map([["suggests", said]]), coordinatorsByComputer: new Map([[null, rows]]), onSetCoordinator() {}, notifications: true, onSetMuted() {}, stoppable: new Set<string>(), onStopAll() {} },
   }));
   assert.deepEqual([...view.container.querySelectorAll(".task-attention.approval")].map((mark) => mark.getAttribute("aria-label")), [said]);
@@ -110,24 +111,24 @@ test("what waits on the user outranks a coordinator's threads at work, and only 
   const finished = thread("finished", { parentId: "filed", projectId: "p", outcome: "finished" });
   const coordination = { threadsByCoordinator: new Map([["waits", [worker]], ["filed", [finished]]]), waitingLines: new Map([["waits", said]]), coordinatorsByComputer: new Map([[null, [waits, filed]]]), onSetCoordinator() {}, notifications: true, onSetMuted() {}, stoppable: new Set<string>(), onStopAll() {} };
   const activity = await mount(renderProjectSidebar({
-    activityThreads: { priority: [waits, filed], running: [], threads: [], snoozed: [] }, runningThreadIds: new Set(["worker"]), sidebarCoordination: coordination,
+    activityThreads: { pinned: [], priority: [waits, filed], running: [], threads: [], snoozed: [] }, runningThreadIds: new Set(["worker"]), sidebarCoordination: coordination,
   }));
   assert.deepEqual([...activity.container.querySelectorAll('nav[aria-label="Priority"] .row-action:not(.task-more)')].map((button) => button.getAttribute("aria-label")), ["Dismiss filed"], "what waits on the user is answered, not dismissed");
   assert.ok(activity.container.querySelector('.dismiss-all'), "Dismiss all counts a coordinator held by a thread under it, which it files away");
-  await activity.render(renderProjectSidebar({ activityThreads: { priority: [waits], running: [], threads: [], snoozed: [] }, sidebarCoordination: coordination }));
+  await activity.render(renderProjectSidebar({ activityThreads: { pinned: [], priority: [waits], running: [], threads: [], snoozed: [] }, sidebarCoordination: coordination }));
   assert.equal(activity.container.querySelector('.dismiss-all'), null, "and offers nothing when there is nothing to file away");
   await activity.unmount();
 });
 
 test("a row whose role or engine only a newer build knows draws without those marks", async () => {
   const rows = [thread("designer", { role: "designer" as never }), thread("gemini", { engine: "gemini" as never })];
-  const view = await mount(renderProjectSidebar({ activityThreads: { priority: [], running: [], threads: rows, snoozed: [] } }));
+  const view = await mount(renderProjectSidebar({ activityThreads: { pinned: [], priority: [], running: [], threads: rows, snoozed: [] } }));
   assert.deepEqual([...view.container.querySelectorAll('nav[aria-label="Threads"] .task-row-text > span')].map((row) => row.textContent), ["designer", "gemini"]);
   await view.unmount();
 });
 
 test("only the priority heading offers to dismiss every dot at once", async () => {
-  const sidebar = (priority: Thread[]) => renderProjectSidebar({ activityThreads: { priority, running: [], threads: [], snoozed: [] } });
+  const sidebar = (priority: Thread[]) => renderProjectSidebar({ activityThreads: { pinned: [], priority, running: [], threads: [], snoozed: [] } });
 
   const view = await mount(sidebar([]));
   assert.equal(view.container.querySelector('.dismiss-all'), null, "no dot to take off, so the heading offers nothing");
@@ -242,7 +243,7 @@ test("the sidebar marks each thread's engine, schedule, and checkout", async () 
     projects: [{ id: "project-1", root: "/project" }],
     schedules: new Map([["scheduled-task", automationView({ taskId: "scheduled-task" })], ["scheduled-chat", automationView({ taskId: "scheduled-chat" })]]),
     worktreeThreadIds: new Set(["plain-task"]),
-    activityThreads: { priority: [], running: [], threads: [task("scheduled-task", "project-1"), task("plain-task", "project-1", "codex"), task("scheduled-chat"), task("plain-chat", undefined, "codex")], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [task("scheduled-task", "project-1"), task("plain-task", "project-1", "codex"), task("scheduled-chat"), task("plain-chat", undefined, "codex")], snoozed: [] },
   }));
 
   const marks = (label: string) => [...view.container.querySelectorAll(`[aria-label="${label}"]`)]
@@ -262,7 +263,7 @@ test("the sidebar follows the thread the keyboard steps to", async () => {
   dom.window.HTMLElement.prototype.scrollIntoView = function (options) { scrolled.push({ className: this.className, options }); };
   const sidebar = (currentId: string | null) => renderProjectSidebar({
     currentId,
-    activityThreads: { priority: [], running: [], threads: [thread("first"), thread("second")], snoozed: [] },
+    activityThreads: { pinned: [], priority: [], running: [], threads: [thread("first"), thread("second")], snoozed: [] },
   });
 
   const view = await mount(sidebar("first"));

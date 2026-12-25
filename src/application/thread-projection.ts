@@ -64,6 +64,7 @@ function projectThreadSummary(state: WorkspaceState, thread: Thread, activity: n
     status: threadActivity(state).working.has(thread.id) ? "running" : runStatus(state, thread.id),
     ...(thread.limitPause ? { pausedUntil: thread.limitPause.resetsAt } : {}),
     archived: thread.archivedAt !== undefined,
+    ...(thread.pinnedAt !== undefined ? { pinned: true as const } : {}),
     createdAt: threadCreatedAt(thread),
     lastActivityAt: activity,
     messageCount: thread.historySummary?.messageCount ?? thread.messages.length,
