@@ -54,10 +54,10 @@ const REPORT_STATUS = defineTool({
  */
 const RAISE_DECISION = defineTool({
   name: "raise_decision",
-  description: "Raise a choice that is not yours to make: one that changes scope, product behaviour, or anything destructive. A thread's own coordinator sees it first and answers it or puts it to the user; a coordinator's goes straight to the user. The answer arrives in this thread as a message. Offer the options you see with your recommendation, then end your turn if you cannot go on without the answer.",
+  description: "Raise a choice that is not yours to make: one the user left open, or that changes scope, is destructive, costs money or is hard to undo. Make any other yourself and say what you chose. A thread's own coordinator sees it first and answers it or puts it to the user; a coordinator's goes straight to the user. The answer arrives in this thread as a message. Offer the options you see with your recommendation, then end your turn if you cannot go on without the answer.",
   input: {
     question: z.string().trim().min(1).max(MAX_QUESTION).describe("The decision, as one question."),
-    context: z.string().trim().max(MAX_DECISION_CONTEXT).optional().describe("What it takes to decide, including the consequences either way."),
+    context: z.string().trim().max(MAX_DECISION_CONTEXT).optional().describe("What it takes to decide, in a sentence or two, including the consequences either way."),
     options: z.array(z.object({
       label: z.string().trim().min(1).max(MAX_OPTION_LABEL),
       description: z.string().trim().max(MAX_OPTION_DESCRIPTION).optional(),
@@ -78,7 +78,7 @@ const RAISE_DECISION = defineTool({
 
 const ANSWER_DECISION = defineTool({
   name: "answer_decision",
-  description: "Answer a decision one of your threads raised, by its ID. Your answer reaches that thread at once, and it carries on. Answer when what the user told you, your memory, the thread's brief, the project's instructions or the code already settles it. Also use it to pass on what the user answers in your chat, and to close a decision of your own they answer there.",
+  description: "Answer a decision one of your threads raised, by its ID. Your answer reaches that thread at once, and it carries on. Answer when what the user told you, your memory, the thread's brief, the project's instructions or the code settles it, or when nothing does and a sensible choice is easy to change later. Also use it to pass on what the user answers in your chat, and to close a decision of your own they answer there.",
   input: {
     decisionId: z.string().trim().min(1).max(MAX_ID_LENGTH).describe("The decision's ID, in brackets beside the question in the list of your threads."),
     answer: z.string().trim().min(1).max(MAX_ANSWER).describe("The answer, with what settles it."),
@@ -89,7 +89,7 @@ const ANSWER_DECISION = defineTool({
 
 const RESOLVE_THREAD = defineTool({
   name: "resolve_thread",
-  description: "File one of your threads away once nothing is left for it: what it delivered has landed, or you dealt with what stopped it.",
+  description: "File one of your threads away once nothing is left for it: what it delivered has landed, or you dealt with what stopped it. Its worktree is deleted with it once everything there has landed, so start a new thread for more work instead of messaging it.",
   input: {
     threadId: z.string().trim().min(1).max(MAX_ID_LENGTH).describe("The thread's ID."),
   },

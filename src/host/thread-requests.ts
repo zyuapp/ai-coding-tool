@@ -11,7 +11,7 @@ import { canResolve, coordinatedThreadStatus } from "../application/coordinated-
 import type { PairedComputer } from "../application/state/computers.js";
 import { newThreadSend, threadProposal, type NewThreadSend } from "../application/thread-starts.js";
 import type { Thread } from "../domain/thread.js";
-import { projectFor, worktreeById, worktreeFor } from "../application/thread-location.js";
+import { projectFor, worktreeById, worktreeClaimants, worktreeFor } from "../application/thread-location.js";
 import { isNews, unreadFindings } from "../domain/attention.js";
 import { isOneShotSchedule } from "../domain/automation.js";
 import { scheduledRun } from "../application/run-testimony.js";
@@ -39,7 +39,7 @@ export type ThreadWaiterList = { current: ThreadWaiter[] };
 /** The runtime state and the command execution that answers each tool request. */
 export type ThreadRequestHost = {
   state: () => WorkspaceState;
-  desktop: Pick<RuntimeDesktop, "configureBrowserPermissions" | "captureBrowserPage" | "inspectBrowserPage" | "readBrowserPage" | "readTerminal" | "queryComputerThreads" | "describeSimulator" | "captureSimulator">;
+  desktop: Pick<RuntimeDesktop, "configureBrowserPermissions" | "captureBrowserPage" | "inspectBrowserPage" | "readBrowserPage" | "readTerminal" | "listManagedWorktrees" | "queryComputerThreads" | "describeSimulator" | "captureSimulator">;
   dispatch: (input: WorkspaceInput) => Promise<void> | void;
   execute: (input: WorkspaceInput) => WorkspaceExecution;
   waiters: ThreadWaiterList;
@@ -453,7 +453,7 @@ async function answerDecision(host: ThreadRequestHost, threadId: string, decisio
   return { note: `Answered. "${member.thread.title}" carries on with it.` };
 }
 
-/** A coordinator filing a thread under it away, as the user does from its card. */
+/** A coordinator filing a thread under it away, as the user does from its card, along with a checkout nothing is left in. */
 async function resolveThread(host: ThreadRequestHost, threadId: string, reference: string): Promise<{ note: string }> {
   const { members } = leadAndMembers(host.state(), threadId);
   const found = resolveThreadRead(host.state(), reference).thread;
@@ -464,7 +464,28 @@ async function resolveThread(host: ThreadRequestHost, threadId: string, referenc
   if (status === "resolved") return { note: `"${member.thread.title}" is resolved already.` };
   if (!canResolve(status)) throw new Error(`"${member.thread.title}" is still working or waits on an answer, so it cannot be resolved yet.`);
   await accepted(host, { type: "task.resolve", taskId: member.thread.id });
-  return { note: `Resolved "${member.thread.title}".` };
+  const checkout = member.computer ? "" : await clearedCheckout(host, member.thread.id);
+  return { note: `Resolved "${member.thread.title}".${checkout}` };
+}
+
+/**
+ * Deletes the checkout of a thread just resolved once all of it is on a branch of the project and no
+ * other open thread works there. Says what became of it, or nothing when the thread had none to itself.
+ */
+async function clearedCheckout(host: ThreadRequestHost, threadId: string): Promise<string> {
+  const state = host.state();
+  const worktree = worktreeFor(state, state.threads.find((item) => item.id === threadId));
+  if (!worktree || worktreeClaimants(state, worktree.id).some((thread) => thread.resolvedAt === undefined && thread.archivedAt === undefined)) return "";
+  const read = await host.desktop.listManagedWorktrees(worktree.root).catch(() => []);
+  const status = read.find((item) => item.root === worktree.root)?.status;
+  if (!status || status.changedFiles === null || !status.comparison) return "";
+  if (status.changedFiles) return " Its worktree stays: it holds changes no one committed.";
+  if (status.comparison.ahead) return ` Its worktree stays: it holds commits that are not in ${status.comparison.branch}.`;
+  /** Read now, since a thread there may have been set to work again meanwhile. */
+  const { working, monitoring } = threadActivity(host.state());
+  if (worktreeClaimants(host.state(), worktree.id).some((thread) => working.has(thread.id) || monitoring.has(thread.id))) return " Its worktree stays: something is still running there.";
+  const deleted = await host.execute({ type: "worktree.delete", worktreeId: worktree.id }).completed;
+  return deleted.ok ? " Its worktree is deleted: everything in it had landed." : "";
 }
 
 /** Carries a coordinator's word out, throwing why when it was refused. */

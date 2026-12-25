@@ -112,11 +112,12 @@ export function notedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, 
   return mapped(edit, leadId, (lead) => withScreening(notes.reduce(withCoordinationNote, lead), needs));
 }
 
-/** What a coordinator holds of its news kept for a later wake, so none of it wakes it now. */
-export function newsQuietedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, leadId: string): ThreadsChange<Field> {
+/** What a coordinator holds of its news, or of its news of the thread `about`, kept for a later wake, so none of it wakes it now. */
+export function newsQuietedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, leadId: string, about?: string): ThreadsChange<Field> {
   const lead = edit.view.threads.find((thread) => thread.id === leadId);
-  if (!lead?.coordinationNotes?.some((note) => !note.quiet)) return edit;
-  return mapped(edit, leadId, (thread) => ({ ...thread, coordinationNotes: thread.coordinationNotes!.map((note) => note.quiet ? note : { ...note, quiet: true as const }) }));
+  const wakes = (note: CoordinationNote) => !note.quiet && (about === undefined || note.threadId === about);
+  if (!lead?.coordinationNotes?.some(wakes)) return edit;
+  return mapped(edit, leadId, (thread) => ({ ...thread, coordinationNotes: thread.coordinationNotes!.map((note) => wakes(note) ? { ...note, quiet: true as const } : note) }));
 }
 
 /** A thread whose turn ended with `status`, as {@link endedTurn} has it. */

@@ -96,8 +96,8 @@ export class WorktreeService {
     return { id, root: registration.workspace.root, workspaceId: registration.workspace.id, baseCommit, createdAt: at, lastUsedAt: at };
   }
 
-  /** Reads every directory the app owns without changing it, including roots used by older builds. */
-  async list(): Promise<ManagedWorktree[]> {
+  /** Reads every directory the app owns, or the one at `only`, without changing it, including roots used by older builds. */
+  async list(only?: string): Promise<ManagedWorktree[]> {
     const roots = (await Promise.all(this.ownedRoots.map(async (base) =>
       (await readdir(base, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT") return [];
@@ -105,7 +105,7 @@ export class WorktreeService {
       }))
         .filter((entry) => entry.isDirectory())
         .map((entry) => path.join(base, entry.name)),
-    ))).flat();
+    ))).flat().filter((root) => only === undefined || path.basename(root) === path.basename(only));
     const worktrees: ManagedWorktree[] = [];
     let cursor = 0;
     const read = async () => {
@@ -115,7 +115,7 @@ export class WorktreeService {
         const repository = await parentRepository(canonical);
         const [branch, status] = await Promise.all([
           repository ? currentBranch(canonical) : null,
-          repository ? readWorktreeStatus(canonical) : { changedFiles: null, comparison: null },
+          repository ? readWorktreeStatus(canonical, repository) : { changedFiles: null, comparison: null },
         ]);
         worktrees.push({ id: worktreeIdFromDirectoryName(path.basename(canonical)), root: canonical, repository, branch, status });
       }

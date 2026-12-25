@@ -100,7 +100,7 @@ function workspaceDesktop(host: ServiceDesktopHost) {
       await createBranch(await resolved(workspaceId), branch);
     },
     createWorktree: (request) => host.worktrees().create(request),
-    listManagedWorktrees: () => host.worktrees().list(),
+    listManagedWorktrees: (root) => host.worktrees().list(root),
     releaseWorktree: (request) => host.worktrees().release(request),
   } satisfies Partial<RuntimeDesktop>;
 }

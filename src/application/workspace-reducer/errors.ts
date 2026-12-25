@@ -45,6 +45,7 @@ export const PIN_ARCHIVED_ERROR = "An archived thread can't be pinned. Restore i
 export const NO_COORDINATOR = "This thread works under no coordinator, so there is no one to report to and nothing was recorded. Say it in your reply instead.";
 export const OUTSIDE_COORDINATION = "Only a coordinator and the threads working under it can raise decisions, so nothing was recorded. Ask the user in your reply instead.";
 export const DECISIONS_FULL = `This thread already has ${MAX_OPEN_DECISIONS} decisions waiting on the user, so this one was not raised. Wait for their answers, or ask in your reply instead.`;
+export const ASKED_ALREADY = "Your open decision already says you wait, so this was not passed on. If something else stops you too, raise that as well. Otherwise end your turn.";
 export const NO_MEMORY = "Only a coordinator keeps a memory.";
 
 export const CHECKOUT_RUNNING_ERROR = "Stop the threads running in this project before starting one on another branch.";

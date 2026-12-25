@@ -58,12 +58,12 @@ test("a turn's end is told to the user only when its own computer keeps it to it
 });
 
 /**
- * One turn of a thread under the lead: it raises a decision and reports itself blocked while
+ * One turn of a thread under the lead: it raises a decision and reports it failed while
  * running, then ends having said `REPLY`. Heard once from its own events here, and once from what a
  * paired computer holding it says.
  */
 const REPLY = { id: "reply", kind: "assistant" as const, text: "I need the staging key.", at: 25 };
-const REPORT = { state: "blocked" as const, summary: "No staging access", at: 20 };
+const REPORT = { state: "failed" as const, summary: "No staging access", at: 20 };
 
 function heardHere(): { state: WorkspaceState; transitions: WorkspaceTransition[] } {
   let state = workspace({ notifications: true, threads: [lead(), worker()], activeRuns: { worker: activeRun("worker", "run-1") }, runStatuses: { worker: "running" } });
@@ -107,7 +107,7 @@ test("a coordinator hears the same of a thread here and of one on a paired compu
   assert.deepEqual(rest, notesOf(here.state));
   assert.deepEqual(notesOf(here.state).map((note) => note.text), [
     "\"Worker\" asks: Keep the old API?",
-    "\"Worker\" reported blocked: No staging access",
+    "\"Worker\" reported failed: No staging access",
     "\"Worker\" ended its turn. It last said: I need the staging key.",
   ]);
   const needsOf = ({ state }: { state: WorkspaceState }) => state.threads[0]!.screening?.map(({ threadId, decisionId }) => ({ threadId, decisionId }));

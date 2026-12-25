@@ -135,6 +135,14 @@ test("a coordinator's run ending wakes it with what arrived meanwhile, unless th
   slept(reduce(holding(compacting), correlatedRunEvent("lead", "run-l", 1, { type: "run.status", status: "cancelled" })), "compacting stopped");
 });
 
+test("news of a thread resolved before its coordinator heard it wakes nobody, and is still heard beside other news", () => {
+  const busy = (notes: CoordinationNote[]) => reduce(holding({ activeRuns: { lead: activeRun("lead", "run-l") }, runStatuses: { lead: "running" } }, notes), { type: "task.resolve", taskId: "one" }).state;
+  const ending = correlatedRunEvent("lead", "run-l", 1, { type: "run.status", status: "succeeded" });
+  slept(reduce(busy([NEWS]), ending));
+  const other = { ...NEWS, id: "n3", threadId: "two", text: "\"Two\" ended its turn." };
+  assert.equal(woken(reduce(busy([NEWS, other]), ending)).text, `${NEWS.text}\n${other.text}`);
+});
+
 test("a mid-turn report waits for its thread's turn even when it cannot wait for the others", () => {
   const both = { activeRuns: { one: activeRun("one", "run-1"), two: activeRun("two", "run-2") }, runStatuses: { one: "running" as const, two: "running" as const } };
   const state = workspace({ threads: [lead(), member("one"), member("two")], ...both });

@@ -110,11 +110,15 @@ function hasReported(thread: Thread): boolean {
   return thread.report !== undefined && thread.report.state !== "working";
 }
 
-/** Whether a thread ended its turn on a question it raised since it was last written to, which its coordinator has been asked already. */
-export function endedAsking(thread: Thread): boolean {
-  if (hasReported(thread)) return false;
+/** Whether a thread waits on a question it raised since it was last written to. */
+export function awaitsAnswer(thread: Thread): boolean {
   const told = latestUserMessage(thread)?.at ?? 0;
   return openDecisions(thread).some((decision) => decision.raisedAt >= told);
+}
+
+/** Whether a thread ended its turn on a question alone, which its coordinator has been asked already. */
+export function endedAsking(thread: Thread): boolean {
+  return !hasReported(thread) && awaitsAnswer(thread);
 }
 
 /**
@@ -142,18 +146,19 @@ export function coordinationNote(threadId: string, text: string, at: number, { u
 
 /**
  * What a coordinator hears when one of its threads reports it is blocked, done or failed, heard with
- * the rest when that thread's run `runId` ends. One that cannot go on is news that cannot wait.
+ * the rest when that thread's run `runId` ends. One that cannot go on is news that cannot wait,
+ * unless the user, told already, is there to deal with it.
  */
-export function reportNote(thread: Thread, report: CoordinationReport, at: number, runId: string | undefined): CoordinationNote {
-  return coordinationNote(thread.id, `"${thread.title}" reported ${report.state}: ${report.summary}`, at, { urgent: report.state !== "done", runId });
+export function reportNote(thread: Thread, report: CoordinationReport, at: number, { runId, quiet = false }: { runId?: string | undefined; quiet?: boolean } = {}): CoordinationNote {
+  return coordinationNote(thread.id, `"${thread.title}" reported ${report.state}: ${report.summary}`, at, { urgent: report.state !== "done" && !quiet, quiet, runId });
 }
 
 /**
  * What a coordinator hears when one of its threads raises a decision: all of it, at once, for the
- * coordinator to answer, or, one already put to the user, with the rest when the thread's run `runId` ends.
+ * coordinator to answer, or, one already put to the user, with its next wake once the thread's run `runId` ends.
  */
 export function decisionNote(thread: Thread, decision: Decision, at: number, { putToUser = false, runId }: { putToUser?: boolean; runId?: string | undefined } = {}): CoordinationNote {
-  if (putToUser) return coordinationNote(thread.id, `"${thread.title}" asked the user to decide: ${decision.question}`, at, { runId });
+  if (putToUser) return coordinationNote(thread.id, `"${thread.title}" asked the user to decide: ${decision.question}`, at, { quiet: true, runId });
   const options = decision.options.map((option) => `- ${option.label}${option.recommended ? " (recommended)" : ""}${option.description ? `: ${option.description}` : ""}`);
   return coordinationNote(thread.id, [`"${thread.title}" asks: ${decision.question}`, ...(decision.context ? [decision.context] : []), ...options].join("\n"), at, { urgent: true });
 }
@@ -323,7 +328,7 @@ function recentConversation(lead: Thread): string[] {
 /** What a coordinator does about what its threads need, before the user is asked. */
 function needsLine(needs: readonly ScreenedNeed[]): string {
   const questions = needs.filter((need) => need.decisionId !== undefined).length;
-  const asked = questions ? `${questions === 1 ? "A question above is" : "The questions above are"} yours to look at first: where the user's words, the brief, your memory, the project's instructions or the code settle it, answer with answer_decision.` : "";
+  const asked = questions ? `${questions === 1 ? "A question above is" : "The questions above are"} yours to look at first: where the user's words, the brief, your memory, the project's instructions or the code settle it, or a sensible choice is easy to change later, answer with answer_decision.` : "";
   const stuck = needs.length > questions ? "A thread left blocked or failed is yours to look at first: where you can, unblock it with message_thread, or deal with what stopped it and call resolve_thread." : "";
   return [asked, stuck].filter(Boolean).join(" ");
 }

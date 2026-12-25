@@ -6,12 +6,12 @@ import { nextScreeningEnd, withScreeningSettled } from "./coordination-screening
 import { proposalFailure } from "./proposals.js";
 import { now, settled, targetId } from "./shared.js";
 import { afterward, andThen, failed, inTurn, type SliceTransition } from "./slice.js";
-import { dismissedIn, editThread, threadsOf, type ThreadPatch, type ThreadsEdit } from "./thread-edits.js";
-import { DECISIONS_FULL, NO_COORDINATOR, NO_MEMORY, OUTSIDE_COORDINATION } from "./errors.js";
+import { dismissedIn, editThread, newsQuietedIn, threadsOf, type ThreadPatch, type ThreadsEdit } from "./thread-edits.js";
+import { ASKED_ALREADY, DECISIONS_FULL, NO_COORDINATOR, NO_MEMORY, OUTSIDE_COORDINATION } from "./errors.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
 import { coordinationMembers, coordinationRole, coordinatorRoster, coordinatorWork, dueNotes, unheardWork, waitingLine } from "../coordination.js";
-import { coordinationUpdate, decisionHeadline, withNewsQuieted } from "../coordination-messages.js";
+import { awaitsAnswer, coordinationUpdate, decisionHeadline, withNewsQuieted } from "../coordination-messages.js";
 import { canResolve, checkoutAnswer, coordinatedThreadStatus, nextSteps } from "../coordinated-thread-status.js";
 import { activityChanges, threadActivity, threadChanges, type ThreadChange } from "../thread-activity.js";
 import { heldByLimit, pauseCancelled } from "../limit-pauses.js";
@@ -81,13 +81,14 @@ export function reduceCoordination(state: WorkspaceState, input: CoordinationInp
 
     /**
      * Resolving files away what the thread's last run and its findings had to say, so a thread with
-     * nothing left to do never holds its coordinator's row up in the list.
+     * nothing left to do never holds its coordinator's row up in the list, nor wakes it.
      */
     case "task.resolve": {
       const thread = state.threads.find((item) => item.id === input.taskId);
       if (!thread || !worksUnderCoordinator(state.threads, thread) || thread.resolvedAt !== undefined) return {};
       if (!canResolve(coordinatedThreadStatus(thread, threadActivity(state)).status)) return { refusal: "Finish or answer what this thread is waiting on first." };
-      return { edits: [dismissedIn(edited(state, thread.id, () => ({ resolvedAt: now(), updatedAt: now() })), new Set([thread.id]))] };
+      const filed = dismissedIn(edited(state, thread.id, () => ({ resolvedAt: now(), updatedAt: now() })), new Set([thread.id]));
+      return { edits: [thread.parentId === undefined ? filed : newsQuietedIn(filed, thread.parentId, thread.id)] };
     }
 
     case "task.reopen": {
@@ -145,11 +146,13 @@ export function reduceCoordination(state: WorkspaceState, input: CoordinationInp
      * Progress is not news: only a thread that is blocked, done or failed leaves its coordinator a
      * note, which it hears with the rest when the thread's turn ends. A thread under a coordinator on
      * another computer only records where it stands: that computer reads it here, and hears it there.
+     * One waiting on a question it just raised says no more by being blocked.
      */
     case "coordination.reported": {
       const thread = state.threads.find((item) => item.id === input.taskId);
       const lead = coordinatorOf(state.threads, thread);
       if (!thread || !lead && !remoteLeadOf(thread)) return declinedWith(NO_COORDINATOR);
+      if (input.state === "blocked" && awaitsAnswer(thread)) return declinedWith(ASKED_ALREADY);
       const at = now();
       const reported = edited(state, thread.id, (item) => {
         const open = reopenedIfStuck({ ...item, report: { state: input.state, summary: input.summary, at } });

@@ -39,8 +39,8 @@ type HeardFacts = { notes: CoordinationNote[]; needs: ScreenedNeed[]; effects: W
  * What a coordinator hears of `member`'s facts, in order. Progress is not news: only a thread that is
  * blocked, done or failed leaves a note. A decision, and a thread whose turn ended with it stuck, is
  * its coordinator's to look at before the user hears of it, unless the user's own message started
- * that turn: they are there, so they are told at once. A turn that ends on a question is no news
- * beside the question.
+ * that turn: they are there, so they are told at once and the coordinator hears it with its next wake.
+ * A turn that ends on a question is no news beside the question.
  */
 export function heardFacts(state: WorkspaceState, lead: Thread, member: Thread, facts: readonly MemberFact[], at: number): HeardFacts {
   const heard: HeardFacts = { notes: [], needs: [], effects: [] };
@@ -59,9 +59,10 @@ export function heardFacts(state: WorkspaceState, lead: Thread, member: Thread, 
       }
       case "reported": {
         if (fact.report.state === "working") break;
-        const note = reportNote(member, fact.report, at, fact.runId);
+        const done = fact.report.state === "done";
+        const note = reportNote(member, fact.report, at, { runId: fact.runId, quiet: fact.usersOwn && !done });
         heard.notes.push(note);
-        if (fact.report.state === "done") break;
+        if (done) break;
         if (fact.usersOwn) heard.effects.push(...announced(state, member, reportHeadline(fact.report), "blocked"));
         /** One still running is stuck once that run ends, which is heard then. */
         else if (!fact.runId) screened(note);
@@ -74,7 +75,7 @@ export function heardFacts(state: WorkspaceState, lead: Thread, member: Thread, 
         heard.effects.push(...announced(state, member, waitingHeadline(fact.on), "waiting"));
         break;
       case "ended": {
-        if (fact.status === "succeeded" && !fact.usersOwn && endedAsking(member)) break;
+        if (fact.status === "succeeded" && endedAsking(member)) break;
         const note = turnNote(member, fact.status, at, { quiet: fact.quiet, monitoring: fact.monitoring });
         heard.notes.push(note);
         if (!fact.quiet && !fact.usersOwn && fact.status !== "cancelled" && stuckVerdict(member)) {

@@ -442,9 +442,34 @@ test("listing compares with the locally recorded origin default branch and repor
   assert.deepEqual(listed.status, { changedFiles: 0, comparison: { branch: "origin/trunk", ahead: 0 } });
 });
 
+test("listing finds commits landed on a branch here, as they were or cherry-picked, and reads one worktree alone when named", async () => {
+  const root = await repository();
+  await git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+  await git(root, "checkout", "-q", "-b", "release");
+  const worktrees = await service();
+  const [landed, picked, loose] = await Promise.all([1, 2, 3].map(() => worktrees.create({ projectRoot: root, carryChanges: false })));
+  for (const [name, worktree] of Object.entries({ landed, picked, loose })) {
+    await writeFile(path.join(worktree.root, name), name);
+    await git(worktree.root, "add", ".");
+    await git(worktree.root, "commit", "-m", name);
+  }
+  const commit = async (worktree: { root: string }) => (await git(worktree.root, "rev-parse", "HEAD")).stdout.trim();
+  await git(root, "merge", "--ff-only", await commit(landed));
+  await git(root, "cherry-pick", await commit(picked));
+  const comparison = async (worktree: { root: string }) => {
+    const listed = await worktrees.list(worktree.root);
+    assert.deepEqual(listed.map((item) => item.root), [worktree.root]);
+    return listed[0].status.comparison;
+  };
+  assert.deepEqual(await comparison(landed), { branch: "release", ahead: 0 });
+  assert.deepEqual(await comparison(picked), { branch: "release", ahead: 0 });
+  assert.deepEqual(await comparison(loose), { branch: "origin/main", ahead: 1 });
+});
+
 test("listing keeps unknown comparisons and unavailable repositories distinct from clean worktrees", async () => {
   const root = await repository();
   await git(root, "branch", "-m", "trunk");
+  await git(root, "checkout", "-q", "--detach");
   const worktrees = await service();
   await worktrees.create({ projectRoot: root, carryChanges: false });
   const orphan = path.join(worktrees.testRoot, "orphan");

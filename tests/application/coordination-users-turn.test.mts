@@ -56,7 +56,7 @@ test("the held news is heard when something else wakes the coordinator", () => {
   assert.match(wake.text, /"one" ended its turn[\s\S]*"two" failed/);
 });
 
-test("a turn of the user's own that fails, reports it cannot go on, or puts a decision to the user still wakes the coordinator", () => {
+test("a turn of the user's own that fails or reports its work done wakes the coordinator, and one that asks the user or tells them it is blocked waits for the next wake", () => {
   const failed = (() => {
     const turn = started(idle(), usersMessage);
     return ended(turn.state, turn.runId, "failed");
@@ -64,21 +64,20 @@ test("a turn of the user's own that fails, reports it cannot go on, or puts a de
   assert.equal(lastNote(failed.state).quiet, undefined);
   assert.equal(wakesOf(failed.state).length, 1, "a failure is news");
 
-  const blocked = (() => {
+  const reporting = (state: "blocked" | "done", summary: string) => {
     const turn = started(idle(), usersMessage);
-    const reported = reduce(turn.state, { type: "coordination.reported", taskId: "one", state: "blocked", summary: "Needs a token" }).state;
-    return ended(reported, turn.runId);
-  })();
-  assert.equal(wakesOf(blocked.state).length, 1, "being blocked is news");
-  assert.match(required(wakesOf(blocked.state)[0]).text, /reported blocked: Needs a token/);
+    return ended(reduce(turn.state, { type: "coordination.reported", taskId: "one", state, summary }).state, turn.runId);
+  };
+  assert.match(required(wakesOf(reporting("done", "Renamed in 3f2a").state)[0]).text, /reported done: Renamed in 3f2a/, "work to land is news");
+  assert.deepEqual(wakesOf(reporting("blocked", "Needs a token").state), [], "the user was told already");
 
   const asked = (() => {
     const turn = started(idle(), usersMessage);
     const raised = reduce(turn.state, { type: "coordination.decision-raised", taskId: "one", request: { question: "Keep the old flag?", options: [] } }).state;
     return ended(raised, turn.runId);
   })();
-  assert.equal(wakesOf(asked.state).length, 1, "a decision is news");
-  assert.match(required(wakesOf(asked.state)[0]).text, /asked the user to decide: Keep the old flag\?/);
+  assert.deepEqual(wakesOf(asked.state), [], "the question is with the user already");
+  assert.match(lastNote(asked.state).text, /asked the user to decide: Keep the old flag\?/);
 });
 
 test("a turn the coordinator, another thread, or a decision's answer started is news, and so is one they joined", () => {
@@ -164,7 +163,7 @@ test("a paired computer's member ends a turn of the user's own quietly, as one h
   assert.equal(wakesOf(failed).length, 1, "a failure is news from there too");
 
   const asked = mirrored(running({ usersOwn: true }), workspace({ threads: [far({ runEndedAt: 40, outcome: "finished", decisions: [{ id: "d1", question: "Keep it?", options: [], raisedAt: 30 }] })] })).state;
-  assert.equal(wakesOf(asked).length, 1, "and so is a decision it put to the user");
+  assert.deepEqual(wakesOf(asked), [], "a decision it put to the user waits for the next wake");
 
   const sent = mirrored(running(), workspace({ threads: [far({ runEndedAt: 40, outcome: "finished" })] })).state;
   assert.equal(lastNote(sent).quiet, undefined, "a turn someone else started there, or one from a build that cannot tell, is news");

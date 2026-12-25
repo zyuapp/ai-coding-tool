@@ -47,8 +47,9 @@ test("a thread's question wakes its coordinator while it still works, and is the
   const asked = reduce(working(), ASKS);
   assert.deepEqual(headlines(asked), []);
   assert.deepEqual(shown(asked.state), { decisions: 0, status: "working", lines: [] });
-  const heard = hearing(asked);
-  const finished = ends(heard, "worker");
+  const blocked = reduce(hearing(asked), { type: "coordination.reported", taskId: "worker", state: "blocked", summary: "Waiting on tabs or spaces" });
+  assert.equal(blocked.result?.ok && blocked.result.answer?.recorded, false, "the question already says it waits");
+  const finished = ends(blocked.state, "worker");
   assert.deepEqual(shown(finished.state), { decisions: 0, status: "screening", lines: [] });
 
   const left = ends(finished.state, "lead");

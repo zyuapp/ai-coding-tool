@@ -6,6 +6,7 @@ import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import { answerThreadRequest, type ThreadRequestHost } from "../../src/host/thread-requests.ts";
 import type { ThreadRequest, ThreadResponse } from "../../src/contracts/threads.ts";
 import type { Thread } from "../../src/domain/thread.ts";
+import type { WorktreeStatus } from "../../src/domain/worktree.ts";
 import { MAX_OPEN_DECISIONS } from "../../src/domain/coordination.ts";
 import { COMPUTER_CAPABILITIES } from "../../src/contracts/computer-capabilities.ts";
 import { task, workspace } from "../application/workspace-reducer-fixtures.mts";
@@ -119,6 +120,24 @@ test("a coordinator answers and files away only threads under it, and a word it 
   const idle = window(workspace({ threads: [task("lead", { role: "coordinator" }), task("worker", { title: "Worker", parentId: "lead" })] })).host;
   assert.deepEqual(result(await ask(idle, "lead", { op: "resolve", threadId: "worker" })), { note: "Resolved \"Worker\"." });
   assert.equal(typeof idle.state().threads[1].resolvedAt, "number");
+});
+
+test("resolving a thread deletes its checkout only once nothing in it would be lost and no open thread is left there", async () => {
+  const worktree = { id: "wt1", root: "/worktrees/wt1", projectId: "p1", workspaceId: "w1", baseCommit: "abc", createdAt: 1, lastUsedAt: 1 };
+  const resolving = async (status: WorktreeStatus, others: Thread[] = [], going: Partial<WorkspaceState> = {}) => {
+    const { host } = window(workspace({ ...going, worktrees: [worktree], threads: [task("lead", { role: "coordinator" }), task("worker", { title: "Worker", parentId: "lead", worktreeId: "wt1" }), ...others] }));
+    const desktop = { listManagedWorktrees: async (root?: string) => [{ id: "wt1", root: root!, repository: "/repo", branch: null, status }] } as unknown as ThreadRequestHost["desktop"];
+    const { note } = result(await ask({ ...host, desktop }, "lead", { op: "resolve", threadId: "worker" })) as { note: string };
+    return [note, host.state().deletingWorktrees];
+  };
+  const landed: WorktreeStatus = { changedFiles: 0, comparison: { branch: "main", ahead: 0 } };
+  assert.deepEqual(await resolving(landed), ["Resolved \"Worker\". Its worktree is deleted: everything in it had landed.", ["/worktrees/wt1"]]);
+  assert.deepEqual(await resolving(landed, [task("reviewer", { parentId: "lead", worktreeId: "wt1" })]), ["Resolved \"Worker\".", []]);
+  const server = { backgroundProcesses: { worker: [{ id: "shell", kind: "shell" as const, description: "npm start" }] } };
+  assert.deepEqual(await resolving(landed, [], server), ["Resolved \"Worker\". Its worktree stays: something is still running there.", []]);
+  assert.deepEqual(await resolving({ ...landed, changedFiles: 2 }), ["Resolved \"Worker\". Its worktree stays: it holds changes no one committed.", []]);
+  assert.deepEqual(await resolving({ ...landed, comparison: { branch: "main", ahead: 1 } }), ["Resolved \"Worker\". Its worktree stays: it holds commits that are not in main.", []]);
+  assert.deepEqual(await resolving({ ...landed, comparison: null }), ["Resolved \"Worker\".", []]);
 });
 
 test("an answer for a thread on a paired computer says whose it is, and a build that cannot hear that is left to the user", async () => {

@@ -18,8 +18,8 @@ type GitRuntime = {
   createBranch(workspaceId: WorkspaceId, branch: string): Promise<void>;
   /** Makes the thread's own checkout, detached at whatever the project has checked out right now. */
   createWorktree(request: CreateWorktreeRequest): Promise<CreatedWorktree>;
-  /** Reads the worktree directories under roots owned by this app without changing them. */
-  listManagedWorktrees(): Promise<ManagedWorktree[]>;
+  /** Reads the worktree directories under roots owned by this app, or only the one at `root`, without changing them. */
+  listManagedWorktrees(root?: string): Promise<ManagedWorktree[]>;
   /** Shows one app-owned worktree in the platform's file manager. */
   revealWorktree(root: string): Promise<void>;
   /** Force-commits what the worktree still holds so the thread can leave it without losing work. */
