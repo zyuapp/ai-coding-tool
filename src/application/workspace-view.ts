@@ -1,4 +1,5 @@
 import { sideChatView, threadTabView, type SideChatView, type ThreadTabView } from "./side-chat-view.js";
+import { threadActivity } from "./thread-activity.js";
 import { worktreeMenuView, type WorktreeMenuState } from "./worktree-menu.js";
 import type { ApprovalView } from "./thread-run-state.js";
 import { runStatus, threadBusy } from "./run-record.js";
@@ -306,6 +307,6 @@ function deriveOwnView(state: WorkspaceState, window: WorktreeMenuState = state,
     canGoBack: reachableVisit(state, -1) !== null,
     canGoForward: reachableVisit(state, 1) !== null,
     sideChats: reusedSideChats(dockSideChats(state, owner).flatMap((chat) => sideChatView(state, chat))),
-    threadTabs: reusedThreadTabs(dock.threadTabs.flatMap((taskId) => threadTabView(state, taskId, busy, blocked))),
+    threadTabs: reusedThreadTabs(dock.threadTabs.flatMap((taskId) => threadTabView(state, taskId, threadActivity(state)))),
   };
 }

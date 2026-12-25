@@ -2,6 +2,7 @@
 import type { PendingRun, WorkspaceState } from "./workspace-state.js";
 import type { PairedComputer } from "./state/computers.js";
 import { doingWork, threadActivity, unstoppedSessionWork, type ThreadActivity } from "./thread-activity.js";
+import type { StandingActivity } from "./coordinated-thread-status.js";
 import { activitySections, type ActivitySections } from "./thread-order.js";
 import { caughtStartComputer } from "./outstanding-stops.js";
 import { remotelyLedThreads } from "./state/threads.js";
@@ -58,12 +59,9 @@ export function coordinationMembers(state: Pick<WorkspaceState, "threads" | "com
   return found;
 }
 
-/**
- * Which threads are working and which wait on an approval, as the computer holding a thread under a
- * coordinator last said; this computer's own read `working` and `blocked`.
- */
-export function memberActivity(member: CoordinationMember, working: ReadonlySet<string>, blocked: ReadonlySet<string>): { working: ReadonlySet<string>; blocked: ReadonlySet<string> } {
-  return member.computer ? threadActivity(member.holder) : { working, blocked };
+/** The activity of the computer holding a thread under a coordinator, as it last said; this computer's own threads read `own`. */
+export function memberActivity(member: CoordinationMember, own: StandingActivity): StandingActivity {
+  return member.computer ? threadActivity(member.holder) : own;
 }
 
 /** Which of this computer's threads have work going, wait on an approval, and rank as running. */

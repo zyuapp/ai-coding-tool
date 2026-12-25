@@ -4,7 +4,6 @@ import { z } from "zod";
 import { BUILTIN_TOOL_NAMES, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { ClaudeAgentProvider } from "../../../src/main/claude/claude-agent-provider.mts";
 import { codexConfig } from "../../../src/main/codex/codex-config.mts";
-import { codexPolicy } from "../../../src/main/codex/codex-policy.mts";
 import { runTools } from "../../../src/main/agent/run-tools.mts";
 import { input, queryFactory, type QueryCapture } from "../../support/claude-session.mjs";
 
@@ -20,50 +19,23 @@ function systemAppend(options: Options): string {
   return prompt.append ?? "";
 }
 
-test("a coordinator runs without file edits, shell, or subagents, and with the coordination tools for its part", async () => {
+test("a coordinator keeps Claude's own tools but its agents, and both it and its threads get the coordination tools for their part", async () => {
   const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
   const coordinator: QueryCapture = {};
   await new ClaudeAgentProvider({ queryFactory: queryFactory([], coordinator) }).execute(input({ coordinationRole: "coordinator", coordination }));
   const member: QueryCapture = {};
   await new ClaudeAgentProvider({ queryFactory: queryFactory([], member) }).execute(input({ coordinationRole: "member", coordination }));
 
-  assert.deepEqual(optionsOf(coordinator).tools, ["Read", "Grep", "Glob", "LSP", "WebSearch", "WebFetch", "Skill", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool", "EnterPlanMode", "ExitPlanMode"]);
-  assert.deepEqual(optionsOf(coordinator).disallowedTools, ["AskUserQuestion", "EnterWorktree", "ExitWorktree"]);
-  assert.equal(optionsOf(member).tools, undefined, "a thread under a coordinator does the work, so it keeps every tool");
+  for (const options of [optionsOf(coordinator), optionsOf(member)]) assert.equal(options.tools, undefined, "both work with Claude Code's own tools");
+  assert.deepEqual(optionsOf(coordinator).disallowedTools, ["AskUserQuestion", "EnterWorktree", "ExitWorktree", "Agent", "Workflow"], "a coordinator delegates only to threads the user can see");
+  const builtIn: readonly string[] = BUILTIN_TOOL_NAMES;
+  for (const tool of optionsOf(coordinator).disallowedTools!) assert.ok(builtIn.includes(tool), `${tool} is one of Claude's own tools, so naming it withholds something`);
   assert.deepEqual(optionsOf(member).disallowedTools, ["AskUserQuestion", "EnterWorktree", "ExitWorktree"]);
-  assert.match(systemAppend(optionsOf(coordinator)), /Never change anything yourself/);
+  assert.match(systemAppend(optionsOf(coordinator)), /You do quick work yourself/);
   assert.match(systemAppend(optionsOf(member)), /call report_status as done, blocked, or failed: your closing message is not a report/);
   assert.match(systemAppend(optionsOf(member)), /say exactly what's missing and stop/);
   assert.doesNotMatch(systemAppend(optionsOf(coordinator)), /say exactly what's missing and stop/, "a coordinator delegates, so it is never told to stop at a wall");
   assert.ok(optionsOf(coordinator).mcpServers?.["aicodingtool-coordination"]);
-});
-
-test("a Claude coordinator is offered only the tools it is named, so a tool a newer Claude Code adds never reaches it", async () => {
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
-  const capture: QueryCapture = {};
-  await new ClaudeAgentProvider({ queryFactory: queryFactory([], capture) }).execute(input({ coordinationRole: "coordinator", coordination, policy: "bypass" }));
-  const named = optionsOf(capture).tools;
-  assert.ok(Array.isArray(named), "a coordinator's own tools are a list, never Claude Code's whole preset");
-  const builtIn: readonly string[] = BUILTIN_TOOL_NAMES;
-  for (const tool of named) assert.ok(builtIn.includes(tool), `${tool} is one of Claude's own tools, so naming it grants something`);
-  const offered = (tool: string) => named.includes(tool);
-  for (const tool of ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit", "Agent", "Workflow", "SendMessage", "ListAgents", "TaskStop", "CronCreate", "CronDelete", "ScheduleWakeup", "RemoteTrigger", "PushNotification", "Artifact"]) {
-    assert.ok(!offered(tool), `${tool} changes, runs, or schedules something`);
-  }
-  assert.ok(optionsOf(capture).mcpServers?.["aicodingtool-coordination"], "its app tools come as MCP servers, which the list leaves alone");
-});
-
-test("a Claude coordinator never drives the user's Chrome, while a thread under it still can", async () => {
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
-  const optionsFor = async (coordinationRole: "coordinator" | "member") => {
-    const capture: QueryCapture = {};
-    await new ClaudeAgentProvider({ queryFactory: queryFactory([], capture) }).execute(input({ coordinationRole, coordination, chromeBrowser: true }));
-    return optionsOf(capture);
-  };
-  const lead = await optionsFor("coordinator");
-  assert.equal(lead.extraArgs, undefined);
-  assert.doesNotMatch(systemAppend(lead), /mcp__claude-in-chrome__/);
-  assert.deepEqual((await optionsFor("member")).extraArgs, { chrome: null });
 });
 
 test("a coordinator on Codex runs without Codex's own subagents, as it does on Claude, while its threads keep them", () => {
@@ -94,24 +66,6 @@ test("only a coordinator keeps a memory and suggests threads, so a member is off
     .find((set) => set.server === "aicodingtool-coordination")!.tools.map((tool) => tool.name);
   assert.deepEqual(coordinationToolNames({ coordinationRole: "coordinator", coordination }), ["raise_decision", "remember", "forget", "set_purpose", "propose_threads"]);
   assert.deepEqual(coordinationToolNames({ coordinationRole: "member", coordination }), ["report_status", "raise_decision"]);
-});
-
-test("outside Auto, a coordinator's shell is read-only and its escalations come to the app", () => {
-  for (const policy of ["confirm", "allow-edits", "bypass"] as const) {
-    const held = codexPolicy(policy, "coordinator");
-    assert.equal(held.sandbox, "read-only");
-    assert.equal(held.approvalsReviewer, "user");
-    assert.equal(held.approvalPolicy, codexPolicy(policy).approvalPolicy);
-  }
-  assert.deepEqual(codexPolicy("autonomous", "member"), codexPolicy("autonomous"));
-});
-
-test("an Auto coordinator on Codex has its app tools judged by the Auto reviewer, while every escalation is refused unasked", () => {
-  assert.deepEqual(codexPolicy("autonomous", "coordinator"), {
-    approvalPolicy: { granular: { sandbox_approval: false, rules: false, skill_approval: false, request_permissions: false, mcp_elicitations: true } },
-    sandbox: "read-only",
-    approvalsReviewer: codexPolicy("autonomous").approvalsReviewer,
-  });
 });
 
 test("a coordinator never waits on a thread, while every other run still can", () => {
@@ -160,19 +114,4 @@ test("a coordinator's start_thread and propose_threads name a paired computer, w
   const propose = sets.find((set) => set.server === "aicodingtool-coordination")!.tools.find((tool) => tool.name === "propose_threads")!;
   await propose.handler({ threads: [{ title: "GPU", prompt: "Run them", intent: "gpu", doneWhen: "pass", delivers: "report", computer: "Studio" }] });
   assert.deepEqual(proposed, [{ title: "GPU", prompt: "Run them", brief: { intent: "gpu", doneWhen: "pass", delivers: "report" }, computer: "Studio" }]);
-});
-
-test("a coordinator can read automations but not schedule, change, or stop one", async () => {
-  const automations = { save: async () => { throw new Error("unused"); }, read: async () => null, update: async () => { throw new Error("unused"); }, remove: async () => false, list: async () => [] };
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
-  const automationToolNames = (sources: Partial<Parameters<typeof runTools>[0]>) => runTools({ channel: "main", computerUse: { status: "unavailable" }, automations, emit: () => {}, ...sources } as Parameters<typeof runTools>[0])
-    .find((set) => set.server === "aicodingtool-automation")!.tools.map((tool) => tool.name);
-  assert.deepEqual(automationToolNames({ coordinationRole: "coordinator", coordination }), ["status", "list_all"]);
-  assert.ok(automationToolNames({ coordinationRole: "member", coordination }).includes("schedule"));
-  assert.ok(automationToolNames({}).includes("schedule"));
-
-  const capture: QueryCapture = {};
-  await new ClaudeAgentProvider({ queryFactory: queryFactory([], capture) }).execute(input({ coordinationRole: "coordinator", coordination, automations }));
-  assert.doesNotMatch(systemAppend(optionsOf(capture)), /This task can schedule itself/);
-  assert.match(systemAppend(optionsOf(capture)), /You cannot schedule automations/);
 });

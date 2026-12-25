@@ -37,7 +37,7 @@ test("a member's commit from its own worktree is put to its user, and runs on th
   }
   const bypass = await asking({ ...ownCheckout, policy: "bypass" }, "deny");
   assert.deepEqual(bypass.reply, { result: { decision: "accept" } }, "a bypass run needs nobody's word");
-  assert.deepEqual(codexPolicy("autonomous", "member"), { approvalPolicy: "on-request", sandbox: "workspace-write", approvalsReviewer: "auto_review" }, "in Auto, Codex's own reviewer decides it");
+  assert.deepEqual(codexPolicy("autonomous"), { approvalPolicy: "on-request", sandbox: "workspace-write", approvalsReviewer: "auto_review" }, "in Auto, Codex's own reviewer decides it");
 });
 
 test("a member's sandbox never opens the project's git data, whose config could run anything outside it", async () => {
@@ -46,10 +46,8 @@ test("a member's sandbox never opens the project's git data, whose config could 
   assert.deepEqual(sandboxPolicy("workspace-write", "/repo", { slashTmp: ["/tmp"], tmpdir: [] }), { type: "workspaceWrite", writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false });
 });
 
-test("a coordinator's request to run outside its read-only shell is refused without asking anyone", async () => {
-  for (const policy of ["confirm", "allow-edits", "autonomous"] as const) {
-    const refused = await asking({ coordinationRole: "coordinator", policy });
-    assert.deepEqual(refused.reply, { result: { decision: "decline" } }, policy);
-    assert.deepEqual(refused.asked, [], `${policy}: nobody is asked`);
-  }
+test("a coordinator's request to run outside its sandbox is asked about, as any thread's is", async () => {
+  const { reply, asked } = await asking({ coordinationRole: "coordinator", policy: "allow-edits" });
+  assert.deepEqual(reply, { result: { decision: "accept" } });
+  assert.equal(asked.length, 1);
 });

@@ -27,8 +27,8 @@ function fakeBridge(status: SimulatorReadResult = { kind: "status", device, boot
 }
 
 type ToolResult = { content: { type: string; text: string }[]; isError?: boolean };
-function call(bridge: SimulatorBridge, name: string, args: Record<string, unknown> = {}, readOnly = false) {
-  const tool = simulatorTools(bridge, { readOnly }).find((entry) => entry.name === name);
+function call(bridge: SimulatorBridge, name: string, args: Record<string, unknown> = {}) {
+  const tool = simulatorTools(bridge).find((entry) => entry.name === name);
   assert.ok(tool, `no ${name} tool`);
   return (tool.handler as (args: Record<string, unknown>) => Promise<ToolResult>)(args);
 }
@@ -65,11 +65,10 @@ test("a tap names a ref or a point in points, and answers with the screen afterw
   assert.equal((await call(bridge, "simulator_tap", { x: 3 })).isError, true);
 });
 
-test("typing can press Return, and a coordinator only reads", async () => {
+test("typing can press Return", async () => {
   const bridge = fakeBridge();
   await call(bridge, "simulator_type", { text: "hello", submit: true });
   assert.deepEqual(bridge.writes, [{ type: "simulator.input", input: { kind: "type", text: "hello\n" } }]);
-  assert.deepEqual(simulatorTools(bridge, { readOnly: true }).map((tool) => tool.name), ["simulator_read"]);
 });
 
 test("rotating names how to hold the device and answers with the screen as the app now draws it", async () => {

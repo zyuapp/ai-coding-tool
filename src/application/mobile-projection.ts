@@ -589,7 +589,7 @@ export function mobileThreadHistory(state: WorkspaceState, taskId: string, befor
 /** The threads working under a coordinator, here and on paired computers, as its desktop roster lists them. */
 function projectMembers(state: WorkspaceState, leadId: string, view: ReturnType<typeof deriveView>): MobileMember[] {
   return coordinationMembers(state, leadId).map((member) => {
-    const { working, blocked } = memberActivity(member, view.runningThreadIds, view.blockedThreadIds);
+    const { working, blocked } = memberActivity(member, { working: view.runningThreadIds, blocked: view.blockedThreadIds, monitoring: view.monitoringThreadIds });
     const status: MobileMember["status"] = blocked.has(member.thread.id) ? "awaiting-approval" : working.has(member.thread.id) ? "running" : "idle";
     return { id: member.thread.id, title: member.thread.title || "Untitled thread", status, ...(member.computer ? { computer: member.computer.name, online: member.computer.status === "connected" } : {}) };
   });

@@ -17,7 +17,7 @@ function openCodeToolName(server: string, tool: string) {
   return `${server}_${tool}`;
 }
 
-/** Tools that only look, which every mode but a coordinator's lets run unasked, as Claude's default mode does. */
+/** Tools that only look, which every mode lets run unasked, as Claude's default mode does. */
 const LOOKS = ["read", "glob", "grep", "list", "skill", "question", "todowrite", "todoread", "lsp"];
 
 const rule = (action: string, effect: PermissionRule["effect"]): PermissionRule => ({ action, resource: "*", effect });
@@ -40,8 +40,8 @@ function modeRules(policy: ExecutionPolicy): PermissionRule[] {
 type PolicySources = { policy: ExecutionPolicy; channel: RunChannel; coordinationRole?: CoordinationRole };
 
 /**
- * The rules a session runs under: the mode's, then the app's tools each granted as Claude grants them,
- * then what a coordinator may never do, which changes nothing itself whatever the mode.
+ * The rules a session runs under: the mode's, then the app's tools each granted as Claude grants them.
+ * A coordinator delegates only to threads the user can see, so never to OpenCode's own agents.
  */
 export function permissionRules(input: PolicySources, sets: readonly ServedToolSet[], computerUse: boolean): PermissionRule[] {
   const rules = modeRules(input.policy);
@@ -52,7 +52,7 @@ export function permissionRules(input: PolicySources, sets: readonly ServedToolS
     }
   }
   if (computerUse) rules.push(rule(`${COMPUTER_USE_SERVER_NAME}_*`, grantsTool("computer-use", input) ? "allow" : "ask"));
-  if (input.coordinationRole === "coordinator") rules.push(rule("edit", "deny"), rule("shell", "deny"), rule("subagent", "deny"));
+  if (input.coordinationRole === "coordinator") rules.push(rule("subagent", "deny"));
   return rules;
 }
 

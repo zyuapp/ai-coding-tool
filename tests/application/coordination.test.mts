@@ -11,7 +11,7 @@ import type { WorkspaceInput } from "../../src/application/workspace-reducer.ts"
 import { withMemoryChange, type ThreadBrief } from "../../src/domain/coordination.ts";
 import type { PullRequestLink } from "../../src/domain/pull-request.ts";
 import { THREAD_STORE_VERSION } from "../../src/domain/thread-storage.ts";
-import { task, workspace, activeRun, effectAt, effectOf, correlatedRunEvent, required, madeWorktree, projected, PROJECT } from "./workspace-reducer-fixtures.mts";
+import { task, workspace, activeRun, effectAt, effectOf, correlatedRunEvent, required, madeWorktree, projected, PROJECT, NOTHING_GOING } from "./workspace-reducer-fixtures.mts";
 
 const PROJECTLESS = { id: "projectless", kind: "projectless" as const, root: "/tmp" };
 const BRIEF: ThreadBrief = { intent: "fix the flaky login test", doneWhen: "the suite passes 50 runs", delivers: "pull-request" };
@@ -43,6 +43,21 @@ test("a coordinator's new thread works under it, carries the brief, and runs as 
   assert.equal(worker.messages.at(-1)?.text, "Fix it", "the brief rides the prompt, not the message the user reads");
   assert.match(command.prompt, /The user's words: fix the flaky login test/);
   assert.equal(command.coordinationRole, "member");
+});
+
+test("a coordinator's new thread runs in its coordinator's own mode, whatever the next new thread is set to", () => {
+  const state = workspace({ draftPolicy: "confirm", threads: [lead("lead", { executionPolicy: "autonomous" })] });
+  const startedPolicy = (send: Partial<Extract<WorkspaceInput, { type: "task.send" }>>, from = state) => {
+    const sending = reduce(from, { type: "task.send", text: "Fix it", ...send });
+    const { state: next } = reduce(sending.state, { type: "run.resolved", pendingId: effectAt(sending, "resolve-run-workspace").pendingId, workspace: PROJECTLESS });
+    return required(next.threads.find((thread) => thread.id !== "lead")).executionPolicy;
+  };
+  const under = { coordinatorId: "lead", brief: BRIEF };
+  assert.equal(startedPolicy(under), "autonomous");
+  assert.equal(startedPolicy({}), "confirm", "a thread of the user's own keeps the mode they picked for it");
+  const asking = workspace({ draftPolicy: "bypass", threads: [lead("lead", { executionPolicy: "confirm" })] });
+  assert.equal(startedPolicy(under, asking), "confirm", "one is never freer than its coordinator either");
+  assert.equal(startedPolicy({ ...under, role: "reviewer" }, asking), "autonomous", "a reviewer's round never waits on an approval");
 });
 
 test("a member in a worktree of its own names its project's checkout to keep out of, and no other run does", () => {
@@ -526,7 +541,7 @@ test("a coordinator's Overview groups its threads by what they need, and its too
     task("reasking", { parentId: "lead", resolvedAt: 2, decisions: [{ id: "d2", question: "Again?", options: [], raisedAt: 2 }] }),
   ];
   const approval = { approvalId: "a1", taskId: "approval", runId: "run-a", title: "Run a command?", description: "", toolName: "Bash", input: { command: "yarn test" } };
-  const view = coordinationView(workspace({ threads }), threads[0], new Set(["approval", "busy", "reworking"]), new Set(["approval"]), (id) => id === "approval" ? approval : undefined);
+  const view = coordinationView(workspace({ threads }), threads[0], { ...NOTHING_GOING, working: new Set(["approval", "busy", "reworking"]), blocked: new Set(["approval"]) }, (id) => id === "approval" ? approval : undefined);
   const groups = overviewGroups(view.members);
   assert.deepEqual(groups.needs.map(({ thread }) => thread.id), ["approval", "asking", "failed", "failing", "conflicting", "changes", "broken-draft", "reasking"], "an open decision outranks being resolved");
   assert.deepEqual(groups.needs.filter(({ status }) => status === "needs-work").map(({ thread, summary, steps }) => [thread.id, summary, steps]), [
@@ -551,7 +566,7 @@ test("a coordinator's Overview groups its threads by what they need, and its too
   });
   assert.deepEqual(deriveView(state).coordination.approvals.map(({ approval: item }) => item.approvalId), ["a0", "a1"], "the open coordinator's own approval waits first, beside its threads'");
 
-  const alone = coordinationView(workspace({ threads: [lead()] }), lead(), new Set(), new Set(), (id) => id === "lead" ? own : undefined);
+  const alone = coordinationView(workspace({ threads: [lead()] }), lead(), NOTHING_GOING, (id) => id === "lead" ? own : undefined);
   assert.deepEqual(alone.approvals.map(({ approval: item }) => item.approvalId), ["a0"], "a coordinator with nobody under it still answers its own approval in the card");
 });
 

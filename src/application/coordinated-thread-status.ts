@@ -1,5 +1,6 @@
 /** Where a thread under a coordinator stands, what its own pull request says, and what the user can tell it to do next. */
 import type { WorkspaceState } from "./workspace-state.js";
+import type { ThreadActivity } from "./thread-activity.js";
 import { threadWorkspaceId } from "./thread-location.js";
 import { replyLine } from "./reply-line.js";
 import { MAX_SUMMARY, openDecisions, stuckVerdict, type NextStep, type OverviewGroup } from "../domain/coordination.js";
@@ -7,7 +8,7 @@ import { lastRunOutcome, type Thread } from "../domain/thread.js";
 import type { PullRequestAnswer, PullRequestChecks, PullRequestLink, PullRequestRef, PullRequestState } from "../domain/pull-request.js";
 
 /** Where a thread under a coordinator stands, in the words its card shows. */
-export type CoordinatedThreadStatus = "approval" | "asking" | "working" | "resolved" | "blocked" | "failed" | "needs-work" | "review" | "done" | "idle";
+export type CoordinatedThreadStatus = "approval" | "asking" | "working" | "resolved" | "blocked" | "failed" | "needs-work" | "review" | "monitoring" | "done" | "idle";
 
 /** A pull request that is a thread's own work, as last read: its state and title are known. */
 export type OwnPullRequest = PullRequestLink & Pick<PullRequestRef, "state" | "title">;
@@ -95,6 +96,9 @@ export function nextSteps(member: Thread, status: CoordinatedThreadStatus, check
   return mergeable ? ["merge"] : steps;
 }
 
+/** Which threads are working, wait on an approval, or keep background work of their own going, on the computer that holds them. */
+export type StandingActivity = { readonly [Kind in keyof Pick<ThreadActivity, "working" | "blocked" | "monitoring">]: ReadonlySet<string> };
+
 /** Where a thread under a coordinator stands, as its status says it. */
 export type CoordinatedThreadStanding = {
   thread: Thread;
@@ -105,16 +109,16 @@ export type CoordinatedThreadStanding = {
 /**
  * Where a thread under a coordinator stands, most pressing first: waiting on the user, working,
  * filed away as resolved, stuck, its own pull request needing work, that pull request open for
- * review, then done in some way. Work going or a question waiting outranks resolution, since either
+ * review, its own background work still going, then done in some way. Work going or a question waiting outranks resolution, since either
  * needs the user to see it again. A thread left stuck once it was resolved is open again, so being
  * stuck is only outranked by a resolution that filed it away. Only a pull request with nothing to fix
  * is ready for review.
  */
-export function coordinatedThreadStatus(thread: Thread, busy: ReadonlySet<string>, blocked: ReadonlySet<string>): CoordinatedThreadStanding {
+export function coordinatedThreadStatus(thread: Thread, { working, blocked, monitoring }: StandingActivity): CoordinatedThreadStanding {
   const question = openDecisions(thread)[0]?.question;
   if (blocked.has(thread.id)) return { thread, status: "approval", summary: null };
   if (question) return { thread, status: "asking", summary: question };
-  if (busy.has(thread.id)) return { thread, status: "working", summary: thread.report?.state === "working" ? thread.report.summary : null };
+  if (working.has(thread.id)) return { thread, status: "working", summary: thread.report?.state === "working" ? thread.report.summary : null };
   if (thread.resolvedAt !== undefined) return { thread, status: "resolved", summary: null };
   const stuck = stuckVerdict(thread);
   if (stuck) return { thread, status: stuck.state, summary: stuck.summary };
@@ -127,9 +131,10 @@ export function coordinatedThreadStatus(thread: Thread, busy: ReadonlySet<string
   if (report) return { thread, status: "done", summary: report.summary };
   /**
    * A thread that ended its turn without reporting, and left nothing waiting on the user, said where
-   * it stands in its reply, which reads as its report: whatever engine it runs on, it is done.
+   * it stands in its reply, which reads as its report: whatever engine it runs on, it is done, unless
+   * a shell or monitor it left going has yet to wake it.
    */
-  if (ended === "finished") return { thread, status: "done", summary: closingLine(thread) };
+  if (ended === "finished") return { thread, status: monitoring.has(thread.id) ? "monitoring" : "done", summary: closingLine(thread) };
   return { thread, status: "idle", summary: null };
 }
 
@@ -148,6 +153,7 @@ export const GROUP_OF: Record<CoordinatedThreadStatus, OverviewGroup> = {
   "needs-work": "needs",
   review: "review",
   working: "working",
+  monitoring: "working",
   done: "done",
   idle: "done",
   resolved: "resolved",

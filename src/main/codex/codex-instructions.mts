@@ -3,8 +3,6 @@ import type { BriefDialect } from "../tools/tool-server.mjs";
 
 const CODEX_DIALECT: BriefDialect = {
   nativeWork: "Codex sessions or subagents",
-  /** A coordinator's sandbox is read-only, and the app refuses every escalation out of it. */
-  coordinatorReads: "Your shell is read-only: use it to read and search, and never ask to run a command outside its sandbox.",
   /**
    * A worktree keeps its git data in the project's `.git`, which its sandbox cannot write, and no set
    * of writable folders could open that much without letting a command plant what git runs outside

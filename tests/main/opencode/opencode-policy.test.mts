@@ -49,9 +49,9 @@ test("computer use is asked about unless an attended Auto or Bypass run grants i
   assert.equal(permissionRules({ policy: "confirm", channel: "main" }, [], false).some((rule) => rule.action.startsWith("cua-driver")), false);
 });
 
-test("a coordinator changes nothing and hands no work to OpenCode's own agents, whatever its mode", () => {
+test("a coordinator works as its mode lets it and hands no work to OpenCode's own agents, whatever its mode", () => {
   const rules = permissionRules({ policy: "bypass", channel: "main", coordinationRole: "coordinator" }, sets, false);
-  for (const action of ["edit", "shell", "subagent"]) assert.equal(decide(rules, action), "deny", action);
-  assert.equal(decide(rules, "read"), "allow");
+  assert.equal(decide(rules, "subagent"), "deny");
+  for (const action of ["read", "edit", "shell"]) assert.equal(decide(rules, action), "allow", action);
   assert.equal(decide(rules, "aicodingtool_start_thread"), "allow");
 });

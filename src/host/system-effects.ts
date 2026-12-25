@@ -27,6 +27,9 @@ const systemEffects = {
   "schedule-idle-compaction": (effect, host) => {
     host.scheduleIdleCompaction(effect.at);
   },
+  "schedule-coordination-wake": (effect, host) => {
+    host.scheduleCoordinationWake(effect.at);
+  },
   "schedule-limit-reset": (effect, host) => {
     host.scheduleLimitReset(effect.at);
   },

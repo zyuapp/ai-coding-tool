@@ -17,6 +17,7 @@
 
 .coordination-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line-bright); }
 .coordination-dot.done { background: var(--success); }
+.coordination-dot.monitoring { background: var(--info); }
 .coordination-dot.blocked, .coordination-dot.failed { background: var(--danger); }
 .coordination-dot.asking, .coordination-dot.approval { background: var(--accent); }
 /** An open pull request is a ring: the work is there, and only the user's review closes it. One that needs work first rings in danger. */
@@ -122,7 +123,7 @@
 .coordination-row-mark .task-spinner { width: 10px; height: 10px; }
 .coordination-row-mark .coordination-dot { width: 7px; height: 7px; }
 /** A thread's card in its coordinator's conversation wears the marks and colours of its Overview row. */
-:is(.coordination-item, .coordination-card).working .coordination-row-mark { background: var(--info-surface); }
+:is(.coordination-item, .coordination-card):is(.working, .monitoring) .coordination-row-mark { background: var(--info-surface); }
 :is(.coordination-item, .coordination-card).done .coordination-row-mark { background: var(--success-surface); }
 :is(.coordination-item, .coordination-card):is(.blocked, .failed, .needs-work) .coordination-row-mark { background: var(--danger-chip); }
 :is(.coordination-item, .coordination-card):is(.asking, .approval) .coordination-row-mark { background: var(--accent-chip); }

@@ -86,6 +86,8 @@ export const CLAIMS = [
   claim(["limits.elapsed"], () => ({})),
   /** Compactions start in {@link reconcileIdleCompaction}, which every input passes through. */
   claim(["idle-compaction.due"], () => ({})),
+  /** Coordinators are woken in {@link reconcileCoordination}, which every input passes through. */
+  claim(["coordination.due"], () => ({})),
   claim(["limit.resume"], (state, input) => resumed(state, input.taskId)),
   claim(["limit.cancel"], (state, input) => pauseCancelled(state, input.taskId)),
   claim(["run.unresolved"], reduceRunUnresolved),

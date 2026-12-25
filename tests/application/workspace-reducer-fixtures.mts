@@ -3,6 +3,7 @@ import { rankedThread } from "../../src/domain/thread-storage.ts";
 import { reduce, type WorkspaceEffect, type WorkspaceInput, type WorkspaceTransition } from "../../src/application/workspace-reducer.ts";
 import { dockFor, dockOwner, emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
 import { viewPreferences } from "../../src/application/view-preferences.ts";
+import type { StandingActivity } from "../../src/application/coordinated-thread-status.ts";
 import type { ActiveRun } from "../../src/application/thread-run-state.ts";
 import type { AutomationView } from "../../src/domain/automation.ts";
 import type { CreatedWorktree, RunEvent } from "../../src/contracts/ipc.ts";
@@ -11,6 +12,9 @@ import type { Project } from "../../src/domain/project.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import type { WorkspaceRecord } from "../../src/domain/workspace.ts";
 import type { Worktree } from "../../src/domain/worktree.ts";
+
+/** No thread working, waiting on an approval, or keeping background work going. */
+export const NOTHING_GOING: StandingActivity = { working: new Set(), blocked: new Set(), monitoring: new Set() };
 
 /** The dock a thread was left in: the one on screen unless a thread is named. */
 export function dock(state: WorkspaceState, owner?: string) {

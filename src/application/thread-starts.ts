@@ -28,8 +28,8 @@ export type NewThreadStart =
 /** A thread under a coordinator on another computer cannot ask that coordinator's user to allow a start, so it starts threads only here. */
 export const REMOTE_LED_HERE = "This thread works under a coordinator on another computer, so the threads it starts run on this computer.";
 
-/** A coordinator does no work itself, so a thread starts one only in its project's checkout. */
-export const COORDINATOR_WORKTREE_START = "A coordinator stays in its project's checkout, since it changes nothing itself. Start it without worktree or worktreeId; the threads it starts take worktree: true.";
+/** A coordinator lands its threads' work in its project's checkout, so a thread starts one only there. */
+export const COORDINATOR_WORKTREE_START = "A coordinator stays in its project's checkout, where it lands its threads' work. Start it without worktree or worktreeId; the threads it starts take worktree: true.";
 
 export const BRIEF_REQUIRED = "A coordinator hands every thread it starts a brief: pass intent (the user's own words), doneWhen, and delivers.";
 

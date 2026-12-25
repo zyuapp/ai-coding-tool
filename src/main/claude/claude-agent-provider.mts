@@ -10,7 +10,7 @@ import { claudePermissionMode, ClaudeSession } from "./claude-session.mjs";
 import { grantsTool } from "../agent/approval-grant.mjs";
 import { runBrief, type RunBrief } from "../agent/run-brief.mjs";
 import type { BriefDialect } from "../tools/tool-server.mjs";
-import { COORDINATOR_TOOLS } from "../tools/coordination-instructions.mjs";
+import { COORDINATOR_WITHHELD_TOOLS } from "../tools/coordination-instructions.mjs";
 import { PooledProvider } from "../agent/pooled-provider.mjs";
 import { SessionPool } from "../agent/session-pool.mjs";
 import { APP_PLUGIN_NAME, appPluginRoot, unqualifiedSkillName } from "../app-plugin.mjs";
@@ -21,7 +21,6 @@ const CLAUDE_ENTRYPOINT = "aicodingtool";
 const CLAUDE_DIALECT: BriefDialect = {
   nativeWork: "Claude background tasks, sessions, or agents; native TaskOutput, Agent, and SendMessage cannot access them",
   nativeWorktree: "the Agent tool's worktree isolation",
-  coordinatorReads: "Your own tools read and search; none edits files or runs shell commands.",
 };
 const chromeInstructions = `The user's own Chrome answers the mcp__claude-in-chrome__ tools, and those tools drive the windows and tabs they already have on screen: when they ask for the external browser, for their browser, or for Chrome by name, use them rather than the AICodingTool browser panel or an open command through Bash. Everything else stays in the panel, which reads a page without disturbing what the user is looking at.`;
 
@@ -103,12 +102,9 @@ function modelNames(info: ModelInfo): string[] {
   return [info.value, info.resolvedModel].filter((name) => name !== undefined).map((name) => name.replace(/\[[^\]]*\]$/, ""));
 }
 
-/**
- * Whether the run drives the user's own Chrome. A coordinator changes nothing itself, so it never
- * does, as it never drives the browser panel.
- */
+/** Whether the run drives the user's own Chrome. */
 function drivesChrome(input: ProviderRunInput) {
-  return input.chromeBrowser === true && input.coordinationRole !== "coordinator";
+  return input.chromeBrowser === true;
 }
 
 /** Everything a session is built with. A run that disagrees with any of it needs a session of its own. */
@@ -170,8 +166,7 @@ export class ClaudeAgentProvider extends PooledProvider<ClaudeSession> implement
         cwd: input.workspaceRoot,
         ...claudeProcess(),
         spawnClaudeCodeProcess: (options: Parameters<NonNullable<Options["spawnClaudeCodeProcess"]>>[0]) => spawnClaudeProcess(options, text => session.recordProcessStderr(text)),
-        ...(input.coordinationRole === "coordinator" ? { tools: COORDINATOR_TOOLS } : {}),
-        disallowedTools: withheldTools(input.channel),
+        disallowedTools: [...withheldTools(input.channel), ...(input.coordinationRole === "coordinator" ? COORDINATOR_WITHHELD_TOOLS : [])],
         resume: continuation,
         ...(input.forkContinuation && continuation ? { forkSession: true } : {}),
         permissionMode: claudePermissionMode(input.policy),

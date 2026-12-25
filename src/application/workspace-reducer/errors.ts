@@ -18,14 +18,14 @@ export const WORKTREE_RUNNING_ERROR = "Stop this thread's run before changing wh
 export const WORKTREE_CREATING_ERROR = "This thread's worktree is still being created.";
 export const WORKTREE_RELEASING_ERROR = "This thread's worktree is still being removed.";
 export const ARCHIVED_SEND_ERROR = "This thread is archived, so only the user can pick it back up, by writing to it or restoring it from Archived threads in Settings.";
-const WORKTREE_COORDINATOR_ERROR = "A coordinator stays in its project's checkout, since it changes nothing itself. Start a thread with start_thread and worktree: true to do the work in a worktree.";
+const WORKTREE_COORDINATOR_ERROR = "A coordinator stays in its project's checkout, where it lands its threads' work. Start a thread with start_thread and worktree: true to do the work in a worktree.";
 const COORDINATOR_ROLE_ERROR = "A coordinator keeps its role until the user changes it from the thread menu.";
-const WORKTREE_COORDINATOR_ROLE_ERROR = "A coordinator stays in its project's checkout, since it changes nothing itself, and this thread works in a worktree. Start a coordinator with start_thread and role \"coordinator\" instead.";
+const WORKTREE_COORDINATOR_ROLE_ERROR = "A coordinator stays in its project's checkout, where it lands its threads' work, and this thread works in a worktree. Start a coordinator with start_thread and role \"coordinator\" instead.";
 
 /**
- * What no thread asks of a coordinator, here or on a paired computer: a coordinator does no work itself,
- * so none moves one into a worktree, takes its role away, or makes one in a worktree, or getting one,
- * a coordinator. The user still can, from the thread's menu.
+ * What no thread asks of a coordinator, here or on a paired computer: a coordinator lands its threads'
+ * work in its project's checkout, so none moves one into a worktree, takes its role away, or makes one
+ * in a worktree, or getting one, a coordinator. The user still can, from the thread's menu.
  */
 export function coordinatorAskRefusal(
   subject: Thread,

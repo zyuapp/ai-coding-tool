@@ -233,7 +233,7 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
   }),
   defineTool({
     name: "start_thread",
-    description: "Start a new AICodingTool thread on its own prompt and run it. Use when the user asks for separate pieces of work to run side by side, one thread per piece. The new thread runs with the permission policy the app is set to on the computer it runs on, except a reviewer, which starts on Auto, or on Bypass where its engine has no Auto; write a prompt that stands on its own. It starts in this thread's checkout, worktree included. Pass worktree to give it an isolated checkout instead, which is what you want when it edits the same files as this thread.",
+    description: "Start a new AICodingTool thread on its own prompt and run it. Use when the user asks for separate pieces of work to run side by side, one thread per piece. The new thread runs with its coordinator's permission policy when it works under a coordinator on this computer, otherwise with the one the app is set to on the computer it runs on, except a reviewer, which starts on Auto, or on Bypass where its engine has no Auto; write a prompt that stands on its own. It starts in this thread's checkout, worktree included. Pass worktree to give it an isolated checkout instead, which is what you want when it edits the same files as this thread.",
     input: START_INPUT,
     readOnly: false,
     run: ({ bridge, now }, args) => report(async () => {
@@ -258,7 +258,7 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
   }),
   defineTool({
     name: "set_thread_role",
-    description: "Give a thread its part beside the others, or take it off. The role shows on the thread's row and in list_threads. A coordinator changes no files itself and delegates to threads it starts, and keeps its role until the user changes it; the other roles change nothing about what the thread may do.",
+    description: "Give a thread its part beside the others, or take it off. The role shows on the thread's row and in list_threads. A coordinator does quick work itself, delegates the rest to threads it starts, and keeps its role until the user changes it; the other roles change nothing about what the thread may do.",
     input: {
       threadId: threadIdField,
       role: z.enum(roleIds as [ThreadRole, ...ThreadRole[]]).nullable().describe("coordinator, implementer, reviewer, or researcher. null takes the role off."),
@@ -348,7 +348,7 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
 
 /**
  * A coordinator is woken with its threads' news, so it never holds its turn open waiting on one, and
- * it does no work itself, so it never moves into a worktree: work there is a thread started in one.
+ * it lands their work in its project's checkout, so it never moves into a worktree: work there is a thread started in one.
  */
 const COORDINATOR_THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = THREAD_TOOLS
   .filter((tool) => tool.name !== "wait_for_thread" && tool.name !== "move_to_worktree")

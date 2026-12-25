@@ -11,6 +11,7 @@ import { dismissedIn, engineLimitIn, limitPausedIn, newsQuietedIn, notedIn, reop
 import type { WorkspaceTransition } from "./workspace-reducer/types.js";
 import { heardFacts } from "./member-facts.js";
 import { whyTurnSurfaces, type RunSurfacing } from "./run-testimony.js";
+import { threadActivity } from "./thread-activity.js";
 import { threadOnScreen } from "./thread-attention.js";
 import { turnEndStatus, type ActiveRun } from "./thread-run-state.js";
 import type { WorkspaceState } from "./workspace-state.js";
@@ -30,7 +31,7 @@ export type TurnEnd = {
   status: TurnStatus;
   message?: string;
   limit?: UsageLimit;
-  run?: Pick<ActiveRun, "origin" | "quiet" | "acknowledged" | "notified" | "usersOwn" | "answersStop" | "operation" | "dismissed">;
+  run?: Pick<ActiveRun, "origin" | "quiet" | "acknowledged" | "notified" | "usersOwn" | "answersStop" | "operation" | "dismissed" | "agentInitiated"> & { before?: ActiveRun["before"] };
   stop?: StopIntent;
 };
 
@@ -71,13 +72,15 @@ export type Settlement = {
  * Whether a thread's turn ending is heard only with its coordinator's next wake. What Stop all
  * stopped is quiet once it has stopped, as is the turn the agent opened itself to answer that stop,
  * and a turn cut off with the app. A turn the user's own message started is theirs, and they are
- * there to see it end, unless it failed.
+ * there to see it end, unless it failed. So is one the agent opened itself after reporting its work
+ * done, as when a monitor it left on goes off: it would report again if that changed anything.
  */
-export function endsQuietly({ status, stop, answersStop, usersOwn }: { status: TurnStatus; stop?: StopIntent | undefined; answersStop?: boolean | undefined; usersOwn?: boolean | undefined }): boolean {
+export function endsQuietly({ status, stop, answersStop, run }: { status: TurnStatus; stop?: StopIntent | undefined; answersStop?: boolean | undefined; run?: TurnEnd["run"] | undefined }): boolean {
   return answersStop === true
     || stop === "quit"
     || stop === "stop-all" && endsAsStopped(runOutcome(status) ?? undefined)
-    || usersOwn === true && status !== "failed";
+    || run?.usersOwn === true && status !== "failed"
+    || run?.agentInitiated === true && run.before?.report?.state === "done" && status === "succeeded";
 }
 
 /**
@@ -115,7 +118,7 @@ export function settleTurn(end: TurnEnd): Settlement {
     closesIssues: finished && end.run?.origin === "automation" && end.run.acknowledged,
     limit: reached ? { reached, waits: !stopping } : null,
     reopens: status === "failed" && !carriesOn,
-    heard: unseen || carriesOn ? null : { quiet: endsQuietly({ status, stop: end.stop, answersStop: end.run?.answersStop, usersOwn: end.run?.usersOwn }) },
+    heard: unseen || carriesOn ? null : { quiet: endsQuietly({ status, stop: end.stop, answersStop: end.run?.answersStop, run: end.run }) },
     answersStopAll: !unseen && end.stop === "stop-all",
     hushesNews: end.stop === "quit",
   };
@@ -206,7 +209,7 @@ function pausedForLimit(state: WorkspaceState, threads: ThreadsEdit, taskId: str
 function turnHeard(state: WorkspaceState, threads: ThreadsEdit, thread: Thread, status: TurnStatus, at: number, quiet: boolean): ThreadsEdit {
   const lead = coordinatorOf(threads.view.threads, thread);
   if (!lead) return threads;
-  const { notes } = heardFacts(state, lead, thread, [{ kind: "ended", status, quiet }], at);
+  const { notes } = heardFacts(state, lead, thread, [{ kind: "ended", status, quiet, monitoring: threadActivity(state).monitoring.has(thread.id) }], at);
   return notes.length ? notedIn(threads, lead.id, ...notes) : threads;
 }
 

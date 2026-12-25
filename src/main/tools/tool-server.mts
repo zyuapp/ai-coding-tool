@@ -7,8 +7,6 @@ export type BriefDialect = {
   nativeWork: string;
   /** The engine's own way to make a worktree, which the app would never hear about. */
   nativeWorktree?: string;
-  /** How a coordinator reads on this engine, said so it is told only of tools it really has. */
-  coordinatorReads: string;
   /** How a member in a checkout of its own commits there, for an engine whose sandbox keeps it from doing so as it does everything else. */
   ownCheckoutCommits?: string;
 };

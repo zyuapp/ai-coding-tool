@@ -20,6 +20,8 @@ export type EffectHost = {
   scheduleLimitReset: (at: number | null) => void;
   /** Wakes the reducer when an idle thread's compaction is due, or one has run too long. */
   scheduleIdleCompaction: (at: number | null) => void;
+  /** Wakes the reducer when news a coordinator holds for a thread's background work is due. */
+  scheduleCoordinationWake: (at: number | null) => void;
   /** Takes a toast down at `at`, or never for null. Each toast keeps its own time, and a host that stops drops them all. */
   scheduleToastDismissal: (id: number, at: number | null) => void;
   /** Carries an effect to the window's own views. Absent where there is no window, which drops it. */

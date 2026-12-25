@@ -5,7 +5,7 @@ import { applied, type Step } from "./slice.js";
 import type { WorkspaceEffect, WorkspaceTransition } from "./types.js";
 import { coordinationMembers } from "../coordination.js";
 import { leadAwayThreads, remotelyLedThreads } from "../state/threads.js";
-import type { ThreadChange } from "../thread-activity.js";
+import { threadActivity, type ThreadChange } from "../thread-activity.js";
 import { heardFacts, type MemberFact } from "../member-facts.js";
 import { endsQuietly } from "../run-settlement.js";
 import { catchesStart, remoteTurnStop, withStopsKept } from "../outstanding-stops.js";
@@ -26,8 +26,8 @@ type RemoteNews = { state: WorkspaceState; effects: WorkspaceEffect[]; leads: Se
  * What paired computers' states say of the threads coordinators here started there, read against
  * how far each coordinator has heard each thread, so news from while a line was down is caught up
  * once it is back rather than lost. Only a computer whose threads, runs or line moved is read, and
- * of its threads only those a coordinator elsewhere started. A thread whose work stopped or started
- * there may free or hold its coordinator's wake, so that coordinator is looked at again too.
+ * of its threads only those a coordinator elsewhere started. A thread whose work, or the background
+ * work it left going, stopped or started there may free or hold its coordinator's wake, so that coordinator is looked at again too.
  */
 export function remoteNews(previous: WorkspaceState, next: WorkspaceState): RemoteNews {
   const news: RemoteNews = { state: next, effects: [], leads: new Set() };
@@ -38,13 +38,15 @@ export function remoteNews(previous: WorkspaceState, next: WorkspaceState): Remo
     before.delete(computer.id);
     const holder = computer.state;
     const prior = was?.state ?? null;
-    if (!holder || prior && was!.status === computer.status && prior.threads === holder.threads && prior.activeRuns === holder.activeRuns) continue;
+    if (!holder || prior && was!.status === computer.status && prior.threads === holder.threads && prior.activeRuns === holder.activeRuns && prior.backgroundProcesses === holder.backgroundProcesses) continue;
     const members = remotelyLedThreads(holder.threads);
     const earlier = prior ? remotelyLedThreads(prior.threads) : [];
     const away = leadAwayThreads(holder.threads);
     if (!members.length && !earlier.length && !away.length) continue;
     const working = lastWorkingIds(holder);
     const workedBefore = prior ? lastWorkingIds(prior) : new Set<string>();
+    const { monitoring } = threadActivity(holder);
+    const monitoredBefore = prior ? threadActivity(prior).monitoring : new Set<string>();
     const kept = new Set(members.map((thread) => thread.id));
     /** A thread that left, or stopped being one of a coordinator's, may have been what held its coordinator's news. */
     for (const thread of earlier) if (!kept.has(thread.id) && workedBefore.has(thread.id)) news.leads.add(thread.remoteLead!.threadId);
@@ -54,7 +56,7 @@ export function remoteNews(previous: WorkspaceState, next: WorkspaceState): Remo
         caughtLanding(news, member, computer);
         continue;
       }
-      if (working.has(member.id) !== workedBefore.has(member.id)) news.leads.add(lead.id);
+      if (working.has(member.id) !== workedBefore.has(member.id) || monitoring.has(member.id) !== monitoredBefore.has(member.id)) news.leads.add(lead.id);
       const heard = memberNews(news.state, lead, member, computer, holder, prior);
       if (heard.state !== news.state) news.leads.add(lead.id);
       /** A thread the user allowed there settles its card as it shows up, even when that computer's answer was lost. */
@@ -187,7 +189,8 @@ function memberNews(state: WorkspaceState, lead: Thread, member: Thread, compute
     facts.push({
       kind: "ended",
       status,
-      quiet: endsQuietly({ status, stop: stopAll ? "stop-all" : undefined, answersStop: answered, usersOwn: ran?.usersOwn }),
+      quiet: endsQuietly({ status, stop: stopAll ? "stop-all" : undefined, answersStop: answered, run: ran }),
+      monitoring: threadActivity(holder).monitoring.has(member.id),
       tell: { surfacing, failure: failure?.kind === "system" && failure.tone === "error" ? failure.text : undefined },
     });
     newest = Math.max(newest, endedAt ?? newest);

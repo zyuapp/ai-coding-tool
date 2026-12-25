@@ -41,10 +41,10 @@ test("a turn's end is told to the user only when its own computer keeps it to it
   const state = workspace({ threads: [lead(), worker()] });
   const [coordinator, member] = state.threads as [Thread, Thread];
   const ended = (fact: Extract<MemberFact, { kind: "ended" }>) => heardFacts(state, coordinator, member, [fact], at);
-  assert.deepEqual(ended({ kind: "ended", status: "succeeded", quiet: false }).effects, [], "a thread here tells it itself");
-  assert.deepEqual(noticesOf([{ state, effects: ended({ kind: "ended", status: "failed", quiet: false, tell: { surfacing: "failed", failure: "Out of disk" } }).effects }]), [["Lead · Worker", "Out of disk"]]);
-  assert.deepEqual(ended({ kind: "ended", status: "succeeded", quiet: true, tell: { surfacing: null } }).effects, []);
-  const stopped = ended({ kind: "ended", status: "cancelled", quiet: true });
+  assert.deepEqual(ended({ kind: "ended", status: "succeeded", quiet: false, monitoring: false }).effects, [], "a thread here tells it itself");
+  assert.deepEqual(noticesOf([{ state, effects: ended({ kind: "ended", status: "failed", quiet: false, monitoring: false, tell: { surfacing: "failed", failure: "Out of disk" } }).effects }]), [["Lead · Worker", "Out of disk"]]);
+  assert.deepEqual(ended({ kind: "ended", status: "succeeded", quiet: true, monitoring: false, tell: { surfacing: null } }).effects, []);
+  const stopped = ended({ kind: "ended", status: "cancelled", quiet: true, monitoring: false });
   assert.deepEqual(stopped.notes.map(noteShape), [{ threadId: "worker", text: "\"Worker\" was stopped.", urgent: undefined, quiet: true, runId: undefined }]);
   const arrived = heardFacts(state, coordinator, member, [{ kind: "arrived", computer: "studio" }], at);
   assert.deepEqual(arrived.notes.map((note) => [note.text, note.quiet]), [["\"Worker\" started on studio.", true]]);

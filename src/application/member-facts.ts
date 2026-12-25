@@ -26,8 +26,11 @@ export type MemberFact =
   | { kind: "reported"; report: CoordinationReport; runId?: string | undefined }
   | { kind: "found"; headline: string }
   | { kind: "waiting"; on: { toolName: string } | { question: string } }
-  /** Its turn ended. `tell` is how the user is told, as a run here says it: why it surfaces and the failure it ended with. */
-  | { kind: "ended"; status: TurnStatus; quiet: boolean; tell?: { surfacing: RunSurfacing | null; failure?: string | undefined } };
+  /**
+   * Its turn ended, `monitoring` when a background shell or monitor of its own is still going. `tell` is how
+   * the user is told, as a run here says it: why it surfaces and the failure it ended with.
+   */
+  | { kind: "ended"; status: TurnStatus; quiet: boolean; monitoring: boolean; tell?: { surfacing: RunSurfacing | null; failure?: string | undefined } };
 
 type HeardFacts = { notes: CoordinationNote[]; effects: WorkspaceEffect[] };
 
@@ -59,7 +62,7 @@ export function heardFacts(state: WorkspaceState, lead: Thread, member: Thread, 
         heard.effects.push(...announced(state, member, waitingHeadline(fact.on), "waiting"));
         break;
       case "ended": {
-        heard.notes.push(turnNote(member, fact.status, at, { quiet: fact.quiet }));
+        heard.notes.push(turnNote(member, fact.status, at, { quiet: fact.quiet, monitoring: fact.monitoring }));
         const headline = fact.tell ? settledHeadline(fact.tell.surfacing, fact.tell.failure) : null;
         if (headline) heard.effects.push(...announced(state, member, headline, fact.tell!.surfacing === "failed" ? "failed" : "finished"));
         break;

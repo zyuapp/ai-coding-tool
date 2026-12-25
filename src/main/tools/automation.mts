@@ -2,7 +2,6 @@ import { z } from "zod";
 import { MAX_DETAIL, MAX_FINDING_KEY, MAX_HEADLINE } from "../../domain/finding.js";
 import { MAX_ENDS_WHEN, MAX_SURFACE_WHEN, type AutomationDraft, type AutomationPatch, type AutomationView } from "../../domain/automation.js";
 import { EXECUTION_POLICIES } from "../../domain/run.js";
-import type { CoordinationRole } from "../../domain/coordination.js";
 import type { FindingReport, FindingResult } from "../../contracts/threads.js";
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
 import type { ToolServer } from "./tool-server.mjs";
@@ -159,20 +158,17 @@ export function findingTools(bridge: FindingBridge) {
   return bindTools(bridge, FINDING_TOOLS);
 }
 
-/** A coordinator has no automation of its own; it starts a thread to schedule recurring work. */
-const COORDINATOR_AUTOMATION_TOOLS = AUTOMATION_TOOLS.filter((tool) => tool.readOnly);
-
-export function automationTools(bridge: AutomationBridge, role?: CoordinationRole) {
-  return bindTools(bridge, role === "coordinator" ? COORDINATOR_AUTOMATION_TOOLS : AUTOMATION_TOOLS);
+export function automationTools(bridge: AutomationBridge) {
+  return bindTools(bridge, AUTOMATION_TOOLS);
 }
 
 const AUTOMATION_INSTRUCTIONS = `This task can schedule itself. When the user asks to repeat, babysit, poll, or watch something on a cadence, use the schedule tool instead of looping yourself or reaching for cron.`;
 
-export const AUTOMATION_SERVER: ToolServer<{ automations?: AutomationBridge; findings?: FindingBridge; coordinationRole?: CoordinationRole }> = {
+export const AUTOMATION_SERVER: ToolServer<{ automations?: AutomationBridge; findings?: FindingBridge }> = {
   name: AUTOMATION_SERVER_NAME,
   definitions: [...AUTOMATION_TOOLS, ...FINDING_TOOLS],
   /** Scheduled runs have nobody to approve anything, and these tools only reach the run's own automation. */
   grants: "all",
-  serve: (run) => run.automations ? [...automationTools(run.automations, run.coordinationRole), ...(run.findings ? findingTools(run.findings) : [])] : undefined,
+  serve: (run) => run.automations ? [...automationTools(run.automations), ...(run.findings ? findingTools(run.findings) : [])] : undefined,
   brief: (offers) => offers("schedule") ? [AUTOMATION_INSTRUCTIONS] : [],
 };

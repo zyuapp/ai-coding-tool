@@ -13,7 +13,7 @@ import type { ThreadOutcome } from "./thread-run.js";
 import { isThreadRole, type ThreadRole } from "./thread-role.js";
 import { defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, isAgentEffort, isAgentEngine, isModelId, modelEngine, modelTakesEffort, threadModel, type AgentEngine, type AgentModel, type EngineId, type ModelCatalog } from "./agent-engine.js";
 
-/** A coordinator's run delegates and changes no files; a thread under one reports back to it. */
+/** A coordinator's run does quick work itself and delegates the rest; a thread under one reports back to it. */
 export type CoordinationRole = "coordinator" | "member";
 
 /** How a thread's work lands. */
@@ -64,7 +64,8 @@ export type Decision = {
  * Something a coordinator has yet to hear about one of its threads. Urgent news reaches it without
  * waiting for its other threads. News written during a thread's run waits for that run to end. A
  * quiet note was waiting when the user stopped the coordinator: it is heard with the next wake but
- * never causes one.
+ * never causes one. A held note says a turn ended with its thread's own background work still going,
+ * and is not news before `heldUntil`.
  */
 export type CoordinationNote = {
   id: string;
@@ -74,7 +75,13 @@ export type CoordinationNote = {
   urgent?: true;
   runId?: string;
   quiet?: true;
+  heldUntil?: number;
 };
+
+/** The longest a turn's end is held for the background work it left going, since a server left on never ends by itself. */
+export const BACKGROUND_HOLD_MS = 10 * 60_000;
+/** How long a thread's agent is given to open a turn of its own once that work has ended. */
+export const BACKGROUND_PICKUP_MS = 10_000;
 
 export const MAX_BRIEF_FIELD = 4_000;
 export const MAX_SUMMARY = 500;
@@ -625,9 +632,12 @@ export function withProposalCarried(lead: Thread, id: string): Thread {
  * A coordinator holds only so many notes it has yet to hear. Past that, the thread with the most
  * gives up its oldest, so a thread that floods its coordinator crowds out its own news and never
  * what another thread had to say. Its news that cannot wait goes last, once it has nothing else left.
+ * A thread's next turn ending says how the work a held note waited on turned out, so it takes that note's place.
  */
 export function withCoordinationNote(lead: Thread, note: CoordinationNote): Thread {
-  const notes = [...lead.coordinationNotes ?? [], note];
+  const supersedes = !note.quiet && note.runId === undefined;
+  const held = lead.coordinationNotes ?? [];
+  const notes = [...supersedes ? held.filter((item) => item.threadId !== note.threadId || item.heldUntil === undefined || item.quiet) : held, note];
   while (notes.length > MAX_NOTES) notes.splice(notes.indexOf(leastNews(notes)), 1);
   return { ...lead, coordinationNotes: notes };
 }
@@ -640,6 +650,16 @@ function leastNews(notes: readonly CoordinationNote[]): CoordinationNote {
   const busiest = notes.find((note) => counts.get(note.threadId) === most)!.threadId;
   const own = notes.filter((note) => note.threadId === busiest);
   return own.find((note) => !note.urgent) ?? own[0]!;
+}
+
+/** Whether a note still waits for the background work its thread left going. */
+export function isHeldNote(note: CoordinationNote, at: number): boolean {
+  return !note.quiet && note.heldUntil !== undefined && note.heldUntil > at;
+}
+
+/** The notes a coordinator starting a run at `at` hears: all but those still held. */
+export function hearableNotes(lead: Thread, at: number): CoordinationNote[] {
+  return (lead.coordinationNotes ?? []).filter((note) => !isHeldNote(note, at));
 }
 
 /** Takes off the notes a run heard, leaving any that arrived after it set off. */
@@ -835,7 +855,8 @@ export function isCoordinationNote(value: unknown): value is CoordinationNote {
   return isRecord(value) && text(value.id, 200) && text(value.threadId, 200) && typeof value.text === "string" && finite(value.at)
     && (value.urgent === undefined || value.urgent === true)
     && (value.runId === undefined || text(value.runId, 200))
-    && (value.quiet === undefined || value.quiet === true);
+    && (value.quiet === undefined || value.quiet === true)
+    && (value.heldUntil === undefined || finite(value.heldUntil));
 }
 
 /** What coordination keeps on a thread: who it works under, what it reports and asks, and a coordinator's own bookkeeping. */

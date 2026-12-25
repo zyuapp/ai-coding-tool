@@ -344,11 +344,17 @@ function startComposerRun(state: WorkspaceState, pending: PendingRun, workspace:
   const model = pending.model ?? state.draftModel;
   /** The catalogue may have changed while the run found its workspace. */
   if (!existing && !engineOffersModel(state, engine, model)) return rejected(withUnsent(state, pending), unknownModel(model));
-  /** A reviewer runs on the mode its engine gives a run nobody watches, so its round never waits on an approval. */
+  /**
+   * A thread starting under a coordinator here runs on that coordinator's own mode, so it asks the user no
+   * more than its coordinator does. A reviewer runs on the mode its engine gives a run nobody watches, so
+   * its round never waits on an approval.
+   */
+  const lead = state.threads.find((item) => item.id === pending.coordination?.coordinatorId);
   const choice = normalizeDraft(catalog, {
     ...draftOf(state),
     engine,
     model,
+    ...(lead ? { policy: lead.executionPolicy } : {}),
     ...(pending.effort ? { effort: pending.effort } : {}),
     ...(pending.policy ? { policy: pending.policy } : {}),
     ...(pending.fastMode === undefined ? {} : { fastMode: pending.fastMode }),

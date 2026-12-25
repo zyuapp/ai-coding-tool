@@ -17,7 +17,7 @@ import type { Workflow } from "../../src/domain/workflow.ts";
 import { THREAD_STORE_VERSION } from "../../src/domain/thread-storage.ts";
 import { ARCHIVE_RETENTION_MS } from "../../src/domain/thread-retention.ts";
 import { createFailureMessage } from "../../src/domain/conversation.ts";
-import { activeRun, effectAt, effectOf, required, task, workspace } from "./workspace-reducer-fixtures.mts";
+import { activeRun, effectAt, effectOf, required, task, workspace, NOTHING_GOING } from "./workspace-reducer-fixtures.mts";
 import { viewPreferences } from "../../src/application/view-preferences.ts";
 
 /**
@@ -56,7 +56,7 @@ test("a paired computer's member folds under its coordinator", () => {
   const lists = sidebarLists(state, [], [lead, ...holder.threads], new Set(), new Set());
   assert.deepEqual(lists.threadsByCoordinator.get("lead")?.map((thread) => thread.id), ["far"]);
   assert.deepEqual(coordinationMembers(state, "lead").map(({ thread, computer }) => [thread.id, computer?.id]), [["far", "studio"]]);
-  const view = coordinationView(state, lead, new Set(), new Set());
+  const view = coordinationView(state, lead, NOTHING_GOING);
   assert.deepEqual(view.members.map(({ thread, host }) => [thread.id, host?.name]), [["far", "studio"]]);
   assert.deepEqual(coordinationMembers({ ...state, threads: [{ ...lead, role: undefined }] }, "lead"), [], "only a live coordinator here has threads there");
 });
@@ -101,7 +101,7 @@ const FAR_RUNNING = workspace({ threads: [far()], activeRuns: { far: activeRun("
 const FAR_ENDED = workspace({ threads: [far({ runEndedAt: 40, outcome: "finished" })] });
 const holdingNews = () => mirrored(withComputers(workspace({ threads: [lead("lead", { title: "Lead", coordinationNotes: [ONE_ENDED] }), task("one", { title: "One", parentId: "lead" })] }), [paired("studio", workspace(), { capabilities: COMPUTER_CAPABILITIES })]), FAR_RUNNING).state;
 const studioLine = (status: ComputerLink["status"]): WorkspaceInput => ({ type: "computers.changed", name: "This Mac", links: [link("studio", { status, capabilities: COMPUTER_CAPABILITIES })] });
-const memberOf = (state: WorkspaceState) => coordinationView(state, state.threads[0], new Set(), new Set()).members.flatMap(({ thread, status, lastHeard }) => thread.id === "far" ? [status, lastHeard] : []);
+const memberOf = (state: WorkspaceState) => coordinationView(state, state.threads[0], NOTHING_GOING).members.flatMap(({ thread, status, lastHeard }) => thread.id === "far" ? [status, lastHeard] : []);
 const rosterOf = (state: WorkspaceState) => coordinationContext(state, required(state.threads.find((thread) => thread.id === "lead"))).split("\n").filter((line) => line.includes("[far]"));
 
 test("a line that drops is not taken for its thread's work ending", () => {
@@ -483,7 +483,7 @@ test("a thread whose coordinator is on another computer runs as a member there a
   assert.equal(raised.state.threads[0]!.decisions?.[0]?.question, "Drop the old API?");
   assert.deepEqual(raised.effects, []);
 
-  const view = coordinationView(raised.state, raised.state.threads[0], new Set(), new Set());
+  const view = coordinationView(raised.state, raised.state.threads[0], NOTHING_GOING);
   assert.deepEqual(view.remoteLead, { title: "Lead", computer: "Laptop", threadId: null }, "a coordinator no paired computer here holds cannot be gone to");
   assert.deepEqual(view.decisions, [], "its decision is answered on its coordinator's card");
   assert.equal(view.asking, "A decision is waiting on you", "in the words the sidebar uses");
@@ -525,7 +525,7 @@ test("a remote member whose coordinator is away stands on its own, and works und
   const away = reduce(state, { type: "task.set-lead-away", taskId: "member", away: true }).state;
   assert.deepEqual(away.threads[0]!.remoteLead, { ...LEAD_THERE, away: true }, "it keeps whom it worked under");
   assert.equal(coordinationRole(away.threads, away.threads[0]!), undefined);
-  assert.equal(coordinationView(away, away.threads[0], new Set(), new Set()).remoteLead, null);
+  assert.equal(coordinationView(away, away.threads[0], NOTHING_GOING).remoteLead, null);
   assert.equal(reduce(away, { type: "task.set-lead-away", taskId: "member", away: true }).state, away, "saying it twice changes nothing");
 
   const back = reduce(away, { type: "task.set-lead-away", taskId: "member", away: false }).state;

@@ -4,7 +4,7 @@ import type { ApprovalView } from "./thread-run-state.js";
 import { ledStartRefusal, threadHostOf, type ThreadHost } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import { coordinationMembers, memberActivity, waitingLine, type CoordinationMember } from "./coordination.js";
-import { checkoutAnswer, coordinatedThreadStatus, GROUP_OF, nextSteps, ownPullRequest, type CoordinatedThreadStanding, type OwnPullRequest } from "./coordinated-thread-status.js";
+import { checkoutAnswer, coordinatedThreadStatus, GROUP_OF, nextSteps, ownPullRequest, type CoordinatedThreadStanding, type OwnPullRequest, type StandingActivity } from "./coordinated-thread-status.js";
 import { coordinationDecisions, coordinatorOf, isCoordinator, openDecisions, remoteLeadOf, threadModelOf, waitingOnUser, type Decision, type MemoryNote, type NextStep, type OverviewGroup, type ThreadBrief, type ThreadModelChoice, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
 import { threadCreatedAt, type Thread } from "../domain/thread.js";
 import { currentModel, type AgentEngine } from "../domain/agent-engine.js";
@@ -158,8 +158,7 @@ const NO_PROPOSALS: readonly ProposalView[] = [];
 export function coordinationView(
   state: Pick<WorkspaceState, "threads" | "computers" | "projects" | "worktrees" | "memberPullRequests" | "startingProposals" | "engineStatus">,
   thread: Thread | undefined,
-  busy: Set<string>,
-  blocked: Set<string>,
+  activity: StandingActivity,
   approvalOf: (threadId: string) => ApprovalView | undefined = () => undefined,
   previous?: CoordinationView,
 ): CoordinationView {
@@ -168,7 +167,7 @@ export function coordinationView(
   if (isCoordinator(thread)) {
     const held = new Map(previous?.members.map((view) => [view.thread.id, view]));
     const coordinated = coordinationMembers(state, thread.id);
-    const members = sameItems(previous?.members, coordinated.map((member) => memberView(state, member, busy, blocked, held.get(member.thread.id))));
+    const members = sameItems(previous?.members, coordinated.map((member) => memberView(state, member, activity, held.get(member.thread.id))));
     const starts = sameStarts(previous?.starts, members.flatMap(({ thread: member, startedAt }) => startedAt === null ? [] : [{ id: member.id, at: startedAt }]).sort((left, right) => left.at - right.at));
     const own = approvalOf(thread.id);
     const approvals = [
@@ -208,16 +207,15 @@ function memberApproval(member: CoordinationMember, approvalOf: (threadId: strin
 }
 
 /** A thread's view, or the one held for it when nothing it shows has changed. */
-function memberView(state: Pick<WorkspaceState, "projects" | "worktrees" | "memberPullRequests">, member: CoordinationMember, busy: Set<string>, blocked: Set<string>, held: CoordinatedThreadView | undefined): CoordinatedThreadView {
+function memberView(state: Pick<WorkspaceState, "projects" | "worktrees" | "memberPullRequests">, member: CoordinationMember, own: StandingActivity, held: CoordinatedThreadView | undefined): CoordinatedThreadView {
   const { thread } = member;
-  const activity = memberActivity(member, busy, blocked);
-  const { status, summary } = coordinatedThreadStatus(thread, activity.working, activity.blocked);
+  const { status, summary } = coordinatedThreadStatus(thread, memberActivity(member, own));
   /** What GitHub said of its checkout is known where the checkout is. */
   const steps = nextSteps(thread, status, checkoutAnswer(member.computer ? member.holder : state, thread));
   const host = member.computer ? threadHostOf(member.computer) : null;
   /** The pull request and the start are read off the thread, so the same thread has the same ones. */
   if (held?.thread === thread && held.status === status && held.summary === summary && sameItems(held.steps, steps) === held.steps && sameHost(held.host, host)) return held;
-  return { thread, status, summary, pullRequest: ownPullRequest(thread), steps, startedAt: thread.brief ? threadCreatedAt(thread) : null, host, lastHeard: status === "working" && Boolean(host?.offline) };
+  return { thread, status, summary, pullRequest: ownPullRequest(thread), steps, startedAt: thread.brief ? threadCreatedAt(thread) : null, host, lastHeard: (status === "working" || status === "monitoring") && Boolean(host?.offline) };
 }
 
 function sameHost(before: ThreadHost | null, next: ThreadHost | null): boolean {

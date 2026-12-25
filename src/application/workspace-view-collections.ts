@@ -109,8 +109,8 @@ function createViewCollections() {
    * coordinator and brief. Each of a coordinator's threads keeps its view object while nothing it shows moves.
    */
   const coordination = selector<CoordinationView>(
-    (state) => [state.threads, state.currentId, state.computers.paired, busy(state), blocked(state), state.activeRuns, state.approvals, state.projects, state.worktrees, state.memberPullRequests, state.startingProposals],
-    (state, previous) => coordinationView(state, state.threads.find((thread) => thread.id === state.currentId), busy(state), blocked(state), (threadId) => {
+    (state) => [state.threads, state.currentId, state.computers.paired, busy(state), blocked(state), monitoring(state), state.activeRuns, state.approvals, state.projects, state.worktrees, state.memberPullRequests, state.startingProposals],
+    (state, previous) => coordinationView(state, state.threads.find((thread) => thread.id === state.currentId), { working: busy(state), blocked: blocked(state), monitoring: monitoring(state) }, (threadId) => {
       const run = state.activeRuns[threadId];
       return run?.status === "awaiting-approval" ? state.approvals[run.runId] : undefined;
     }, previous),

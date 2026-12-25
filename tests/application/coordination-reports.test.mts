@@ -3,13 +3,14 @@ import { test } from "vitest";
 import { coordinationContext } from "../../src/application/coordination-messages.ts";
 import { coordinatedThreadStatus } from "../../src/application/coordinated-thread-status.ts";
 import { coordinationView } from "../../src/application/coordination-view.ts";
+import { threadActivity } from "../../src/application/thread-activity.ts";
 import { threadMark, withdrawRun } from "../../src/application/thread-run-state.ts";
 import { reduce } from "../../src/application/workspace-reducer.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { MAX_OPEN_DECISIONS, type CoordinationReport, type ThreadBrief } from "../../src/domain/coordination.ts";
 import type { Thread } from "../../src/domain/thread.ts";
-import { activeRun, correlatedRunEvent, effectAt, effectOf, required, run, task, workspace } from "./workspace-reducer-fixtures.mts";
+import { activeRun, correlatedRunEvent, effectAt, effectOf, required, run, task, workspace, NOTHING_GOING } from "./workspace-reducer-fixtures.mts";
 
 const PROJECTLESS = { id: "projectless", kind: "projectless" as const, root: "/tmp" };
 const BRIEF: ThreadBrief = { intent: "push the login fix", doneWhen: "it is on main", delivers: "commit" };
@@ -32,9 +33,12 @@ test("a thread that ends its turn without reporting reads as done in what it las
     member("reported", { outcome: "finished", report: { state: "done", summary: "Shipped", at: 1 }, messages: [reply] }),
     member("asking", { outcome: "finished", messages: [reply], decisions: [{ id: "d1", question: "Keep it?", options: [], raisedAt: 1 }] }),
     member("stopped", { outcome: "stopped", messages: [reply] }),
+    member("testing", { outcome: "finished", messages: [reply] }),
+    member("serving", { outcome: "finished", report: { state: "done", summary: "Shipped", at: 1 } }),
   ];
-  const state = workspace({ threads });
-  const view = coordinationView(state, threads[0], new Set(), new Set(), () => undefined);
+  const shell = [{ id: "shell", kind: "shell" as const, description: "npm" }];
+  const state = workspace({ threads, backgroundProcesses: { testing: shell, serving: shell } });
+  const view = coordinationView(state, threads[0], threadActivity(state));
   assert.deepEqual(view.members.map(({ thread, status, summary }) => [thread.id, status, summary]), [
     ["unreported", "done", "Pushed commit a1b2c3d to main."],
     ["silent", "done", null],
@@ -42,7 +46,9 @@ test("a thread that ends its turn without reporting reads as done in what it las
     ["reported", "done", "Shipped"],
     ["asking", "asking", "Keep it?"],
     ["stopped", "idle", null],
-  ], "a finished turn is done whichever engine ran it, and only its own report outranks what it said");
+    ["testing", "monitoring", "Pushed commit a1b2c3d to main."],
+    ["serving", "done", "Shipped"],
+  ], "a finished turn is done whichever engine ran it, unless its own background work has yet to wake it, and only its own report outranks what it said");
 
   const context = coordinationContext(state, threads[0]);
   assert.match(context, /"Unreported" \[unreported\] · idle · ended its turn without reporting; it last said: Pushed commit a1b2c3d to main\.$/m);
@@ -80,7 +86,7 @@ function nextTurn(state: WorkspaceState, status: "succeeded" | "failed", reply: 
 }
 
 function standing(state: WorkspaceState) {
-  const { status, summary } = coordinatedThreadStatus(state.threads.find((thread) => thread.id === "worker")!, new Set(), new Set());
+  const { status, summary } = coordinatedThreadStatus(state.threads.find((thread) => thread.id === "worker")!, NOTHING_GOING);
   return [status, summary];
 }
 

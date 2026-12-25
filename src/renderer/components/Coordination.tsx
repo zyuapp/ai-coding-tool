@@ -39,6 +39,7 @@ const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
   failed: "Failed",
   "needs-work": "Needs work",
   review: "Ready for review",
+  monitoring: "Monitoring",
   done: "Done",
   idle: "Idle",
 };

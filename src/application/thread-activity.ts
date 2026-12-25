@@ -4,7 +4,7 @@
  * computer's state are read through the same functions, each answer derived once per state.
  */
 import { withWatchedThreads } from "../domain/automation.js";
-import type { Subagent } from "../domain/run.js";
+import type { BackgroundProcess, Subagent } from "../domain/run.js";
 import type { Thread } from "../domain/thread.js";
 import { resumesOnItsOwn } from "../domain/usage-limit.js";
 import type { Workflow } from "../domain/workflow.js";
@@ -87,7 +87,7 @@ function deriveActivity(state: WorkspaceState): ThreadActivity {
   for (const [taskId, queued] of Object.entries(state.queuedMessages)) if (queued.length && !paused.has(taskId)) working.add(taskId);
   const monitoring = new Set<string>();
   for (const [taskId, processes] of Object.entries(state.backgroundProcesses)) {
-    if (!working.has(taskId) && processes.some((process) => !process.stopping)) monitoring.add(taskId);
+    if (!working.has(taskId) && runsProcess(processes)) monitoring.add(taskId);
   }
   const ranked = monitoring.size ? new Set([...working, ...monitoring]) : working;
   return { working, blocked, paused, monitoring, ranked: withWatchedThreads(ranked, state.automations) };
@@ -109,6 +109,10 @@ function runsWorkflow(workflows: readonly Workflow[] | undefined): boolean {
 
 function runsSubagent(subagents: readonly Subagent[] | undefined): boolean {
   return Boolean(subagents?.some((subagent) => subagent.status === "working"));
+}
+
+function runsProcess(processes: readonly BackgroundProcess[] | undefined): boolean {
+  return Boolean(processes?.some((process) => !process.stopping));
 }
 
 export function isWorking(state: WorkspaceState, taskId: string): boolean {
@@ -211,6 +215,7 @@ export function activityChanges(before: WorkspaceState, after: WorkspaceState, t
   }
   changedKeys(before.workflows, after.workflows, (was, is) => runsWorkflow(was) === runsWorkflow(is), changed);
   changedKeys(before.subagents, after.subagents, (was, is) => runsSubagent(was) === runsSubagent(is), changed);
+  changedKeys(before.backgroundProcesses, after.backgroundProcesses, (was, is) => runsProcess(was) === runsProcess(is), changed);
   changedKeys(before.queuedMessages, after.queuedMessages, (was, is) => Boolean(was?.length) === Boolean(is?.length), changed);
   for (const { id, before: was, after: is } of threads) {
     if (!was || !is || was.limitPause !== is.limitPause || was.worktreeId !== is.worktreeId) changed.add(id);

@@ -4,12 +4,12 @@ import { reduce, type WorkspaceInput, type WorkspaceTransition } from "../../src
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { stateFromData } from "../../src/application/workspace-load.ts";
-import type { CoordinationNote } from "../../src/domain/coordination.ts";
-import type { Subagent } from "../../src/domain/run.ts";
+import { BACKGROUND_HOLD_MS, BACKGROUND_PICKUP_MS, type CoordinationNote } from "../../src/domain/coordination.ts";
+import type { BackgroundProcess, Subagent } from "../../src/domain/run.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import { THREAD_STORE_VERSION } from "../../src/domain/thread-storage.ts";
 import type { Workflow } from "../../src/domain/workflow.ts";
-import { task, workspace, activeRun, correlatedRunEvent, effectAt, required } from "./workspace-reducer-fixtures.mts";
+import { task, workspace, activeRun, correlatedRunEvent, effectAt, effectOf, required } from "./workspace-reducer-fixtures.mts";
 
 const PROJECTLESS = { id: "projectless", kind: "projectless" as const, root: "/tmp" };
 const SESSION = { resetsAt: Date.now() + 3_600_000, window: "session" as const };
@@ -557,4 +557,97 @@ test("a coordinator woken by a blocked thread is told it waits on the user, and 
   };
   assert.match(prompt("blocked"), / A blocked thread is waiting on the user\. /);
   assert.match(prompt("done"), / Nothing is waiting on the user\. /);
+});
+
+const SHELL: BackgroundProcess = { id: "sh", kind: "shell", description: "npm test" };
+
+/** `one` ending a turn with a background shell of its own still going, after `during` happened in that turn. */
+function endedWithShell(during: WorkspaceInput[] = [], overrides: Partial<WorkspaceState> = {}, status: "succeeded" | "failed" = "succeeded") {
+  const state = workspace({ threads: [lead(), member("one"), member("two")], activeRuns: { one: activeRun("one", "run-1") }, runStatuses: { one: "running" }, backgroundProcesses: { one: [SHELL] }, ...overrides });
+  const before = during.reduce((next, input) => reduce(next, input).state, state);
+  return reduce(before, correlatedRunEvent("one", "run-1", 1, { type: "run.status", status }));
+}
+
+const background = (processes: BackgroundProcess[]): WorkspaceInput => ({ type: "thread.event", event: { type: "background.changed", taskId: "one", processes } });
+const due = (transition: WorkspaceTransition) => effectOf(transition, "schedule-coordination-wake").at;
+const leadOf = (state: WorkspaceState) => required(state.threads.find((thread) => thread.id === "lead"));
+
+test("a thread that ends its turn with its own background work going is heard once the turn that takes the result up ends", () => {
+  vi.useFakeTimers({ now: 1_000 });
+  try {
+    const ended = endedWithShell();
+    slept(ended, "its work is not over");
+    assert.equal(due(ended), 1_000 + BACKGROUND_HOLD_MS);
+    const finished = reduce(ended.state, background([]));
+    slept(finished, "its agent has a moment to take the result up");
+    assert.equal(due(finished), 1_000 + BACKGROUND_PICKUP_MS);
+    const taken = reduce(finished.state, correlatedRunEvent("one", "run-2", 1, { type: "run.started", agentInitiated: true }));
+    slept(reduce(taken.state, { type: "coordination.due", at: 1_000 + BACKGROUND_PICKUP_MS }), "it is working on the result");
+    const reported = reduce(taken.state, { type: "coordination.reported", taskId: "one", state: "done", summary: "Tests pass" });
+    const wake = woken(reduce(reported.state, correlatedRunEvent("one", "run-2", 2, { type: "run.status", status: "succeeded" })));
+    assert.equal(wake.text, "\"one\" reported done: Tests pass\n\"one\" ended its turn.", "the held turn is not told beside the one that followed it");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("held news is heard when its background work ends with no turn to follow, and at the latest when its time is up", () => {
+  const ended = endedWithShell();
+  const finished = reduce(ended.state, background([]));
+  woken(reduce(finished.state, { type: "coordination.due", at: due(finished)! }), "nobody took the result up");
+  slept(reduce(ended.state, { type: "coordination.due", at: due(ended)! - 1 }), "a server left on");
+  const late = woken(reduce(ended.state, { type: "coordination.due", at: due(ended)! }), "a server left on holds it only so long");
+  assert.match(late.text, /"one" ended its turn/);
+});
+
+test("a turn that says where its work ended up is heard at once, whatever it leaves running", () => {
+  const says: [string, WorkspaceInput[], ("succeeded" | "failed")?][] = [
+    ["done", [{ type: "coordination.reported", taskId: "one", state: "done", summary: "Shipped" }]],
+    ["blocked", [{ type: "coordination.reported", taskId: "one", state: "blocked", summary: "Needs the cert" }]],
+    ["a decision", [{ type: "coordination.decision-raised", taskId: "one", request: { question: "Which API?", options: [] } }]],
+    ["failing", [], "failed"],
+  ];
+  for (const [how, during, status] of says) woken(endedWithShell(during, {}, status), how);
+});
+
+test("a thread with held news holds the others' as a working one does, but not news that cannot wait", () => {
+  const two = { activeRuns: { one: activeRun("one", "run-1"), two: activeRun("two", "run-2") }, runStatuses: { one: "running" as const, two: "running" as const } };
+  const ended = endedWithShell([], two);
+  slept(reduce(ended.state, correlatedRunEvent("two", "run-2", 1, { type: "run.status", status: "succeeded" })));
+  const failed = reduce(ended.state, correlatedRunEvent("two", "run-2", 1, { type: "run.status", status: "failed" }));
+  const wake = woken(failed);
+  assert.match(wake.prompt, /One other thread is still working/);
+  assert.doesNotMatch(wake.text, /"one"/, "what is held is not told yet");
+});
+
+test("a coordinator the user writes to keeps the news it holds, and reads that the thread's work is still running", () => {
+  const sending = reduce(endedWithShell().state, { type: "task.send", taskId: "lead", text: "How is it going?" });
+  const started = reduce(sending.state, { type: "run.resolved", pendingId: effectAt(sending, "resolve-run-workspace").pendingId, workspace: PROJECTLESS });
+  assert.equal(leadOf(started.state).coordinationNotes?.length, 1);
+  const { prompt } = effectAt(started, "start-run").command;
+  assert.match(prompt, /"one" \[one\] · idle, with its own background work still running/);
+  assert.doesNotMatch(prompt, /Updates from your threads/);
+});
+
+test("a turn a thread's agent opens after reporting its work done wakes nobody, unless it fails", () => {
+  const done = reduce(endedWithShell([{ type: "coordination.reported", taskId: "one", state: "done", summary: "Shipped" }]).state, { type: "coordination.stop-all", taskId: "lead" });
+  const again = (status: "succeeded" | "failed") => {
+    const opened = reduce({ ...done.state, pendingRuns: {} }, correlatedRunEvent("one", "run-2", 1, { type: "run.started", agentInitiated: true }));
+    return reduce(opened.state, correlatedRunEvent("one", "run-2", 2, { type: "run.status", status }));
+  };
+  slept(again("succeeded"), "a monitor it left on went off");
+  woken(again("failed"));
+});
+
+test("a thread on a paired computer that ends its turn with background work going is heard once that work ends there", () => {
+  const far = task("far", { title: "Far", remoteLead: { threadId: "lead", title: "Lead", computer: "Mac" }, createdAt: 1 });
+  const working = workspace({ threads: [far], activeRuns: { far: activeRun("far", "run-far") }, backgroundProcesses: { far: [SHELL] } });
+  const studio = { id: "studio", name: "Studio", host: "studio.test", pairedAt: 1, status: "connected" as const, error: null, state: working };
+  const state = workspace({ threads: [lead({ remoteHeard: { far: 1 } })], computers: { ...workspace().computers, paired: [studio] } });
+  const ended = { ...working, threads: [{ ...far, runEndedAt: 9, outcome: "finished" as const }], activeRuns: {} };
+  const heard = reduce(state, { type: "computer.state", id: "studio", state: ended });
+  slept(heard, "its shell is still going there");
+  const finished = reduce(heard.state, { type: "computer.state", id: "studio", state: { ...ended, backgroundProcesses: {} } });
+  slept(finished);
+  assert.match(woken(reduce(finished.state, { type: "coordination.due", at: due(finished)! })).text, /"Far" ended its turn/);
 });

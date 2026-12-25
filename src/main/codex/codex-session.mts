@@ -270,7 +270,7 @@ export class CodexSession {
       const keepGoing = await this.beginGoal(turn, client, threadId, goal);
       if (!keepGoing) return;
     }
-    const policy = codexPolicy(turn.input.policy, turn.input.coordinationRole);
+    const policy = codexPolicy(turn.input.policy);
     let started: { turn: { id: string } };
     try {
       const prompt = goal?.type === "set" ? goal.objective : turn.input.prompt;
@@ -437,7 +437,7 @@ export class CodexSession {
     await skills.refresh(true);
     const account = await client.request("account/read", { refreshToken: false });
     if (!account.account) throw new OpenFailure(SIGN_IN);
-    const policy = codexPolicy(seed.policy, seed.coordinationRole);
+    const policy = codexPolicy(seed.policy);
     const settings = { cwd: seed.workspaceRoot, model: seed.model, serviceTier: seed.fastMode ? "priority" : "default", approvalPolicy: policy.approvalPolicy, sandbox: policy.sandbox, approvalsReviewer: policy.approvalsReviewer, config: { model_reasoning_effort: seed.effort }, developerInstructions: brief.instructions.join("\n\n") };
     const continuation = continuationOf(seed);
     const started = continuation === undefined
@@ -639,10 +639,9 @@ export class CodexSession {
   }
 
   /** Whether the run allows what the server is asking. Nothing is allowed on a session with no run to ask. */
-  private async allowed(intent: ToolIntent, workspace = true) {
+  private async allowed(intent: ToolIntent) {
     const turn = this.turn;
     if (!turn) return false;
-    if (workspace && turn.input.coordinationRole === "coordinator") return false;
     if (grantsTool("workspace", turn.input)) return true;
     const decision = await turn.input.authorize(intent);
     if (typeof decision === "object") this.explainDenial(turn, decision.deny);
@@ -725,7 +724,7 @@ export class CodexSession {
           name: toolNamed(params.message) ?? "mcp_tool_call",
           input: isRecord(meta.tool_params) ? meta.tool_params : {},
         };
-        void this.allowed(intent, false).then((allow) => request.respond(allow ? { action: "accept", content: {}, _meta: null } : { action: "decline", content: null, _meta: null }));
+        void this.allowed(intent).then((allow) => request.respond(allow ? { action: "accept", content: {}, _meta: null } : { action: "decline", content: null, _meta: null }));
         return;
       }
       default:

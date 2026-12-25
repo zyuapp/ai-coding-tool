@@ -4,7 +4,7 @@ import { coordinationMembers } from "../../src/application/coordination.ts";
 import { coordinationUsage, coordinationView } from "../../src/application/coordination-view.ts";
 import { BUILT_IN_MODELS, modelLabel } from "../../src/domain/agent-engine.ts";
 import type { Thread } from "../../src/domain/thread.ts";
-import { task, workspace } from "./workspace-reducer-fixtures.mts";
+import { task, workspace, NOTHING_GOING } from "./workspace-reducer-fixtures.mts";
 
 const lead = task("lead", { role: "coordinator", model: "opus", usage: { opus: 240_000 } });
 
@@ -41,16 +41,16 @@ test("a coordinator's usage adds up it and every thread under it, resolved ones 
 
 test("a coordinator nothing was counted for shows no usage, and its view keeps its usage while nothing it counts moved", () => {
   assert.equal(coordinationUsage([], task("lead", { role: "coordinator" })), null);
-  assert.equal(coordinationView(workspace({ threads: [task("lead", { role: "coordinator" })] }), task("lead", { role: "coordinator" }), new Set(), new Set()).usage, null);
+  assert.equal(coordinationView(workspace({ threads: [task("lead", { role: "coordinator" })] }), task("lead", { role: "coordinator" }), NOTHING_GOING).usage, null);
 
   const before = workspace({ threads: threads() });
-  const first = coordinationView(before, before.threads[0], new Set(), new Set());
+  const first = coordinationView(before, before.threads[0], NOTHING_GOING);
   const talked = before.threads.map((thread) => thread.id === "docs" ? { ...thread, messages: [{ id: "m", kind: "user" as const, text: "go on", at: 30 }] } : thread);
-  const unchanged = coordinationView(workspace({ threads: talked }), talked[0], new Set(), new Set(), undefined, first);
+  const unchanged = coordinationView(workspace({ threads: talked }), talked[0], NOTHING_GOING, undefined, first);
   assert.equal(unchanged.usage, first.usage, "a message moves no count");
 
   const spent = talked.map((thread) => thread.id === "docs" ? { ...thread, usage: { "gpt-6.2-sol": 900_500 } } : thread);
-  const grown = coordinationView(workspace({ threads: spent }), spent[0], new Set(), new Set(), undefined, unchanged);
+  const grown = coordinationView(workspace({ threads: spent }), spent[0], NOTHING_GOING, undefined, unchanged);
   assert.notEqual(grown.usage, first.usage);
   assert.equal(grown.usage?.total, 3_104_720);
 });

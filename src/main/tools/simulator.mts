@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { SimulatorRead, SimulatorReadResult, SimulatorWrite } from "../../contracts/threads.js";
-import type { CoordinationRole } from "../../domain/coordination.js";
 import { MAX_SIMULATOR_TEXT, MAX_SWIPE_MS, SIMULATOR_ORIENTATIONS, simulatorLabel, type SimulatorElement, type SimulatorSnapshot } from "../../domain/simulator.js";
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
 import type { ToolServer } from "./tool-server.mjs";
@@ -146,19 +145,17 @@ const SIMULATOR_TOOLS: readonly ToolDefinition<SimulatorBridge>[] = [
 ];
 
 /** `readOnly` keeps only the read, for a run that may look at the device but never drive it. */
-export function simulatorTools(bridge: SimulatorBridge, { readOnly = false } = {}) {
-  return bindTools(bridge, readOnly ? SIMULATOR_TOOLS.filter((tool) => tool.readOnly) : SIMULATOR_TOOLS);
+export function simulatorTools(bridge: SimulatorBridge) {
+  return bindTools(bridge, SIMULATOR_TOOLS);
 }
 
 const SIMULATOR_INSTRUCTIONS = `To check an iOS app on a simulator, use the AICodingTool simulator tools: simulator_open starts a headless simulator in the Simulator panel and gives its UDID to build, install and launch on with xcodebuild and xcrun simctl; then simulator_read, simulator_tap, simulator_swipe, simulator_type and simulator_rotate drive it. Never open Simulator.app or drive it with computer use: the panel leaves the user's screen, mouse and focus alone.`;
-const SIMULATOR_READING_INSTRUCTIONS = `Read the iOS simulator in the AICodingTool Simulator panel with simulator_read rather than guessing at it. Starting and driving it are work for a thread.`;
 
-export const SIMULATOR_SERVER: ToolServer<{ simulator?: SimulatorBridge; coordinationRole?: CoordinationRole }> = {
+export const SIMULATOR_SERVER: ToolServer<{ simulator?: SimulatorBridge }> = {
   name: SIMULATOR_SERVER_NAME,
   definitions: SIMULATOR_TOOLS,
   /** Reading the simulator's screen changes nothing; booting it and tapping it do. */
   grants: "read-only",
-  /** A coordinator reads the simulator's screen and never taps it. */
-  serve: (run) => run.simulator ? simulatorTools(run.simulator, { readOnly: run.coordinationRole === "coordinator" }) : undefined,
-  brief: (offers) => offers() ? [offers("simulator_open") ? SIMULATOR_INSTRUCTIONS : SIMULATOR_READING_INSTRUCTIONS] : [],
+  serve: (run) => run.simulator ? simulatorTools(run.simulator) : undefined,
+  brief: (offers) => offers() ? [SIMULATOR_INSTRUCTIONS] : [],
 };

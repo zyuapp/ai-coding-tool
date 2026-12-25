@@ -121,12 +121,21 @@ test("every run, on either engine, is told how to link a thread", async () => {
 });
 
 test("a run is never told to schedule where it cannot", async () => {
-  for (const settings of [{ automations, channel: "side" }, { automations, coordinationRole: "coordinator", coordination }] satisfies Settings[]) {
-    const { claude, codex } = await briefs(settings);
-    for (const brief of [claude, codex]) {
-      assert.ok(!brief.tools.includes("schedule"));
-      assert.doesNotMatch(brief.instructions, /This task can schedule itself/);
-    }
+  const { claude, codex } = await briefs({ automations, channel: "side" });
+  for (const brief of [claude, codex]) {
+    assert.ok(!brief.tools.includes("schedule"));
+    assert.doesNotMatch(brief.instructions, /This task can schedule itself/);
+  }
+});
+
+test("a coordinator on either engine is offered every tool that acts, as the threads under it are", async () => {
+  const settings = { automations, browser, terminal, coordination } satisfies Settings;
+  const lead = await briefs({ ...settings, coordinationRole: "coordinator" });
+  const member = await briefs({ ...settings, coordinationRole: "member" });
+  const acting = (brief: Brief) => brief.tools.filter((tool) => /^(browser_|terminal_|schedule$|update$|stop$)/.test(tool));
+  for (const engine of ["claude", "codex"] as const) {
+    assert.ok(acting(lead[engine]).includes("browser_click") && acting(lead[engine]).includes("schedule"));
+    assert.deepEqual(acting(lead[engine]), acting(member[engine]));
   }
 });
 
@@ -138,29 +147,6 @@ test("both engines are told the same thing in the same order, short of naming th
   assert.match(codex.instructions, /with git worktree\./);
   const neutral = (text: string) => text.replace(/App task IDs identify AICodingTool threads, not [^.]*\./, "").replace(" or the Agent tool's worktree isolation", "");
   assert.equal(neutral(claude.instructions), neutral(codex.instructions));
-});
-
-test("a coordinator on either engine reads the browser panel but is never offered a tool that drives it, nor told to", async () => {
-  const lead = await briefs({ browser, terminal, coordinationRole: "coordinator", coordination });
-  const member = await briefs({ browser, coordinationRole: "member", coordination });
-  const panel = (brief: Brief) => brief.tools.filter((tool) => tool.startsWith("browser_"));
-  for (const engine of ["claude", "codex"] as const) {
-    assert.deepEqual(panel(lead[engine]), ["browser_console", "browser_network", "browser_read", "browser_screenshot", "browser_tabs", "browser_wait"]);
-    assert.ok(lead[engine].tools.includes("terminal_read"), "what the user's terminals printed is reading too");
-    assert.match(lead[engine].instructions, /read the pages they have open there with browser_tabs/);
-    assert.doesNotMatch(lead[engine].instructions, /browser_open/);
-    assert.ok(panel(member[engine]).includes("browser_click"), "a thread under a coordinator does the work, so it drives the panel");
-  }
-  assert.deepEqual(lead.claude.tools, lead.codex.tools);
-});
-
-test("a coordinator on either engine is told how it reads with the tools it really has, and that it changes nothing", async () => {
-  const { claude, codex } = await briefs({ coordinationRole: "coordinator", coordination });
-  for (const brief of [claude, codex]) assert.match(brief.instructions, /Never change anything yourself, however small\./);
-  assert.match(claude.instructions, /Your own tools read and search; none edits files or runs shell commands\./, "Claude's coordinator has no shell");
-  assert.match(codex.instructions, /Your shell is read-only: use it to read and search/, "Codex's coordinator reads through its read-only shell");
-  assert.doesNotMatch(codex.instructions, /shell commands are not available|runs shell commands/, "Codex's coordinator is never told it has no shell");
-  assert.doesNotMatch(claude.instructions, /Your shell/, "Claude's coordinator is never told of a shell it lacks");
 });
 
 test("a coordinator is told to keep its project's folder out of what a worktree thread is sent, and a member in its project's checkout is told of no other", async () => {
@@ -180,7 +166,6 @@ test("a Codex member in a checkout of its own is told its commits run outside it
   assert.match(own.codex.instructions, outside);
   assert.doesNotMatch(own.claude.instructions, outside);
   for (const brief of [shared.codex, lead.codex]) assert.doesNotMatch(brief.instructions, outside, "only a member working apart from the project's checkout is told");
-  assert.match(lead.codex.instructions, /never ask to run a command outside its sandbox/);
 });
 
 test("a side chat, which cannot move its thread, is only told to start a thread in a worktree", async () => {
@@ -193,14 +178,14 @@ test("a side chat, which cannot move its thread, is only told to start a thread 
   }
 });
 
-test("a coordinator on either engine, which does no work itself, is never offered a move into a worktree nor told to make one, only to start a thread in one", async () => {
+test("a coordinator on either engine, which lands work in its project's checkout, is never offered a move into a worktree nor told to make one, only to start a thread in one", async () => {
   const { claude, codex } = await briefs({ threads, coordinationRole: "coordinator", coordination });
   for (const brief of [claude, codex]) {
     assert.ok(!brief.tools.includes("move_to_worktree"));
     assert.ok(brief.tools.includes("delete_worktree"), "it can still clear away a worktree once the user asks");
     assert.doesNotMatch(brief.instructions, /move_to_worktree/);
     assert.match(brief.instructions, /Start a thread with start_thread and worktree to do it\./);
-    assert.match(brief.instructions, /Never merge, discard work, or do anything destructive or irreversible without the user's explicit word/);
+    assert.match(brief.instructions, /Never discard work or do anything destructive or irreversible without the user's explicit word/);
   }
   assert.deepEqual(claude.tools, codex.tools);
 });
