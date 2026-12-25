@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 
 vi.mock("electron", () => ({ app: { isPackaged: false, getAppPath: () => "/app" } }));
-const { parseDeviceList, pastedText } = await import("../../src/main/simulator-host.ts");
+const { parseDeviceList, pastedText, simulatorKitIn } = await import("../../src/main/simulator-host.ts");
 
 test("devices list iOS only, newest runtime first and iPhones before iPads, skipping unavailable ones", () => {
   const listed = parseDeviceList(JSON.stringify({
@@ -24,6 +24,15 @@ test("devices list iOS only, newest runtime first and iPhones before iPads, skip
     { udid: "old", name: "iPhone 16", runtime: "iOS 18.5", state: "shutdown" },
   ]);
   assert.deepEqual(parseDeviceList("{}"), []);
+});
+
+test("SimulatorKit is found in either place Xcode keeps it, and never in the command line tools", () => {
+  const having = (...files: string[]) => (file: string) => files.includes(file);
+  const inside = "/Xcode.app/Contents/Developer/Library/PrivateFrameworks/SimulatorKit.framework";
+  const beside = "/Xcode.app/Contents/SharedFrameworks/SimulatorKit.framework";
+  assert.equal(simulatorKitIn("/Xcode.app/Contents/Developer", having(inside)), inside);
+  assert.equal(simulatorKitIn("/Xcode.app/Contents/Developer", having(beside)), beside);
+  assert.equal(simulatorKitIn("/Library/Developer/CommandLineTools", having(inside, beside)), null);
 });
 
 test("text a US keyboard cannot type is pasted whole, with the Returns at its end still pressed", () => {

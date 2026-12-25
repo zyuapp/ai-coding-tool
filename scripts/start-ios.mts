@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -39,6 +40,13 @@ async function simulator(): Promise<Device> {
   throw new Error(wanted ? `No available simulator named ${wanted}.` : "No iPhone simulator is installed. Add one in Xcode › Settings › Components.");
 }
 
+/** Opens a booted device's window: in Device Hub where Xcode has it, else in Simulator. */
+async function showDevice(udid: string) {
+  const { stdout } = await run("xcode-select", ["-p"]);
+  const deviceHub = path.join(stdout.trim(), "..", "Applications", "DeviceHub.app");
+  await run("open", existsSync(deviceHub) ? ["-a", deviceHub, `devices://device/open?id=${udid}`] : ["-a", "Simulator"]);
+}
+
 /** Starts the headless desktop and resolves once its phone bridge is listening. */
 function startDesktop(): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
@@ -68,7 +76,7 @@ await Promise.all([
 ]);
 
 if (device.state !== "Booted") await run("xcrun", ["simctl", "boot", device.udid]);
-await run("open", ["-a", "Simulator"]);
+await showDevice(device.udid);
 await run("xcrun", ["simctl", "install", device.udid, appPath]);
 
 const desktop = await startDesktop();

@@ -25,13 +25,14 @@ type Helper = { child: ChildProcessWithoutNullStreams; ready: Promise<void>; pen
 type Snapshot = { id: number; width: number; height: number; elements: SimulatorElement[] };
 /** Where a touch is, with a second finger when it is a pinch. */
 type Fingers = { x: number; y: number; x2?: number; y2?: number };
+type Xcode = { developerDir: string; simulatorKit: string };
 type Moves = { queued: boolean; next: Fingers | null };
 
 let helper: Helper | null = null;
 let unavailable: string | null = null;
 let nextRequest = 1;
 let nextSnapshot = 1;
-let developerDir: Promise<string | null> | null = null;
+let foundXcode: Promise<Xcode | null> | null = null;
 let shotHome: Promise<string> | null = null;
 const shots: string[] = [];
 const watchers = new Map<string, number>();
@@ -59,11 +60,20 @@ function helperPath() {
     : path.join(app.getAppPath(), "dist", "native", "aic-simulator");
 }
 
+/** Xcode keeps SimulatorKit in its developer folder or, in newer versions, among the frameworks beside it. */
+export function simulatorKitIn(developerDir: string, exists: (file: string) => boolean = existsSync): string | null {
+  return [
+    path.join(developerDir, "Library", "PrivateFrameworks", "SimulatorKit.framework"),
+    path.join(developerDir, "..", "SharedFrameworks", "SimulatorKit.framework"),
+  ].find(exists) ?? null;
+}
+
 /** The Xcode the command line tools point at. Command line tools alone carry no simulators. */
 function xcode() {
-  return developerDir ??= run("xcode-select", ["-p"]).then(({ stdout }) => {
-    const dir = stdout.trim();
-    return dir && existsSync(path.join(dir, "Library", "PrivateFrameworks", "SimulatorKit.framework")) ? dir : null;
+  return foundXcode ??= run("xcode-select", ["-p"]).then(({ stdout }) => {
+    const developerDir = stdout.trim();
+    const simulatorKit = developerDir ? simulatorKitIn(developerDir) : null;
+    return simulatorKit ? { developerDir, simulatorKit } : null;
   }, () => null);
 }
 
@@ -182,9 +192,9 @@ function deliver(current: Helper, message: HelperMessage, markReady: () => void,
 /** One helper serves every device. A crash rejects what it held, and the next request starts another. */
 async function started(): Promise<Helper> {
   if (helper) return helper;
-  const dir = await xcode();
-  if (!dir) throw new Error("Install Xcode to use the simulator.");
-  const child = spawn(helperPath(), [dir], { stdio: ["pipe", "pipe", "pipe"] });
+  const found = await xcode();
+  if (!found) throw new Error("Install Xcode to use the simulator.");
+  const child = spawn(helperPath(), [found.developerDir, found.simulatorKit], { stdio: ["pipe", "pipe", "pipe"] });
   let markReady!: () => void;
   let markFailed!: (error: Error) => void;
   const ready = new Promise<void>((resolve, reject) => { markReady = resolve; markFailed = reject; });

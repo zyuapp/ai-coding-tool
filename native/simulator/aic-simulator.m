@@ -3,6 +3,7 @@
 // SimulatorKit and AccessibilityPlatformTranslation are private frameworks, loaded at runtime so a
 // machine without Xcode gets an answer instead of a crash.
 //
+// arguments: Xcode's developer folder, then its SimulatorKit.framework.
 // stdin: one JSON request per line, {"id": n, "op": "...", ...}.
 // stdout: frames of [u32 big-endian length][u8 kind][payload].
 //   kind 0: JSON, a response {"id", "ok", "result" | "error"} or an event {"event", ...}.
@@ -73,6 +74,13 @@
 - (id)macPlatformElementFromTranslation:(id)translation;
 @end
 
+@protocol AICAudioPort
+- (NSArray *)availableHostDevices;
+- (NSString *)guestInputHostDeviceUID;
+- (void)routeGuestDeviceScope:(NSUInteger)scope toHostDeviceUID:(NSString *)uid completionQueue:(dispatch_queue_t)queue completionHandler:(void (^)(NSError *))handler;
+@end
+
+/** SimulatorKit's audio client, for an Xcode whose devices have no audio port of their own. */
 @protocol AICAudioClient
 - (instancetype)initWithDevice:(id)device eventHandlerQueue:(dispatch_queue_t)queue error:(NSError **)error changedEventHandler:(void (^)(id))handler;
 - (id)currentState;
@@ -94,6 +102,7 @@ typedef void *(*AICMouseMessage)(CGPoint *, CGPoint *, uint32_t, uint64_t, CGSiz
 typedef void *(*AICKeyMessage)(uint32_t, uint32_t);
 typedef void *(*AICButtonMessage)(uint32_t, uint32_t, uint32_t);
 
+static const NSUInteger kAudioInputScope = 1;
 static const uint32_t kTouchTarget = 0x32;
 static const uint32_t kButtonTarget = 0x33;
 static const uint64_t kTouchDown = 1;
@@ -415,12 +424,47 @@ static id<AICAudioHostDevice> quietInput(NSArray *inputs) {
   return wired;
 }
 
+static id<AICAudioPort> audioPort(id<AICSimDevice> device) {
+  for (id<AICSimPort> port in [(id<AICSimDeviceIO>)[device io] ioPorts]) {
+    id descriptor = [port descriptor];
+    if ([descriptor respondsToSelector:@selector(routeGuestDeviceScope:toHostDeviceUID:completionQueue:completionHandler:)]) return descriptor;
+  }
+  return nil;
+}
+
+/** Runs a route and waits for it, answering whether the device took it. */
+static BOOL routed(void (^route)(void (^)(NSError *)), NSString **error) {
+  __block NSError *routeError = nil;
+  dispatch_semaphore_t finished = dispatch_semaphore_create(0);
+  route(^(NSError *failure) {
+    routeError = failure;
+    dispatch_semaphore_signal(finished);
+  });
+  if (dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0) {
+    *error = @"The simulator did not take the audio route in time.";
+    return NO;
+  }
+  if (routeError) *error = routeError.localizedDescription;
+  return routeError == nil;
+}
+
 /**
  * A device takes the Mac's default input unless told otherwise. It is pinned to a quiet input instead,
  * so a headset in use for something else keeps its sound while the simulator runs.
  */
 static NSDictionary *quietAudio(AICDevice *entry, NSString **error) {
   dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
+  id<AICAudioPort> port = audioPort(entry.device);
+  if (port) {
+    NSMutableArray *inputs = [NSMutableArray array];
+    for (id<AICAudioHostDevice> host in [port availableHostDevices]) if ([host scope] & kAudioInputScope) [inputs addObject:host];
+    NSString *uid = [quietInput(inputs) uniqueIdentifier];
+    if (!uid) return @{};
+    if ([[port guestInputHostDeviceUID] isEqualToString:uid]) return @{ @"input": uid };
+    return routed(^(void (^finish)(NSError *)) {
+      [port routeGuestDeviceScope:kAudioInputScope toHostDeviceUID:uid completionQueue:queue completionHandler:finish];
+    }, error) ? @{ @"input": uid } : nil;
+  }
   __block id latest = nil;
   dispatch_semaphore_t changed = dispatch_semaphore_create(0);
   if (!entry.audio) {
@@ -444,21 +488,9 @@ static NSDictionary *quietAudio(AICDevice *entry, NSString **error) {
   if (!target) return @{};
   NSString *uid = [target uniqueIdentifier];
   if (![state useDefaultInputDevice] && [[[state selectedInputDevice] uniqueIdentifier] isEqualToString:uid]) return @{ @"input": uid };
-  __block NSError *routeError = nil;
-  dispatch_semaphore_t routed = dispatch_semaphore_create(0);
-  [(id<AICAudioClient>)entry.audio routeGuestWithScope:[target scope] to:uid completionQueue:queue completionHandler:^(NSError *failure) {
-    routeError = failure;
-    dispatch_semaphore_signal(routed);
-  }];
-  if (dispatch_semaphore_wait(routed, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0) {
-    *error = @"The simulator did not take the audio route in time.";
-    return nil;
-  }
-  if (routeError) {
-    *error = routeError.localizedDescription;
-    return nil;
-  }
-  return @{ @"input": uid };
+  return routed(^(void (^finish)(NSError *)) {
+    [(id<AICAudioClient>)entry.audio routeGuestWithScope:[target scope] to:uid completionQueue:queue completionHandler:finish];
+  }, error) ? @{ @"input": uid } : nil;
 }
 
 #pragma mark - Screenshot
@@ -856,7 +888,7 @@ static void handle(NSDictionary *request) {
   });
 }
 
-static NSString *load(NSString *developerDir) {
+static NSString *load(NSString *developerDir, NSString *simulatorKit) {
   NSArray *coreSimulator = @[
     @"/Library/Developer/PrivateFrameworks/CoreSimulator.framework/CoreSimulator",
     [developerDir stringByAppendingPathComponent:@"Library/PrivateFrameworks/CoreSimulator.framework/CoreSimulator"],
@@ -864,8 +896,7 @@ static NSString *load(NSString *developerDir) {
   BOOL loaded = NO;
   for (NSString *path in coreSimulator) loaded = loaded || dlopen(path.fileSystemRepresentation, RTLD_NOW) != NULL;
   if (!loaded) return @"Install Xcode to use the simulator.";
-  NSString *kitPath = [developerDir stringByAppendingPathComponent:@"Library/PrivateFrameworks/SimulatorKit.framework/SimulatorKit"];
-  void *kit = dlopen(kitPath.fileSystemRepresentation, RTLD_NOW);
+  void *kit = dlopen([simulatorKit stringByAppendingPathComponent:@"SimulatorKit"].fileSystemRepresentation, RTLD_NOW);
   if (!kit) return @"Install Xcode to use the simulator.";
   dlopen("/System/Library/PrivateFrameworks/AccessibilityPlatformTranslation.framework/AccessibilityPlatformTranslation", RTLD_NOW);
   mouseMessage = (AICMouseMessage)dlsym(kit, "IndigoHIDMessageForMouseNSEvent");
@@ -891,8 +922,7 @@ int main(int argc, char **argv) {
     outputQueue = dispatch_queue_create("aic.simulator.output", DISPATCH_QUEUE_SERIAL);
     devices = [NSMutableDictionary dictionary];
     streams = [NSMutableDictionary dictionary];
-    NSString *developerDir = argc > 1 ? @(argv[1]) : @"/Applications/Xcode.app/Contents/Developer";
-    NSString *unavailable = load(developerDir);
+    NSString *unavailable = argc > 2 ? load(@(argv[1]), @(argv[2])) : @"The simulator helper needs Xcode's developer folder and SimulatorKit.";
     if (unavailable) {
       emitJSON(@{ @"event": @"unavailable", @"reason": unavailable });
       dispatch_sync(outputQueue, ^{});
