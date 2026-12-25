@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,13 +6,16 @@ import { parse } from "smol-toml";
 import { CUA_RELEASE } from "./cua-driver-version.mjs";
 import {
   checkNativeReports, legalDirectory, normalized, projectRoot, readReceipt, receiptPath,
-  reportDefinitions, reusableReport, sha256, target, ubjsBuildScript, ubjsBuildScriptSha256,
+  reportDefinitions, reusableReport, sha256, target, ubjsBuildScript, ubjsBuildScriptSha256, ubjsLock, ubjsLockSha256,
 } from "./legal/native-reports.mjs";
 import { atomicWrite, nativeTools, privateCache, run, sourceTree } from "./legal/native-tools.mjs";
 
 async function verifyBuildInputs(cua) {
   if (sha256(await readFile(path.join(cua.directory, ubjsBuildScript))) !== ubjsBuildScriptSha256) {
     throw new Error("CUA's UBJS build transformation changed. Review its dependency/feature/license effects before updating ubjsBuildScriptSha256 in scripts/legal/native-reports.mjs.");
+  }
+  if (sha256(await readFile(path.join(cua.directory, ubjsLock))) !== ubjsLockSha256) {
+    throw new Error("CUA's Node runtime lockfile changed. Review its crates and licenses, then update ubjsLockSha256 in scripts/legal/native-reports.mjs and the libffi pins in scripts/cua-driver-version.mjs.");
   }
   const manifest = JSON.parse(await readFile(path.join(cua.directory, "libs/cua-driver/typescript/package.json"), "utf8"));
   if (manifest.dependencies?.["@ubjs/core"] !== CUA_RELEASE.ubjsVersion
@@ -22,17 +25,28 @@ async function verifyBuildInputs(cua) {
   }
 }
 
+/** CUA builds the runtime outside UBJS's own workspace, against CUA's lockfile. */
+async function stagedRuntime(source, cua, scratch) {
+  const directory = await mkdtemp(path.join(scratch, "runtime-"));
+  for (const crate of ["core", "napi"]) {
+    await cp(path.join(source.directory, "runtimes", crate), path.join(directory, "runtimes", crate), { recursive: true });
+  }
+  for (const file of ["package.json", "LICENSE"]) await copyFile(path.join(source.directory, file), path.join(directory, file));
+  await copyFile(path.join(cua.directory, ubjsLock), path.join(directory, "runtimes/napi/Cargo.lock"));
+  return { ...source, directory };
+}
+
 async function verifySourceVersions(definition, source) {
   const lock = parse(await readFile(path.join(source.directory, definition.lock), "utf8"));
   const version = definition.id === "cua"
     ? parse(await readFile(path.join(source.directory, "libs/cua-driver/rust/Cargo.toml"), "utf8")).workspace.package.version
     : JSON.parse(await readFile(path.join(source.directory, "package.json"), "utf8")).version;
   if (version !== definition.version) throw new Error(`${definition.id} source version ${version} differs from pin ${definition.version}.`);
-  for (const [name, expected] of [["uniffi", CUA_RELEASE.uniffiVersion],
-    ...(definition.id === "ubjs" ? [["libffi-sys", CUA_RELEASE.libffiSysVersion]] : [])]) {
-    if (!lock.package.some((entry) => entry.name === name && entry.version === expected)) {
-      throw new Error(`${definition.id} source does not lock ${name} ${expected}. Review release metadata.`);
-    }
+  const [name, expected] = definition.id === "ubjs"
+    ? ["libffi-sys", CUA_RELEASE.libffiSysVersion]
+    : ["uniffi", CUA_RELEASE.uniffiVersion];
+  if (!lock.package.some((entry) => entry.name === name && entry.version === expected)) {
+    throw new Error(`${definition.id} source does not lock ${name} ${expected}. Review release metadata.`);
   }
 }
 
@@ -123,7 +137,7 @@ export async function generateNativeReports({ force = false, cache = path.join(h
         console.log(`Restoring verified ${definition.file} from cache.`);
         continue;
       }
-      const source = definition.id === "cua" ? cua : await sourceTree(definition, cache, scratch, old);
+      const source = definition.id === "cua" ? cua : await stagedRuntime(await sourceTree(definition, cache, scratch, old), cua, scratch);
       tools ??= await nativeTools(cache);
       const { report, record } = await generateReport(definition, source, tools, scratch);
       results.set(definition.id, report);

@@ -11,9 +11,12 @@ export const target = "aarch64-apple-darwin";
 export const toolchain = "1.97.1";
 export const cargoAboutVersion = "0.9.2";
 // This transformation changes buffer ownership, not the native dependency graph.
-// A changed transformation needs review before the upstream UBJS graph can be reused.
-export const ubjsBuildScriptSha256 = "1fea5d05e5096a11cd315e7779df8423dbd21328cf86dd58ace4d7ba78ae6851";
+// A changed transformation needs review before the UBJS report can be reused.
+export const ubjsBuildScriptSha256 = "8cc0c1607719f26df9d68602651547579cd9ddec8d9e540a745bca14db93ae63";
 export const ubjsBuildScript = "libs/cua-driver/scripts/build-node-runtime.mjs";
+// CUA builds the runtime with this lockfile, so it decides which native crates ship.
+export const ubjsLockSha256 = "92b11b8a15e50aeaae30a7cd5227418922919b10375a88eb84f33369b10724aa";
+export const ubjsLock = "libs/cua-driver/scripts/node-runtime-Cargo.lock";
 
 export const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 export const normalized = (text) => `${text.replace(/\r\n/g, "\n").split("\n").map((line) => line.trimEnd()).join("\n").trim()}\n`;
@@ -34,7 +37,7 @@ export async function reportDefinitions() {
     {
       id: "ubjs", file: "UBJS-NATIVE-DEPENDENCIES.html", repository: "jhugman/uniffi-bindgen-react-native",
       commit: CUA_RELEASE.ubjsCommit, version: UBJS_VERSION,
-      manifest: "runtimes/napi/Cargo.toml", lock: "Cargo.lock",
+      manifest: "runtimes/napi/Cargo.toml", lock: "runtimes/napi/Cargo.lock",
       description: `Rust and C projects linked into UniFFI JavaScript runtime ${UBJS_VERSION} for macOS arm64.`,
     },
   ];
@@ -48,7 +51,7 @@ export async function reportDefinitions() {
       uniffiCommit: CUA_RELEASE.uniffiCommit, uniffiVersion: CUA_RELEASE.uniffiVersion,
       ...(definition.id === "ubjs" ? {
         libffiVersion: CUA_RELEASE.libffiVersion, libffiSysVersion: CUA_RELEASE.libffiSysVersion,
-        buildScriptSha256: ubjsBuildScriptSha256,
+        buildScriptSha256: ubjsBuildScriptSha256, lockSha256: ubjsLockSha256,
         mplSha256: sha256(await readFile(path.join(legalDirectory, "MPL-2.0.txt"))),
       } : {}),
       recipeSha256: sha256(JSON.stringify([...common, ["config", sha256(config)]])),

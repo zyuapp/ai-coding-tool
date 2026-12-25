@@ -41,9 +41,10 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const root = process.argv[2];
 const {captureFrontmostWindow} = require(path.join(root,'dist/main/main/window-screenshot.js'));
-const {writeAttachment,readAttachmentContext} = require(path.join(root,'dist/main/main/attachment-store.js'));
+const {writeAttachment,readAttachmentContext,useAttachmentsDirectory} = require(path.join(root,'dist/main/main/attachment-store.js'));
 const {promptWithAttachments} = require(path.join(root,'dist/main/application/attachments.js'));
 app.setPath('userData',path.join(__dirname,'capture-data'));
+useAttachmentsDirectory(app.getPath('userData'));
 let child;
 app.whenReady().then(async () => {
   child = spawn(process.execPath,[path.join(__dirname,'fixture.cjs')],{stdio:['ignore','ignore','pipe','ipc']});

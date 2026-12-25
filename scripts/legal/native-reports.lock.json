@@ -4,8 +4,8 @@
     "cua": {
       "inputs": {
         "repository": "trycua/cua",
-        "commit": "9daf84643781286443a1fcb949c0e76abfa9bd75",
-        "version": "0.82.1",
+        "commit": "c0d4b49c851fc27859d9ecf39e6e3782900fb264",
+        "version": "0.86.0",
         "manifest": "libs/cua-driver/rust/crates/cua-driver/Cargo.toml",
         "target": "aarch64-apple-darwin",
         "defaultFeatures": true,
@@ -16,13 +16,13 @@
         "cargoAboutVersion": "0.9.2",
         "uniffiCommit": "309762f55db3f0548194a9ceba3027fa64b18a93",
         "uniffiVersion": "0.31.0",
-        "recipeSha256": "1a846de18725ad9f28b68713db7315c9f01f5c9054fe7b69df655a1dc77a0e5e"
+        "recipeSha256": "6d830f1cddaf50a0da3941bb9b57b0299d914d59796cd5f25e93db49a43da3de"
       },
-      "inputSha256": "47242f7ba25c806c75971e4a8ebcd64fe5b7657a9144f7d4f8a95fa3e82cceca",
-      "sourceArchiveSha256": "dae93c454908005864284b34516a14e411f5a1fba0b3251ee6f37c87b55cacc6",
-      "lockSha256": "ee4dc8012f9ce2b0e284d3a637f8a8a057b3f75b76d91361efcd71509930b4ef",
-      "reportSha256": "f65e4380bea63fe28ac08b64411ce35f12b0249b79036b641ab8f29ae7da552c",
-      "verifiedCuaCommit": "9daf84643781286443a1fcb949c0e76abfa9bd75"
+      "inputSha256": "8f0fc4077f21245a8f9297179706d24341b7e17b5e6ab8edac6e514148c707b9",
+      "sourceArchiveSha256": "c8a7cb2350463235ccf5ad6d79ee5371770ddff6cb15b881b958655304c7b0e9",
+      "lockSha256": "4823e90b8627c133a7498ea2f13e467d571db381a817ec94c7ee6b5dca6168ce",
+      "reportSha256": "40db8d8877e8c750394db9527b98ed72895f1beed26a78ac5de90b903d225d42",
+      "verifiedCuaCommit": "c0d4b49c851fc27859d9ecf39e6e3782900fb264"
     },
     "ubjs": {
       "inputs": {
@@ -39,17 +39,18 @@
         "cargoAboutVersion": "0.9.2",
         "uniffiCommit": "309762f55db3f0548194a9ceba3027fa64b18a93",
         "uniffiVersion": "0.31.0",
-        "libffiVersion": "3.5.2",
-        "libffiSysVersion": "4.1.0",
-        "buildScriptSha256": "1fea5d05e5096a11cd315e7779df8423dbd21328cf86dd58ace4d7ba78ae6851",
+        "libffiVersion": "3.6.0",
+        "libffiSysVersion": "4.2.5",
+        "buildScriptSha256": "8cc0c1607719f26df9d68602651547579cd9ddec8d9e540a745bca14db93ae63",
+        "lockSha256": "92b11b8a15e50aeaae30a7cd5227418922919b10375a88eb84f33369b10724aa",
         "mplSha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
-        "recipeSha256": "53ef3a29832aa40201d41629c82e8f4f28de4459827898a33cd5f97e3e1c34a2"
+        "recipeSha256": "b872b6c86e6ac12b5a5bd229fa1b4d7060bde8ea19c9696b6f82f282f8b624a3"
       },
-      "inputSha256": "ff23c4e8c1b783fe6553d09fc038a6b4a8df42ad6da0907c6e24c0a6b7956079",
+      "inputSha256": "6b5129db5a3204819b9a5a65350b235cde305a9e9e7fe7a9b69cd4c0b783c432",
       "sourceArchiveSha256": "4c7529a42a1a191107892cee09c3af888fd606f662e9f7ecfd3c025938bcc607",
-      "lockSha256": "925e26f606cd906f74675c14687bbe4561844a86c935a4db77dd089a83449316",
-      "reportSha256": "4925f4f692fc1cccb7546f3137ddd910fae3b13d45dc8b2313bbd4801b0a6780",
-      "verifiedCuaCommit": "9daf84643781286443a1fcb949c0e76abfa9bd75"
+      "lockSha256": "92b11b8a15e50aeaae30a7cd5227418922919b10375a88eb84f33369b10724aa",
+      "reportSha256": "b9c6f480b0383ef7c3cba92cea23eb87ec2946118fb2c947db9c21175055d0c5",
+      "verifiedCuaCommit": "c0d4b49c851fc27859d9ecf39e6e3782900fb264"
     }
   }
 }
