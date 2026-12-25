@@ -14,6 +14,8 @@ function fakeBridge(answer: (change: MemoryChange) => string = () => "Saved as [
     proposed,
     report: async () => ({ recorded: true, note: "" }),
     decide: async () => ({ recorded: true, note: "" }),
+    answer: async () => ({ note: "" }),
+    resolve: async () => ({ note: "" }),
     remember: async (change) => {
       changes.push(change);
       return { note: answer(change) };

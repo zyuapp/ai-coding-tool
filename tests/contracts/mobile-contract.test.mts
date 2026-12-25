@@ -257,6 +257,8 @@ test("a phone answers decisions, starts one suggestion where it was suggested, s
   for (const command of allowed) assert.equal(isPhoneCommand(command), true, JSON.stringify(command));
   const refused: unknown[] = [
     { type: "decision.answer", taskId: "t1", decisionId: "d1", answer: "" },
+    { type: "decision.answer", taskId: "t1", decisionId: "d1", answer: "SQLite", from: "lead" },
+    { type: "decision.answer", taskId: "t1", decisionId: "d1", answer: "SQLite", sender: { threadId: "lead", title: "Lead", computer: "Mac" } },
     { type: "decision.answer", taskId: "t1", decisionId: "d1", answer: "x".repeat(4_001) },
     { type: "proposal.start", taskId: "lead" },
     { type: "proposal.start", taskId: "lead", proposalIds: ["p1", "p2"] },

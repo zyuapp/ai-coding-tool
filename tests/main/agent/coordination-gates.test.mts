@@ -20,7 +20,7 @@ function systemAppend(options: Options): string {
 }
 
 test("a coordinator keeps Claude's own tools but its agents, and both it and its threads get the coordination tools for their part", async () => {
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
+  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
   const coordinator: QueryCapture = {};
   await new ClaudeAgentProvider({ queryFactory: queryFactory([], coordinator) }).execute(input({ coordinationRole: "coordinator", coordination }));
   const member: QueryCapture = {};
@@ -53,24 +53,24 @@ test("under a coordinator, Codex asks the user only through raise_decision, as C
     assert.ok(!flagged("--enable", spawnedWith(coordinationRole)).includes("default_mode_request_user_input"), coordinationRole);
     assert.ok(flagged("--disable", spawnedWith(coordinationRole)).includes("default_mode_request_user_input"), `${coordinationRole} stays off when the user's own config turns it on`);
   }
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
+  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
   for (const coordinationRole of ["coordinator", "member"] as const) {
     const tools = runTools({ channel: "main", computerUse: { status: "unavailable", message: "off" }, emit: () => {}, coordinationRole, coordination } as Parameters<typeof runTools>[0]).flatMap((set) => set.tools.map((tool) => tool.name));
     assert.ok(tools.includes("raise_decision"), coordinationRole);
   }
 });
 
-test("only a coordinator keeps a memory and suggests threads, so a member is offered none of those tools", () => {
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
+test("only a coordinator answers decisions, files threads away, keeps a memory and suggests threads, so a member is offered none of those tools", () => {
+  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
   const coordinationToolNames = (sources: Partial<Parameters<typeof runTools>[0]>) => runTools({ channel: "main", computerUse: { status: "unavailable" }, emit: () => {}, ...sources } as Parameters<typeof runTools>[0])
     .find((set) => set.server === "aicodingtool-coordination")!.tools.map((tool) => tool.name);
-  assert.deepEqual(coordinationToolNames({ coordinationRole: "coordinator", coordination }), ["raise_decision", "remember", "forget", "set_purpose", "propose_threads"]);
+  assert.deepEqual(coordinationToolNames({ coordinationRole: "coordinator", coordination }), ["raise_decision", "answer_decision", "resolve_thread", "remember", "forget", "set_purpose", "propose_threads"]);
   assert.deepEqual(coordinationToolNames({ coordinationRole: "member", coordination }), ["report_status", "raise_decision"]);
 });
 
 test("a coordinator never waits on a thread, while every other run still can", () => {
   const threads = { list: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async () => ({ thread: null }) };
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
+  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
   const threadToolNames = (sources: Partial<Parameters<typeof runTools>[0]>) => runTools({ channel: "main", computerUse: { status: "unavailable" }, threads, emit: () => {}, ...sources } as Parameters<typeof runTools>[0])
     .find((set) => set.server === "aicodingtool-threads")!.tools.map((tool) => tool.name);
   assert.equal(threadToolNames({ coordinationRole: "coordinator", coordination }).includes("wait_for_thread"), false);
@@ -81,7 +81,7 @@ test("a coordinator never waits on a thread, while every other run still can", (
 
 test("start_thread's model field takes any well-formed model and says what an omitted one runs on", () => {
   const threads = { list: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async () => ({ thread: null }) };
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
+  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
   const startModel = (sources: Partial<Parameters<typeof runTools>[0]>) => runTools({ channel: "main", computerUse: { status: "unavailable" }, threads, emit: () => {}, ...sources } as Parameters<typeof runTools>[0])
     .find((set) => set.server === "aicodingtool-threads")!.tools.find((tool) => tool.name === "start_thread")!.input.model!;
   const accepts = (sources: Partial<Parameters<typeof runTools>[0]>, model: string) => z.object({ model: startModel(sources) }).safeParse({ model }).success;
@@ -100,7 +100,7 @@ test("a coordinator's start_thread and propose_threads name a paired computer, w
   const asked: Array<string | undefined> = [];
   const proposed: unknown[] = [];
   const threads = { list: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async (_command: unknown, computer?: string) => { asked.push(computer); return { thread: null, notice: "Waiting for the user to allow it on Studio in /repo." }; } };
-  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), remember: async () => ({ note: "" }), propose: async (requests: unknown[]) => { proposed.push(...requests); return { note: "Suggested 1 thread." }; } };
+  const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async (requests: unknown[]) => { proposed.push(...requests); return { note: "Suggested 1 thread." }; } };
   const sources: Partial<Parameters<typeof runTools>[0]> = { threads, coordination, coordinationRole: "coordinator" };
   const sets = runTools({ channel: "main", computerUse: { status: "unavailable" }, emit: () => {}, ...sources } as Parameters<typeof runTools>[0]);
   const start = sets.find((set) => set.server === "aicodingtool-threads")!.tools.find((tool) => tool.name === "start_thread")!;

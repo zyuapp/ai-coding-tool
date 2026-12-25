@@ -1,10 +1,11 @@
 /** What coordination says: the notes a coordinator hears, what its runs and the threads it starts read, and the headlines the desktop shows. */
 import type { WorkspaceState } from "./workspace-state.js";
 import { threadActivity, threadStatus, type ThreadStatus } from "./thread-activity.js";
+import { latestUserMessage } from "./notices.js";
 import { updateThread } from "./thread-run-state.js";
-import { coordinationMembers, unheardWork, type CoordinationMember } from "./coordination.js";
+import { coordinationMembers, dueNotes, unheardWork, type CoordinationMember } from "./coordination.js";
 import { coordinatedThreadStatus, GROUP_OF, lastReply } from "./coordinated-thread-status.js";
-import { BACKGROUND_HOLD_MS, coordinatorOf, deliveryLabel, hearableNotes, isCoordinator, openDecisions, remoteLeadOf, type CoordinationNote, type CoordinationReport, type CoordinatorMemory, type Decision, type MemoryNote, type RemoteLead, type ThreadBrief, type ThreadProposal } from "../domain/coordination.js";
+import { BACKGROUND_HOLD_MS, coordinatorOf, deliveryLabel, isCoordinator, isScreening, openDecisions, remoteLeadOf, type CoordinationNote, type CoordinationReport, type CoordinatorMemory, type Decision, type MemoryNote, type RemoteLead, type ScreenedNeed, type ThreadBrief, type ThreadProposal } from "../domain/coordination.js";
 import { threadLastOutputAt, type Thread } from "../domain/thread.js";
 import { originLabel } from "../domain/message-origin.js";
 
@@ -92,7 +93,7 @@ function excerpt(text: string) {
 /**
  * What a coordinator hears when one of its threads ends a turn. A failed turn is news that cannot
  * wait, unless the user stopped it, which is heard quietly. A turn that finished with background work
- * still going, and neither reported nor asked the user anything, is held for that work.
+ * still going, and neither reported nor asked anything, is held for that work.
  */
 export function turnNote(thread: Thread, status: "succeeded" | "failed" | "cancelled", at: number, { quiet = false, monitoring = false }: { quiet?: boolean; monitoring?: boolean } = {}): CoordinationNote {
   const ended = status === "succeeded" ? "ended its turn" : status === "failed" ? "failed" : "was stopped";
@@ -100,13 +101,20 @@ export function turnNote(thread: Thread, status: "succeeded" | "failed" | "cance
   return coordinationNote(thread.id, `"${thread.title}" ${ended}.${reply ? ` It last said: ${excerpt(reply)}` : ""}`, at, {
     urgent: status === "failed" && !quiet,
     quiet,
-    ...(monitoring && !quiet && status === "succeeded" && awaitsItself(thread) ? { heldUntil: at + BACKGROUND_HOLD_MS } : {}),
+    ...(monitoring && !quiet && status === "succeeded" && !hasReported(thread) && !openDecisions(thread).length ? { heldUntil: at + BACKGROUND_HOLD_MS } : {}),
   });
 }
 
-/** Whether a thread that ended its turn left nothing for anyone else to act on: no report of where its work ended up, and no open decision. */
-function awaitsItself(thread: Thread): boolean {
-  return (thread.report === undefined || thread.report.state === "working") && !openDecisions(thread).length;
+/** Whether a thread reported where its work ended up. */
+function hasReported(thread: Thread): boolean {
+  return thread.report !== undefined && thread.report.state !== "working";
+}
+
+/** Whether a thread ended its turn on a question it raised since it was last written to, which its coordinator has been asked already. */
+export function endedAsking(thread: Thread): boolean {
+  if (hasReported(thread)) return false;
+  const told = latestUserMessage(thread)?.at ?? 0;
+  return openDecisions(thread).some((decision) => decision.raisedAt >= told);
 }
 
 /**
@@ -140,9 +148,14 @@ export function reportNote(thread: Thread, report: CoordinationReport, at: numbe
   return coordinationNote(thread.id, `"${thread.title}" reported ${report.state}: ${report.summary}`, at, { urgent: report.state !== "done", runId });
 }
 
-/** What a coordinator hears when one of its threads puts a decision to the user, heard with the rest when that thread's run `runId` ends. */
-export function decisionNote(thread: Thread, decision: Decision, at: number, runId: string | undefined): CoordinationNote {
-  return coordinationNote(thread.id, `"${thread.title}" asked the user to decide: ${decision.question}`, at, { runId });
+/**
+ * What a coordinator hears when one of its threads raises a decision: all of it, at once, for the
+ * coordinator to answer, or, one already put to the user, with the rest when the thread's run `runId` ends.
+ */
+export function decisionNote(thread: Thread, decision: Decision, at: number, { putToUser = false, runId }: { putToUser?: boolean; runId?: string | undefined } = {}): CoordinationNote {
+  if (putToUser) return coordinationNote(thread.id, `"${thread.title}" asked the user to decide: ${decision.question}`, at, { runId });
+  const options = decision.options.map((option) => `- ${option.label}${option.recommended ? " (recommended)" : ""}${option.description ? `: ${option.description}` : ""}`);
+  return coordinationNote(thread.id, [`"${thread.title}" asks: ${decision.question}`, ...(decision.context ? [decision.context] : []), ...options].join("\n"), at, { urgent: true });
 }
 
 /** What a thread reporting it cannot go on says on the desktop. */
@@ -194,7 +207,7 @@ function roster(state: WorkspaceState, lead: Thread): string[] {
   const standing = coordinationMembers(state, lead.id).map((member) => {
     const said = lastWord(state, member);
     const activity = threadActivity(said);
-    return { ...coordinatedThreadStatus(member.thread, activity), member, busy: activity.working.has(member.thread.id), stands: rosterStatus(said, member.thread.id) };
+    return { ...coordinatedThreadStatus(member.thread, activity, lead), member, busy: activity.working.has(member.thread.id), stands: rosterStatus(said, member.thread.id) };
   });
   const done = standing.filter(({ status }) => GROUP_OF[status] === "done");
   const recent = new Set(done.map(({ thread }) => thread).sort((left, right) => threadLastOutputAt(right) - threadLastOutputAt(left)).slice(0, ROSTER_DONE));
@@ -208,7 +221,7 @@ function roster(state: WorkspaceState, lead: Thread): string[] {
     else if (status === "done" || status === "monitoring") parts.push(`ended its turn without reporting${summary ? `; it last said: ${summary}` : ""}`);
     if (status === "needs-work" && summary) parts.push(`its pull request needs work: ${summary}`);
     if (status === "review" && summary) parts.push(`ready for review: ${summary}`);
-    for (const decision of openDecisions(thread)) parts.push(`waiting on the user to decide: ${decision.question}`);
+    for (const decision of openDecisions(thread)) parts.push(`${isScreening(lead, thread.id, decision.id) ? "asks you" : "waiting on the user to decide"} [${decision.id}]: ${decision.question}`);
     return [parts.join(" · ")];
   });
   /** One on a computer that has said nothing since this app started is known by what was kept of it, as working when last heard. */
@@ -257,9 +270,9 @@ function memoryContext(lead: Thread, fresh: boolean): string[] {
  * last said, which makes this the seed it starts from.
  */
 export function coordinationContext(state: WorkspaceState, lead: Thread, { carried = [], fresh = false }: { carried?: readonly string[]; fresh?: boolean } = {}): string {
-  const notes = hearableNotes(lead, Date.now()).filter((note) => !carried.includes(note.id));
+  const notes = dueNotes(state, lead, Date.now()).filter((note) => !carried.includes(note.id));
   const lines = roster(state, lead);
-  const own = openDecisions(lead).map((decision) => `- ${decision.question}`);
+  const own = openDecisions(lead).map((decision) => `- [${decision.id}] ${decision.question}`);
   const suggested = (lead.proposals ?? []).map((proposal) => `- "${proposal.title}" [${proposal.id}]`);
   const recent = fresh ? recentConversation(lead) : [];
   return [
@@ -307,23 +320,32 @@ function recentConversation(lead: Thread): string[] {
   return lines;
 }
 
+/** What a coordinator does about what its threads need, before the user is asked. */
+function needsLine(needs: readonly ScreenedNeed[]): string {
+  const questions = needs.filter((need) => need.decisionId !== undefined).length;
+  const asked = questions ? `${questions === 1 ? "A question above is" : "The questions above are"} yours to look at first: where the user's words, the brief, your memory, the project's instructions or the code settle it, answer with answer_decision.` : "";
+  const stuck = needs.length > questions ? "A thread left blocked or failed is yours to look at first: where you can, unblock it with message_thread, or deal with what stopped it and call resolve_thread." : "";
+  return [asked, stuck].filter(Boolean).join(" ");
+}
+
 function clipped(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 /**
  * The message that wakes a coordinator with its threads' news, as the user sees it and as the agent
- * reads it. Once none of its threads is working, its reply is the answer the user reads.
+ * reads it. Once none of its threads is working, its reply is the answer the user reads, unless what
+ * a thread `needs` of it comes first.
  */
-export function coordinationUpdate(notes: CoordinationNote[], stillWorking: number, waiting: string | null): { text: string; prompt: string } {
+export function coordinationUpdate(notes: CoordinationNote[], stillWorking: number, waiting: string | null, needs: readonly ScreenedNeed[] = []): { text: string; prompt: string } {
   const text = notes.map((note) => note.text).join("\n");
   const reply = stillWorking
     ? `${stillWorking === 1 ? "One other thread is" : `${stillWorking} other threads are`} still working, so tell the user only what cannot wait for ${stillWorking === 1 ? "it" : "them"}, in a line or two.`
-    : "None of your threads is working now, so give the user one answer that brings together everything they delivered, what is left, and anything waiting on them.";
+    : `${needs.length ? "If that sets a thread to work again, say so in a line. Otherwise" : "None of your threads is working now, so"} give the user one answer that brings together everything they delivered, what is left, and anything waiting on them.`;
   /** What waits on the user, as their Needs you holds it. */
-  const owed = ` ${waiting ?? "Nothing is waiting on the user"}.`;
+  const owed = waiting || !needs.length ? ` ${waiting ?? "Nothing is waiting on the user"}.` : "";
   return {
     text,
-    prompt: `${text}\n\nThese are updates from threads working under you, not a message from the user. ${reply}${owed} Say nothing about progress. Do quick follow-up work yourself, such as landing what they delivered, and start a thread for anything longer.`,
+    prompt: `${text}\n\nThese are updates from threads working under you, not a message from the user. ${needs.length ? `${needsLine(needs)} What you leave open goes to the user, as the thread put it, when your turn ends, so do not repeat it. ` : ""}${reply}${owed} Say nothing about progress. Do quick follow-up work yourself, such as landing what they delivered, and start a thread for anything longer.`,
   };
 }

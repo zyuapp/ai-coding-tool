@@ -549,13 +549,14 @@ test("a working thread on a paired computer holds non-urgent news, and its turn 
   assert.match(woke.text, /"One" ended its turn\.\n"Far" ended its turn\./);
 });
 
-test("a coordinator woken by a blocked thread is told it waits on the user, and one woken by finished work that nothing does", () => {
+test("a coordinator woken by a blocked thread is told to look at it first, and one woken by finished work that nothing waits on the user", () => {
   const prompt = (state: "blocked" | "done") => {
     const start = workspace({ threads: [lead(), member("worker")], activeRuns: { worker: activeRun("worker", "run-w") }, runStatuses: { worker: "running" } });
     const reported = reduce(start, { type: "coordination.reported", taskId: "worker", state, summary: "Stuck on keys" });
     return woken(reduce(reported.state, correlatedRunEvent("worker", "run-w", 1, { type: "run.status", status: "succeeded" }))).prompt;
   };
-  assert.match(prompt("blocked"), / A blocked thread is waiting on the user\. /);
+  assert.match(prompt("blocked"), /A thread left blocked or failed is yours to look at first/);
+  assert.doesNotMatch(prompt("blocked"), /waiting on the user\./);
   assert.match(prompt("done"), / Nothing is waiting on the user\. /);
 });
 
@@ -604,7 +605,6 @@ test("a turn that says where its work ended up is heard at once, whatever it lea
   const says: [string, WorkspaceInput[], ("succeeded" | "failed")?][] = [
     ["done", [{ type: "coordination.reported", taskId: "one", state: "done", summary: "Shipped" }]],
     ["blocked", [{ type: "coordination.reported", taskId: "one", state: "blocked", summary: "Needs the cert" }]],
-    ["a decision", [{ type: "coordination.decision-raised", taskId: "one", request: { question: "Which API?", options: [] } }]],
     ["failing", [], "failed"],
   ];
   for (const [how, during, status] of says) woken(endedWithShell(during, {}, status), how);
@@ -618,6 +618,16 @@ test("a thread with held news holds the others' as a working one does, but not n
   const wake = woken(failed);
   assert.match(wake.prompt, /One other thread is still working/);
   assert.doesNotMatch(wake.text, /"one"/, "what is held is not told yet");
+});
+
+test("a wake leaves what a thread still working has reported for that thread's own turn to end", () => {
+  const two = { activeRuns: { one: activeRun("one", "run-1"), two: activeRun("two", "run-2") }, runStatuses: { one: "running" as const, two: "running" as const } };
+  const both = (["one", "two"] as const).reduce((state, taskId) => reduce(state, { type: "coordination.reported", taskId, state: "blocked", summary: `No key for ${taskId}` }).state, holding(two, []));
+  const first = reduce(both, correlatedRunEvent("one", "run-1", 1, { type: "run.status", status: "succeeded" }));
+  assert.doesNotMatch(woken(first).prompt, /"two" reported/);
+  const { pendingId } = effectOf(first, "resolve-run-workspace");
+  const started = reduce(first.state, { type: "run.resolved", pendingId, workspace: PROJECTLESS }).state;
+  assert.deepEqual(leadOf(started).coordinationNotes?.map((note) => note.text), ["\"two\" reported blocked: No key for two"]);
 });
 
 test("a coordinator the user writes to keeps the news it holds, and reads that the thread's work is still running", () => {

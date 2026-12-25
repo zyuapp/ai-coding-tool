@@ -150,7 +150,7 @@ test("a coordinator's reply is announced with what it said", () => {
   assert.deepEqual(headlines(silent.effects), ["The run finished."], "a turn that replied nothing says only that it finished, never an older reply");
 });
 
-test("a member's turn the coordinator started is not announced, but one the user started is, and failing, being blocked, or waiting on the user always is", () => {
+test("a member's turn the coordinator started is not announced, however it ends, but one the user started is, and waiting on the user always is", () => {
   const started = coordinated();
   assert.deepEqual(headlines(fire(started, { type: "run.status", status: "succeeded" }).effects), [], "the coordinator's reply speaks for it");
   const messaged = coordinated({}, { messages: [createSentMessage({ text: "Fix it" }), createSentMessage({ text: "Also the signup test", origin: FROM_LEAD })] });
@@ -161,17 +161,20 @@ test("a member's turn the coordinator started is not announced, but one the user
   assert.deepEqual(headlines(answered.effects), ["The run finished."], "the user's own words to it are theirs to hear back on");
   assert.deepEqual(titles(answered.effects), ["Release · Fix login"], "named under its coordinator");
 
-  assert.deepEqual(headlines(fire(started, { type: "run.status", status: "failed", message: "The tool crashed" }).effects), ["The tool crashed"]);
+  const usersOwn = { ...started, activeRuns: { "task-a": { ...started.activeRuns["task-a"]!, usersOwn: true as const } } };
+  const crash = { type: "run.status" as const, status: "failed" as const, message: "The tool crashed" };
+  assert.deepEqual(headlines(fire(started, crash).effects), [], "its coordinator looks at it first");
+  assert.deepEqual(headlines(fire(usersOwn, crash).effects), ["The tool crashed"]);
   assert.deepEqual(headlines(fire(started, APPROVAL).effects), ["Waiting for your permission to use Bash"]);
 
-  const blocked = reduce(started, { type: "coordination.reported", taskId: "task-a", state: "blocked", summary: "No access to the staging database" });
+  const blocked = reduce(usersOwn, { type: "coordination.reported", taskId: "task-a", state: "blocked", summary: "No access to the staging database" });
   assert.deepEqual(headlines(blocked.effects), ["Blocked: No access to the staging database"]);
   assert.deepEqual(titles(blocked.effects), ["Release · Fix login"]);
-  assert.deepEqual(headlines(reduce(started, { type: "coordination.reported", taskId: "task-a", state: "failed", summary: "The fixture is gone" }).effects), ["Failed: The fixture is gone"]);
+  assert.deepEqual(headlines(reduce(usersOwn, { type: "coordination.reported", taskId: "task-a", state: "failed", summary: "The fixture is gone" }).effects), ["Failed: The fixture is gone"]);
   assert.deepEqual(headlines(reduce(started, { type: "coordination.reported", taskId: "task-a", state: "done", summary: "PR #212" }).effects), [], "done is the coordinator's to say");
   assert.deepEqual(headlines(reduce(started, { type: "coordination.reported", taskId: "task-a", state: "working", summary: "Halfway" }).effects), []);
 
-  const decided = reduce(started, { type: "coordination.decision-raised", taskId: "task-a", request: { question: "Ship it?", options: [] } });
+  const decided = reduce(usersOwn, { type: "coordination.decision-raised", taskId: "task-a", request: { question: "Ship it?", options: [] } });
   assert.deepEqual(headlines(decided.effects), ["Needs you: Ship it?"]);
   assert.deepEqual(titles(decided.effects), ["Release"], "a decision is the coordinator's to put to the user");
 });

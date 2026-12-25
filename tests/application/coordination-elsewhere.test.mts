@@ -17,6 +17,7 @@ import type { Workflow } from "../../src/domain/workflow.ts";
 import { THREAD_STORE_VERSION } from "../../src/domain/thread-storage.ts";
 import { ARCHIVE_RETENTION_MS } from "../../src/domain/thread-retention.ts";
 import { createFailureMessage } from "../../src/domain/conversation.ts";
+import { SCREENING_MS } from "../../src/domain/coordination.ts";
 import { activeRun, effectAt, effectOf, required, task, workspace, NOTHING_GOING } from "./workspace-reducer-fixtures.mts";
 import { viewPreferences } from "../../src/application/view-preferences.ts";
 
@@ -48,6 +49,9 @@ const coordinating = (holder: WorkspaceState, link: Partial<ComputerLink> = {}) 
 const mirrored = (state: WorkspaceState, holder: WorkspaceState) => reduce(state, { type: "computer.state", id: "studio", state: holder });
 const notesOf = (state: WorkspaceState) => (state.threads.find((thread) => thread.id === "lead")?.coordinationNotes ?? []).map((note) => note.text);
 const wakesOf = (state: WorkspaceState) => Object.values(state.pendingRuns).filter((pending) => pending.taskId === "lead");
+const announcedOf = (effects: WorkspaceTransition["effects"]) => effects.flatMap((effect) => effect.type === "announce-thread" ? [effect.notice.headline] : []);
+/** The coordinator having had its time to look at what its threads need. */
+const unscreened = (state: WorkspaceState) => reduce(state, { type: "coordination.due", at: Date.now() + SCREENING_MS });
 
 test("a paired computer's member folds under its coordinator", () => {
   const holder = workspace({ threads: [far(), task("other", { title: "Unrelated" })] });
@@ -83,13 +87,14 @@ test("its turn end, report and decision reach the coordinator, once each, even a
   const finished = workspace({ threads: [far({ report: { state: "done", summary: "Tests pass", at: 30 }, decisions: [decision], runEndedAt: 40, outcome: "finished" })] });
   const caught = mirrored(state, finished);
   assert.deepEqual(notesOf(caught.state).slice(1), [
-    "\"Far work\" asked the user to decide: Keep the old API?",
+    "\"Far work\" asks: Keep the old API?",
     "\"Far work\" reported done: Tests pass",
     "\"Far work\" ended its turn.",
   ], "what happened while the line was down is caught up once it is back");
   assert.equal(caught.state.threads[0]!.remoteHeard?.far, 40);
-  assert.ok(caught.effects.some((effect) => effect.type === "announce-thread" && effect.notice.headline === "Needs you: Keep the old API?"));
   assert.equal(wakesOf(caught.state).length, 1, "with nothing working there, the news wakes the coordinator");
+  assert.equal(announcedOf(caught.effects).includes("Needs you: Keep the old API?"), false, "the coordinator looks at what it asks first");
+  assert.deepEqual(announcedOf(unscreened(caught.state).effects), ["Needs you: Keep the old API?"]);
 
   const again = mirrored(caught.state, { ...finished, activeRuns: {} });
   assert.deepEqual(notesOf(again.state), notesOf(caught.state), "each is heard once");
@@ -147,7 +152,6 @@ test("a computer that has yet to answer after a restart here holds the news its 
 });
 
 test("a paired computer that quits mid-run is heard ending that turn, as it restores the turn stopped or, from an older build, as the run goes without a word", () => {
-  const announcedOf = (effects: ReturnType<typeof reduce>["effects"]) => effects.flatMap((effect) => effect.type === "announce-thread" ? [effect.notice.headline] : []);
   const report = { state: "done" as const, summary: "Tests pass", at: 30 };
   const running = mirrored(coordinating(workspace()), workspace({ threads: [far({ report, runOpen: true })], activeRuns: { far: activeRun("far", "run-far") } })).state;
   assert.equal(running.threads[0]!.remoteHeard?.far, 30);
@@ -214,17 +218,16 @@ test("what a member's scheduled runs find is said here, and a scheduled run that
 });
 
 test("a member's turn ending is said as a run here would say it, and one never seen to start says only that it failed", () => {
-  const announcedOf = (effects: ReturnType<typeof reduce>["effects"]) => effects.flatMap((effect) => effect.type === "announce-thread" ? [effect.notice.headline] : []);
   const running = mirrored(coordinating(workspace()), workspace({ threads: [far()], activeRuns: { far: activeRun("far", "run-far") } })).state;
   const failure = createFailureMessage("The engine ran out of credit.");
   const failed = mirrored(running, workspace({ threads: [far({ runEndedAt: 30, outcome: "failed", messages: [failure] })] }));
-  assert.deepEqual(announcedOf(failed.effects), ["The engine ran out of credit."], "in the words that computer left on the thread");
+  assert.deepEqual(announcedOf(unscreened(failed.state).effects), ["The engine ran out of credit."], "in the words that computer left on the thread");
 
   const unseen = mirrored(coordinating(workspace()), workspace({ threads: [far({ runEndedAt: 30, outcome: "finished" })] }));
   assert.deepEqual(announcedOf(unseen.effects), [], "a run this computer never saw go could have been a scheduled one");
   assert.equal(notesOf(unseen.state).at(-1), "\"Far work\" ended its turn.", "its coordinator still hears it");
   const unseenFailure = mirrored(coordinating(workspace()), workspace({ threads: [far({ runEndedAt: 30, outcome: "failed" })] }));
-  assert.deepEqual(announcedOf(unseenFailure.effects), ["The run failed."]);
+  assert.deepEqual(announcedOf(unscreened(unseenFailure.state).effects), ["The run failed."]);
 });
 
 test("a member's watch that ends there is heard finished here", () => {
@@ -257,7 +260,7 @@ test("a member stopped by Stop all is heard quietly", () => {
   const failed = mirrored(still, workspace({ threads: [far({ runEndedAt: 50, runEndedAs: "failed", outcome: "failed", messages: [failure] })] }));
   assert.deepEqual([notesOf(failed.state).at(-1), failed.state.threads[0]!.coordinationNotes!.at(-1)!.quiet], ["\"Far work\" failed.", undefined], "a turn that failed before a stop got there is still news");
   assert.equal(wakesOf(failed.state).length, 1);
-  assert.deepEqual(failed.effects.flatMap((effect) => effect.type === "announce-thread" ? [effect.notice.headline] : []), ["The tool crashed"]);
+  assert.deepEqual(announcedOf(unscreened(failed.state).effects), ["The tool crashed"]);
   assert.equal(failed.state.threads[0]!.remoteStops, undefined);
 
   const restarted = reduce(workspace(), { type: "store.loaded", data: { version: THREAD_STORE_VERSION, tasks: stopped.state.threads, projects: [], worktrees: [], lastFolder: null } }).state;

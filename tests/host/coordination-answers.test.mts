@@ -7,12 +7,14 @@ import { answerThreadRequest, type ThreadRequestHost } from "../../src/host/thre
 import type { ThreadRequest, ThreadResponse } from "../../src/contracts/threads.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import { MAX_OPEN_DECISIONS } from "../../src/domain/coordination.ts";
+import { COMPUTER_CAPABILITIES } from "../../src/contracts/computer-capabilities.ts";
 import { task, workspace } from "../application/workspace-reducer-fixtures.mts";
 
 const NO_COORDINATOR = "This thread works under no coordinator, so there is no one to report to and nothing was recorded. Say it in your reply instead.";
 const OUTSIDE_COORDINATION = "Only a coordinator and the threads working under it can raise decisions, so nothing was recorded. Ask the user in your reply instead.";
 const DECISIONS_FULL = `This thread already has ${MAX_OPEN_DECISIONS} decisions waiting on the user, so this one was not raised. Wait for their answers, or ask in your reply instead.`;
-const RAISED = "Raised. The user sees it now, and their answer arrives in this thread as a message. If you cannot go on without it, end your turn.";
+const raised = (whose: string) => `Raised. ${whose} arrives in this thread as a message. If you cannot go on without it, end your turn.`;
+const RAISED = raised("The answer, your coordinator's or the user's,");
 const READ_FROM_NOW = "You and every thread you start from now on read it.";
 
 /** The window as the tools reach it. Inputs wait behind `hold` while it is shut. */
@@ -42,7 +44,7 @@ function window(initial: WorkspaceState) {
 
 type Asked<Op extends ThreadRequest["op"]> = Omit<Extract<ThreadRequest, { op: Op }>, "type" | "requestId" | "taskId">;
 
-function ask(host: ThreadRequestHost, taskId: string, request: Asked<"report"> | Asked<"decision"> | Asked<"memory">): Promise<ThreadResponse> {
+function ask(host: ThreadRequestHost, taskId: string, request: Asked<"report"> | Asked<"decision"> | Asked<"memory"> | Asked<"answer"> | Asked<"resolve">): Promise<ThreadResponse> {
   return answerThreadRequest(host, { type: "thread.request", requestId: "r1", taskId, ...request } as ThreadRequest);
 }
 
@@ -87,7 +89,7 @@ test("a decision is answered with what the window raised, or why it raised nothi
   assert.deepEqual(result(await ask(host, "ghost", question)), { recorded: false, note: OUTSIDE_COORDINATION });
   assert.deepEqual(result(await ask(host, "full", question)), { recorded: false, note: DECISIONS_FULL });
   assert.deepEqual(result(await ask(host, "worker", question)), { recorded: true, note: RAISED });
-  assert.deepEqual(result(await ask(host, "lead", question)), { recorded: true, note: RAISED });
+  assert.deepEqual(result(await ask(host, "lead", question)), { recorded: true, note: raised("The user sees it now, and their answer") });
   assert.deepEqual(result(await ask(host, "far", question)), { recorded: true, note: RAISED });
   assert.equal(host.state().threads.find((thread) => thread.id === "full")?.decisions?.length, MAX_OPEN_DECISIONS);
   assert.equal(host.state().actionError, null);
@@ -101,6 +103,38 @@ test("a decision that finds its thread out of coordination once the window takes
   desk.release();
   assert.deepEqual(result(await asked), { recorded: false, note: OUTSIDE_COORDINATION });
   assert.equal(desk.host.state().threads[1].decisions, undefined);
+});
+
+test("a coordinator answers and files away only threads under it, and a word it cannot carry out answers it alone", async () => {
+  const decisions = [{ id: "d1", question: "Tabs?", options: [], raisedAt: 1 }];
+  const { host } = window(workspace({ threads: [task("lead", { role: "coordinator" }), task("worker", { title: "Worker", parentId: "lead", decisions }), task("alone", { title: "Alone", decisions: [{ ...decisions[0]!, id: "d2" }] })] }));
+  assert.equal(refusal(await ask(host, "worker", { op: "answer", decisionId: "d1", answer: "Yes" })), "Only a coordinator does this for its threads.");
+  assert.match(refusal(await ask(host, "lead", { op: "answer", decisionId: "d2", answer: "Yes" })), /^No open decision has the ID d2\./);
+  assert.equal(refusal(await ask(host, "lead", { op: "resolve", threadId: "alone" })), "\"Alone\" does not work under you.");
+  assert.match(refusal(await ask(host, "lead", { op: "resolve", threadId: "worker" })), /still working or waits on an answer/);
+  assert.equal(host.state().actionError, null);
+
+  assert.deepEqual(result(await ask(host, "lead", { op: "answer", decisionId: "d1", answer: "Yes" })), { note: "Answered. \"Worker\" carries on with it." });
+  assert.equal(host.state().threads[1].decisions?.[0]?.answer, "Yes");
+  const idle = window(workspace({ threads: [task("lead", { role: "coordinator" }), task("worker", { title: "Worker", parentId: "lead" })] })).host;
+  assert.deepEqual(result(await ask(idle, "lead", { op: "resolve", threadId: "worker" })), { note: "Resolved \"Worker\"." });
+  assert.equal(typeof idle.state().threads[1].resolvedAt, "number");
+});
+
+test("an answer for a thread on a paired computer says whose it is, and a build that cannot hear that is left to the user", async () => {
+  const asking = workspace({ threads: [task("far", { title: "Far", remoteLead: { threadId: "lead", title: "Lead", computer: "Mac" }, decisions: [{ id: "d1", question: "Tabs?", options: [], raisedAt: 1 }] })] });
+  const reaching = (capabilities: readonly string[]) => {
+    const state = workspace({ threads: [task("lead", { role: "coordinator", title: "Lead" })] });
+    const asked: WorkspaceInput[] = [];
+    const { host } = window({ ...state, computers: { ...state.computers, name: "Mac", paired: [{ id: "studio", name: "Studio", host: "studio.test", status: "connected", error: null, pairedAt: 1, capabilities, state: asking }] } });
+    return { asked, host: { ...host, execute: (input: WorkspaceInput) => { asked.push(input); return host.execute(input); } } };
+  };
+  const now = reaching(COMPUTER_CAPABILITIES);
+  result(await ask(now.host, "lead", { op: "answer", decisionId: "d1", answer: "Yes" }));
+  assert.deepEqual(now.asked, [{ type: "decision.answer", taskId: "far", decisionId: "d1", answer: "Yes", sender: { threadId: "lead", title: "Lead", computer: "Mac" } }]);
+  const old = reaching(COMPUTER_CAPABILITIES.filter((name) => name !== "command:decision.answer:sender"));
+  assert.match(refusal(await ask(old.host, "lead", { op: "answer", decisionId: "d1", answer: "Yes" })), /Leave this one to the user\.$/);
+  assert.deepEqual(old.asked, []);
 });
 
 test("a coordinator's memory change is answered with what the window saved, and a refusal never reaches the user", async () => {

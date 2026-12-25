@@ -41,8 +41,11 @@ export type TaskCommand =
   /** Files a thread under a coordinator away as resolved once nothing is left for it, or opens it again. */
   | { type: "task.resolve"; taskId: string }
   | { type: "task.reopen"; taskId: string }
-  /** Answers a choice a thread put to the user. The answer reaches that thread as a message. */
-  | { type: "decision.answer"; taskId: string; decisionId: string; answer: string }
+  /**
+   * Answers a choice a thread raised. The answer reaches that thread as a message, the user's unless
+   * its coordinator gave it: one here as `from`, one on another computer as `sender`.
+   */
+  | { type: "decision.answer"; taskId: string; decisionId: string; answer: string; from?: string; sender?: RemoteSender }
   /**
    * What a coordinator's new threads run on unless it names another. An effort the model lacks moves to
    * the nearest it takes. An older computer names no engine, so the model's is read from the catalogue.
@@ -256,7 +259,7 @@ const namesQueued: phone.PhoneRule = (command) => phone.named(command) && phone.
 const editsQueued: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.messageId);
 
 /** An answer to a decision a thread raised, in the user's own words or an option's label. */
-const answersDecision: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.decisionId) && phone.isString(command.answer, MAX_ANSWER);
+const answersDecision: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.decisionId) && phone.isString(command.answer, MAX_ANSWER) && command.from === undefined && command.sender === undefined;
 
 /** One suggestion started where its coordinator suggested it, never several at once or in a place the phone picked. */
 const startsProposal: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.proposalId)
@@ -303,7 +306,7 @@ export const taskCommands = {
   "task.set-lead-away": { fields: { taskId: text, away: boolean }, at: "thread" },
   "task.resolve": { fields: { taskId: text }, at: "thread" },
   "task.reopen": { fields: { taskId: text }, at: "thread" },
-  "decision.answer": { fields: { taskId: text, decisionId: text, answer: text }, at: "thread", phone: answersDecision },
+  "decision.answer": { fields: { taskId: text, decisionId: text, answer: text, from: optionalText, sender: optional(remoteSender) }, at: "thread", phone: answersDecision },
   "coordination.set-thread-model": { fields: { taskId: text, engine: optional(isAgentEngine), model: isModelId, effort: optional(isAgentEffort) }, at: "thread" },
   "coordination.set-muted": { fields: { taskId: text, muted: boolean }, at: "thread" },
   "coordination.stop-all": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },

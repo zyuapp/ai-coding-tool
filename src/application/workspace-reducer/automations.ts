@@ -128,7 +128,7 @@ function endedWatches(state: WorkspaceState, before: readonly AutomationView[]):
   let threads = finishedIn(threadsOf(state), verdicts);
   for (const thread of finished) {
     const lead = coordinatorOf(threads.view.threads, thread);
-    if (lead) threads = notedIn(threads, lead.id, coordinationNote(thread.id, `"${thread.title}" finished watching.`, at));
+    if (lead) threads = notedIn(threads, lead.id, [coordinationNote(thread.id, `"${thread.title}" finished watching.`, at)]);
   }
   return { edits: [threads, runs] };
 }

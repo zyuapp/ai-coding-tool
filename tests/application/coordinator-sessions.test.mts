@@ -56,7 +56,7 @@ test("a coordinator starting a new session over its history is seeded with its t
     "Suggested threads waiting on the user:",
     "- \"Write the docs\" [p1]",
     "Decisions you raised that the user has yet to answer:",
-    "- Tokens or overrides?",
+    "- [d1] Tokens or overrides?",
     "The last messages of your conversation, oldest first:",
     "The user: Plan the reader",
     "You: I started Fix login.",

@@ -33,6 +33,7 @@ import { SweepBand } from "./SweepBand";
 const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
   approval: "Needs approval",
   asking: "Needs you",
+  screening: "With coordinator",
   working: "Working",
   resolved: "Resolved",
   blocked: "Blocked",

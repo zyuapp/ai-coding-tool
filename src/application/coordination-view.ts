@@ -167,7 +167,7 @@ export function coordinationView(
   if (isCoordinator(thread)) {
     const held = new Map(previous?.members.map((view) => [view.thread.id, view]));
     const coordinated = coordinationMembers(state, thread.id);
-    const members = sameItems(previous?.members, coordinated.map((member) => memberView(state, member, activity, held.get(member.thread.id))));
+    const members = sameItems(previous?.members, coordinated.map((member) => memberView(state, thread, member, activity, held.get(member.thread.id))));
     const starts = sameStarts(previous?.starts, members.flatMap(({ thread: member, startedAt }) => startedAt === null ? [] : [{ id: member.id, at: startedAt }]).sort((left, right) => left.at - right.at));
     const own = approvalOf(thread.id);
     const approvals = [
@@ -190,7 +190,7 @@ export function coordinationView(
   const decisions = lead || remote ? [] : openDecisions(thread).map((decision) => ({ thread, decision }));
   if (!lead && !remote && !thread.brief && !decisions.length) return NO_COORDINATION;
   const remoteLead = remote ? { title: remote.title, computer: remote.computer, threadId: state.computers.paired.some((computer) => computer.state?.threads.some((item) => item.id === remote.threadId)) ? remote.threadId : null } : null;
-  const asking = lead || remote ? waitingLine(waitingOnUser(thread, [], state.startingProposals)) : null;
+  const asking = lead || remote ? waitingLine(waitingOnUser(thread, [], state.startingProposals, lead ?? undefined)) : null;
   return { ...NO_COORDINATION, lead, remoteLead, decisions, brief: thread.brief ?? null, asking };
 }
 
@@ -207,9 +207,9 @@ function memberApproval(member: CoordinationMember, approvalOf: (threadId: strin
 }
 
 /** A thread's view, or the one held for it when nothing it shows has changed. */
-function memberView(state: Pick<WorkspaceState, "projects" | "worktrees" | "memberPullRequests">, member: CoordinationMember, own: StandingActivity, held: CoordinatedThreadView | undefined): CoordinatedThreadView {
+function memberView(state: Pick<WorkspaceState, "projects" | "worktrees" | "memberPullRequests">, lead: Thread, member: CoordinationMember, own: StandingActivity, held: CoordinatedThreadView | undefined): CoordinatedThreadView {
   const { thread } = member;
-  const { status, summary } = coordinatedThreadStatus(thread, memberActivity(member, own));
+  const { status, summary } = coordinatedThreadStatus(thread, memberActivity(member, own), lead);
   /** What GitHub said of its checkout is known where the checkout is. */
   const steps = nextSteps(thread, status, checkoutAnswer(member.computer ? member.holder : state, thread));
   const host = member.computer ? threadHostOf(member.computer) : null;

@@ -308,7 +308,7 @@ export function undeliveredIn(edit: ThreadsEdit, taskId: string, messages: reado
   for (const { answers, origin, text } of messages) {
     if (answers !== undefined) next = answerReopenedIn(next, taskId, answers);
     const sender = origin?.kind === "thread" && origin.computer === undefined ? next.view.threads.find((thread) => thread.id === origin.threadId) : undefined;
-    if (sender && isCoordinator(sender)) next = notedIn(next, sender.id, undeliveredNote(recipient, text, now()));
+    if (sender && isCoordinator(sender)) next = notedIn(next, sender.id, [undeliveredNote(recipient, text, now())]);
   }
   return next;
 }

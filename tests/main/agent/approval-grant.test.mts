@@ -114,6 +114,8 @@ test("of every app tool, only these run without asking", () => {
     "mcp__aicodingtool-threads__wait_for_thread",
     "mcp__aicodingtool-coordination__report_status",
     "mcp__aicodingtool-coordination__raise_decision",
+    "mcp__aicodingtool-coordination__answer_decision",
+    "mcp__aicodingtool-coordination__resolve_thread",
     "mcp__aicodingtool-coordination__remember",
     "mcp__aicodingtool-coordination__forget",
     "mcp__aicodingtool-coordination__set_purpose",

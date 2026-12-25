@@ -8,7 +8,7 @@ import { threadMark, withdrawRun } from "../../src/application/thread-run-state.
 import { reduce } from "../../src/application/workspace-reducer.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
-import { MAX_OPEN_DECISIONS, type CoordinationReport, type ThreadBrief } from "../../src/domain/coordination.ts";
+import { MAX_OPEN_DECISIONS, SCREENING_MS, type CoordinationReport, type ThreadBrief } from "../../src/domain/coordination.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import { activeRun, correlatedRunEvent, effectAt, effectOf, required, run, task, workspace, NOTHING_GOING } from "./workspace-reducer-fixtures.mts";
 
@@ -205,23 +205,25 @@ test("a resolved thread that a later turn leaves blocked or failed is open again
     const worker = required(deriveView(state).coordination.members[0]);
     return { status: worker.status, summary: worker.summary, resolved: state.threads[1]!.resolvedAt !== undefined };
   };
+  /** Its coordinator having had its time to look at what stopped it. */
+  const unscreened = (state: WorkspaceState) => reduce(state, { type: "coordination.due", at: Date.now() + SCREENING_MS }).state;
   const fired = reduce(resolved, { type: "automation.fired", fire: { automationId: "automation-1", taskId: "worker", runId: "run-tick", prompt: "Poll", runNumber: 2 } });
   const ticking = reduce(fired.state, { type: "run.resolved", pendingId: effectAt(fired, "resolve-run-workspace").pendingId, workspace: PROJECTLESS }).state;
 
   const failed = reduce(ticking, correlatedRunEvent("worker", "run-tick", 1, { type: "run.status", status: "failed", message: "boom" })).state;
-  assert.deepEqual(standing(failed), { status: "failed", summary: null, resolved: false }, "a scheduled tick that fails");
+  assert.deepEqual(standing(unscreened(failed)), { status: "failed", summary: null, resolved: false }, "a scheduled tick that fails");
   const blocked = reduce(ticking, { type: "coordination.reported", taskId: "worker", state: "blocked", summary: "Need a token" }).state;
   const ended = reduce(blocked, correlatedRunEvent("worker", "run-tick", 1, { type: "run.status", status: "succeeded" })).state;
-  assert.deepEqual(standing(ended), { status: "blocked", summary: "Need a token", resolved: false }, "a scheduled tick that reports it is blocked");
+  assert.deepEqual(standing(unscreened(ended)), { status: "blocked", summary: "Need a token", resolved: false }, "a scheduled tick that reports it is blocked");
   const quiet = reduce(ticking, correlatedRunEvent("worker", "run-tick", 1, { type: "run.status", status: "succeeded" })).state;
   assert.equal(standing(quiet).status, "resolved", "a tick that ends well leaves it resolved");
 
   const opened = reduce(resolved, correlatedRunEvent("worker", "run-agent", 1, { type: "run.started", agentInitiated: true })).state;
   const reported = reduce(opened, { type: "coordination.reported", taskId: "worker", state: "failed", summary: "The migration is broken" }).state;
   const settled = reduce(reported, correlatedRunEvent("worker", "run-agent", 2, { type: "run.status", status: "succeeded" })).state;
-  assert.deepEqual(standing(settled), { status: "failed", summary: "The migration is broken", resolved: false }, "a turn the agent opened itself");
+  assert.deepEqual(standing(unscreened(settled)), { status: "failed", summary: "The migration is broken", resolved: false }, "a turn the agent opened itself");
   const crashed = reduce(opened, correlatedRunEvent("worker", "run-agent", 2, { type: "run.status", status: "failed" })).state;
-  assert.equal(standing(crashed).status, "failed");
+  assert.equal(standing(unscreened(crashed)).status, "failed");
   assert.equal(reduce(settled, { type: "task.resolve", taskId: "worker" }).result?.ok, undefined, "and the user can file it away again");
 });
 

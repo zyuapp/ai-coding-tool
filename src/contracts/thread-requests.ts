@@ -2,7 +2,7 @@
 import { isBlankable, isBrowserRead, isCount, isSimulatorRead, isString, isTerminalRead, MAX_PROMPT_LENGTH, MAX_SEARCH_TEXT, MAX_THREAD_WAIT_MS } from "./ipc.js";
 import { isExternalCommand } from "./workspace-view-input.js";
 import type { FindingReport, ThreadRequest } from "./threads.js";
-import { isCoordinationState, isDecisionRequest, isMemoryChange, isProposalRequest, isReportSummary, MAX_PROPOSAL_COMPUTER, MAX_PROPOSAL_PROJECT, MAX_PROPOSALS } from "../domain/coordination.js";
+import { isCoordinationState, isDecisionRequest, isMemoryChange, isProposalRequest, isReportSummary, MAX_ANSWER, MAX_PROPOSAL_COMPUTER, MAX_PROPOSAL_PROJECT, MAX_PROPOSALS } from "../domain/coordination.js";
 import { MAX_DETAIL, MAX_FINDING_KEY, MAX_HEADLINE } from "../domain/finding.js";
 
 export function isThreadRequest(value: unknown): value is ThreadRequest {
@@ -29,6 +29,8 @@ export function isThreadRequest(value: unknown): value is ThreadRequest {
   if (request.op === "nothing-to-report") return isString(request.checked, MAX_HEADLINE);
   if (request.op === "report") return isCoordinationState(request.state) && isReportSummary(request.summary);
   if (request.op === "decision") return isDecisionRequest(request.request);
+  if (request.op === "answer") return isString(request.decisionId) && isString(request.answer, MAX_ANSWER);
+  if (request.op === "resolve") return isString(request.threadId);
   if (request.op === "memory") return isMemoryChange(request.change) && request.change.kind !== "edit";
   if (request.op === "propose") {
     return Array.isArray(request.proposals) && request.proposals.length > 0 && request.proposals.length <= MAX_PROPOSALS

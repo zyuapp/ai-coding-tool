@@ -220,13 +220,10 @@ test("progress is not news, but a thread done, blocked or failed leaves its coor
   assert.match(required(done.state.threads[0].coordinationNotes)[0].text, /reported done: PR #42/);
 });
 
-test("a decision is put to the user at once and its answer reaches the thread that asked", () => {
+test("an answer to a decision reaches the thread that asked", () => {
   const state = workspace({ threads: [lead(), task("worker", { parentId: "lead", title: "Dark mode" })], notifications: true });
   const raised = reduce(state, { type: "coordination.decision-raised", taskId: "worker", request: { question: "Tokens or overrides?", options: [{ label: "Tokens", recommended: true }, { label: "Overrides" }] } });
   const decision = required(raised.state.threads[1].decisions?.[0]);
-  assert.equal(effectOf(raised, "announce-thread").notice.taskId, "lead", "the notice lands where the decision is answered");
-  assert.equal(deriveView({ ...raised.state, currentId: "lead" }).coordination.decisions.length, 1);
-
   const answered = reduce(raised.state, { type: "decision.answer", taskId: "worker", decisionId: decision.id, answer: "Tokens" });
   assert.equal(answered.state.threads[1].decisions?.[0].answer, "Tokens");
   const sent = required(Object.values(answered.state.pendingRuns).find((pending) => pending.taskId === "worker"));
@@ -330,16 +327,14 @@ test("dismissing a coordinator files away what its threads finished with", () =>
   assert.equal(dismissed.state.threads[1].outcome, undefined);
 });
 
-test("a report or a decision waits for the thread's turn to end, and both reach the coordinator in one wake", () => {
+test("a report waits for the thread's turn to end, and both reach the coordinator in one wake", () => {
   const state = workspace({ threads: [lead(), task("worker", { parentId: "lead", title: "Fix login" })], activeRuns: { worker: activeRun("worker", "run-w") }, runStatuses: { worker: "running" } });
   const reported = reduce(state, { type: "coordination.reported", taskId: "worker", state: "done", summary: "PR #42" });
   assert.deepEqual(reported.state.pendingRuns, {});
-  const raised = reduce(reported.state, { type: "coordination.decision-raised", taskId: "worker", request: { question: "Ship?", options: [] } });
-  assert.deepEqual(raised.state.pendingRuns, {});
-  const ended = reduce(raised.state, correlatedRunEvent("worker", "run-w", 1, { type: "run.status", status: "succeeded" }));
+  const ended = reduce(reported.state, correlatedRunEvent("worker", "run-w", 1, { type: "run.status", status: "succeeded" }));
   const woken = Object.values(ended.state.pendingRuns);
   assert.equal(woken.length, 1);
-  assert.match(required(woken[0]).text, /reported done: PR #42[\s\S]*asked the user to decide: Ship\?[\s\S]*ended its turn/);
+  assert.match(required(woken[0]).text, /reported done: PR #42[\s\S]*ended its turn/);
   assert.match(required(woken[0]).prompt, /None of your threads is working now/);
 });
 
@@ -761,7 +756,7 @@ test("the roster lists what needs attention and counts the rest", () => {
     activeRuns: { busy: activeRun("busy", "run-b") },
   });
   const context = coordinationContext(state, state.threads[0]);
-  assert.match(context, /"Asking" \[asking\] · idle · waiting on the user to decide: Keep it\?/);
+  assert.match(context, /"Asking" \[asking\] · idle · waiting on the user to decide \[d1\]: Keep it\?/);
   assert.match(context, /"Busy" \[busy\] · working/);
   assert.match(context, /"Review" \[review\] · idle · ready for review: #212 · Checks passing/);
   assert.match(context, /"Failing" \[failing\] · idle · its pull request needs work: #213 · Checks failing/);

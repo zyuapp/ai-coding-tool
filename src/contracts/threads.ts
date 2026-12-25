@@ -159,6 +159,9 @@ export type ThreadRequest = {
   | { op: "nothing-to-report"; checked: string }
   | { op: "report"; state: CoordinationState; summary: string }
   | { op: "decision"; request: DecisionRequest }
+  /** A coordinator answering a decision one of its threads, or it, raised, or filing one of its threads away as resolved. */
+  | { op: "answer"; decisionId: string; answer: string }
+  | { op: "resolve"; threadId: string }
   /** A coordinator remembering, forgetting, or setting its purpose. Editing a note in place is the user's alone. */
   | { op: "memory"; change: Exclude<MemoryChange, { kind: "edit" }> }
   /** A coordinator suggesting threads for the user to start. */

@@ -6,7 +6,7 @@ import type { ThreadsState } from "../state/threads.js";
 import { endedTurn, openedTurn, restoredTestimony, withdrawRun, type ActiveRun, type FinishedVerdict, type RunProvenance, type ThreadMark } from "../thread-run-state.js";
 import { readRow } from "../thread-attention.js";
 import { dismissed, readAttention, withAllRead, withClosedIssues, withFinding } from "../../domain/attention.js";
-import { asCoordinator, reopenedIfStuck, withCoordinationNote, withoutAnswer, type CoordinationNote } from "../../domain/coordination.js";
+import { asCoordinator, reopenedIfStuck, withCoordinationNote, withoutAnswer, withScreening, type CoordinationNote, type ScreenedNeed } from "../../domain/coordination.js";
 import type { ModelCatalog } from "../../domain/agent-engine.js";
 import type { ThreadDropTarget } from "../../domain/project.js";
 import type { ThreadRole } from "../../domain/thread-role.js";
@@ -107,9 +107,9 @@ export function answerReopenedIn<Field extends keyof Thread>(edit: ThreadsChange
   return mapped(edit, id, (thread) => withoutAnswer(thread, decisionId));
 }
 
-/** Notes left for a coordinator to hear with its next wake. */
-export function notedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, leadId: string, ...notes: CoordinationNote[]): ThreadsChange<Field> {
-  return mapped(edit, leadId, (lead) => notes.reduce(withCoordinationNote, lead));
+/** Notes left for a coordinator to hear with its next wake, and what they say its threads need, for it to look at before the user. */
+export function notedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, leadId: string, notes: readonly CoordinationNote[], needs: readonly ScreenedNeed[] = []): ThreadsChange<Field> {
+  return mapped(edit, leadId, (lead) => withScreening(notes.reduce(withCoordinationNote, lead), needs));
 }
 
 /** What a coordinator holds of its news kept for a later wake, so none of it wakes it now. */

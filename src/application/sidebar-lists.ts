@@ -1,7 +1,7 @@
 import { orderProjects } from "./project-order.js";
 import { orderThreads, slotThreadIds } from "./thread-order.js";
 import { coordinationSections, projectActivity, waitingLine } from "./coordination.js";
-import { coordinatedThreadIds, threadsByCoordinator as threadsOfCoordinators, waitingOnUser } from "../domain/coordination.js";
+import { coordinatedThreadIds, leadIdOf, threadsByCoordinator as threadsOfCoordinators, waitingOnUser } from "../domain/coordination.js";
 import { SLOT_COUNT } from "../domain/shortcuts.js";
 import type { Project } from "../domain/project.js";
 import type { SidebarSections } from "../domain/sidebar.js";
@@ -51,8 +51,10 @@ export function sidebarLists(
   const ranked = coordinationSections(visibleThreads, busy, blocked, preferences.startingProposals);
   /** What each row says waits on the user: a coordinator's for its threads as well as itself, and a thread drawn under one for itself. */
   const waitingLines = new Map<string, string>();
+  const screening = new Map(visibleThreads.flatMap((thread) => thread.screening ? [[thread.id, thread] as const] : []));
   for (const thread of visibleThreads) {
-    const line = waitingLine(waitingOnUser(thread, members.has(thread.id) ? [] : threadsByCoordinator.get(thread.id) ?? [], preferences.startingProposals));
+    const led = members.has(thread.id);
+    const line = waitingLine(waitingOnUser(thread, led ? [] : threadsByCoordinator.get(thread.id) ?? [], preferences.startingProposals, led ? screening.get(leadIdOf(thread)!) : thread));
     if (line) waitingLines.set(thread.id, line);
   }
   const activityThreads = activityProject ? projectActivity(ranked, visibleThreads, activityProject) : ranked;

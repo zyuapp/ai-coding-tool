@@ -2,6 +2,7 @@
 import { drained, processStopped, queuedFor, resolveWorkspaceEffect, unsent, withPending } from "./run-queue.js";
 import { reduceSending } from "./sending.js";
 import { released, remoteNews } from "./coordination-remote.js";
+import { nextScreeningEnd, withScreeningSettled } from "./coordination-screening.js";
 import { proposalFailure } from "./proposals.js";
 import { now, settled, targetId } from "./shared.js";
 import { afterward, andThen, failed, inTurn, type SliceTransition } from "./slice.js";
@@ -9,7 +10,7 @@ import { dismissedIn, editThread, threadsOf, type ThreadPatch, type ThreadsEdit 
 import { DECISIONS_FULL, NO_COORDINATOR, NO_MEMORY, OUTSIDE_COORDINATION } from "./errors.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
-import { coordinationMembers, coordinationRole, coordinatorRoster, coordinatorWork, unheardWork, waitingLine, type CoordinatorRoster } from "../coordination.js";
+import { coordinationMembers, coordinationRole, coordinatorRoster, coordinatorWork, dueNotes, unheardWork, waitingLine } from "../coordination.js";
 import { coordinationUpdate, decisionHeadline, withNewsQuieted } from "../coordination-messages.js";
 import { canResolve, checkoutAnswer, coordinatedThreadStatus, nextSteps } from "../coordinated-thread-status.js";
 import { activityChanges, threadActivity, threadChanges, type ThreadChange } from "../thread-activity.js";
@@ -21,7 +22,7 @@ import { threadBusy } from "../run-record.js";
 import { projectFor, worktreeFor } from "../thread-location.js";
 import { updateThread } from "../thread-run-state.js";
 import type { PendingRun, WorkspaceState } from "../workspace-state.js";
-import { BACKGROUND_PICKUP_MS, canJoinCoordinator, coordinatorOf, decisionsFull, hearableNotes, isCoordinator, isHeldNote, MAX_ANSWER, nextStepOf, openDecisions, remoteLeadOf, reopenedIfStuck, threadModelOf, withAnswer, withDecision, withMemoryChange, worksUnderCoordinator, type CoordinationNote, type CoordinationThread, type MemoryChange } from "../../domain/coordination.js";
+import { BACKGROUND_PICKUP_MS, canJoinCoordinator, coordinatorOf, decisionsFull, isCoordinator, isHeldNote, MAX_ANSWER, nextStepOf, openDecisions, remoteLeadOf, reopenedIfStuck, threadModelOf, withAnswer, withDecision, withMemoryChange, worksUnderCoordinator, type CoordinationNote, type CoordinationThread, type MemoryChange } from "../../domain/coordination.js";
 import { defaultEffortFor, effortForModel, engineHasModel, modelEngine, modelHasEffort, modelTakesEffort, unknownModel } from "../../domain/agent-engine.js";
 import { catalogOf } from "../state/engines.js";
 import type { Thread } from "../../domain/thread.js";
@@ -142,9 +143,8 @@ export function reduceCoordination(state: WorkspaceState, input: CoordinationInp
 
     /**
      * Progress is not news: only a thread that is blocked, done or failed leaves its coordinator a
-     * note, which it hears with the rest when the thread's turn ends. One that cannot go on is the
-     * user's to hear about at once. A thread under a coordinator on another computer only records
-     * where it stands: that computer reads it here, and hears and announces it there.
+     * note, which it hears with the rest when the thread's turn ends. A thread under a coordinator on
+     * another computer only records where it stands: that computer reads it here, and hears it there.
      */
     case "coordination.reported": {
       const thread = state.threads.find((item) => item.id === input.taskId);
@@ -157,12 +157,12 @@ export function reduceCoordination(state: WorkspaceState, input: CoordinationInp
       });
       if (!lead) return { edits: [reported], result: recordedAnswer() };
       const report = { state: input.state, summary: input.summary, at };
-      const heard = factsHeardIn(state, reported, lead, thread, [{ kind: "reported", report, runId: state.activeRuns[thread.id]?.runId }], at);
+      const heard = factsHeardIn(state, reported, lead, thread, [{ kind: "reported", report, ...ownRun(state, thread.id) }], at);
       return { edits: [heard.threads], effects: heard.effects, result: recordedAnswer() };
     }
 
     /**
-     * The user is told at once; the coordinator hears it with the rest when the thread's turn ends. A
+     * A coordinator's own is put to the user at once; that of a thread under one goes to its coordinator first. A
      * thread under a coordinator on another computer only records it, for that computer to raise. A
      * thread with as many waiting as it may raises no more, and its tool call is told why.
      */
@@ -182,10 +182,16 @@ export function reduceCoordination(state: WorkspaceState, input: CoordinationInp
       const raised = edited(state, thread.id, (item) => ({ decisions: withDecision(item, decision).decisions }));
       if (!lead) return { edits: [raised], result: recordedAnswer() };
       if (lead === thread) return { edits: [raised], effects: announced(afterward(state, { edits: [raised] }), lead, decisionHeadline(decision), "decision"), result: recordedAnswer() };
-      const heard = factsHeardIn(state, raised, lead, thread, [{ kind: "raised", decision, runId: state.activeRuns[thread.id]?.runId }], at);
+      const heard = factsHeardIn(state, raised, lead, thread, [{ kind: "raised", decision, ...ownRun(state, thread.id) }], at);
       return { edits: [heard.threads], effects: heard.effects, result: recordedAnswer() };
     }
   }
+}
+
+/** The run a thread says something in, and whether the user's own message started it. */
+function ownRun(state: WorkspaceState, taskId: string): { runId: string | undefined; usersOwn: boolean } {
+  const run = state.activeRuns[taskId];
+  return { runId: run?.runId, usersOwn: run?.usersOwn === true };
 }
 
 /** A thread's own request carried out. */
@@ -198,7 +204,10 @@ function declinedWith(reason: string): CoordinationTransition {
   return { result: { ok: true, answer: { recorded: false, reason } } };
 }
 
-/** The answer is recorded, then said to the thread that asked, steered into a run already going. */
+/**
+ * The answer is recorded, then said to the thread that asked, steered into a run already going. A
+ * coordinator settling a decision of its own, as once the user answered it in the chat, has heard it already.
+ */
 function decisionAnswered(state: WorkspaceState, input: Extract<CoordinationInput, { type: "decision.answer" }>): CoordinationTransition {
   const thread = state.threads.find((item) => item.id === input.taskId);
   const decision = thread && openDecisions(thread).find((item) => item.id === input.decisionId);
@@ -206,13 +215,15 @@ function decisionAnswered(state: WorkspaceState, input: Extract<CoordinationInpu
   if (!thread || !decision || !answer) return {};
   if (answer.length > MAX_ANSWER) return { refusal: `An answer can be at most ${MAX_ANSWER.toLocaleString()} characters.` };
   const answered = (next: WorkspaceState) => edited(next, thread.id, (item) => ({ decisions: withAnswer(item, decision.id, answer, now()).decisions }));
-  if (thread.archivedAt !== undefined) return { edits: [answered(state)] };
+  if (thread.archivedAt !== undefined || input.from === thread.id) return { edits: [answered(state)] };
   /**
    * A decision only closes once its answer is on its way, so one that could not be sent can be
    * answered again. The message says what it answers, queued behind a run or starting one, so
    * the decision opens again if it never goes.
    */
-  const sent = reduceSending(state, { type: "task.send", taskId: thread.id, text: `The user decided "${decision.question}": ${answer}`, steer: true }, {}, { answers: decision.id });
+  const signed = { ...(input.from ? { from: input.from } : {}), ...(input.sender ? { sender: input.sender } : {}) };
+  const said = input.from || input.sender ? "Answer to" : "The user decided";
+  const sent = reduceSending(state, { type: "task.send", taskId: thread.id, text: `${said} "${decision.question}": ${answer}`, steer: true, ...signed }, {}, { answers: decision.id });
   return failed(sent) ? sent : andThen(state, sent, (next) => ({ edits: [answered(next)] }));
 }
 
@@ -310,26 +321,32 @@ export function reconcileCoordination(previous: WorkspaceState, transition: Work
   }
   for (const id of remote.leads) touched.add(id);
   const said = [...remote.effects, ...released(previous, state, threads), ...roleChanges(previous, state, threads)];
-  if (input.type === "coordination.due") for (const thread of state.threads) if (thread.coordinationNotes) touched.add(thread.id);
+  if (input.type === "coordination.due") for (const thread of state.threads) if (thread.coordinationNotes || thread.screening) touched.add(thread.id);
   if (!touched.size) return state === transition.state && !said.length ? transition : { ...transition, state, effects: [...transition.effects, ...said] };
   const effects = [...transition.effects, ...said];
   const at = input.type === "coordination.due" ? input.at : now();
   for (const leadId of coordinatorsOf(previous, state, touched)) {
-    const delivered = deliverCoordinationNotes(withHoldsSettled(state, leadId, at), leadId, at);
+    const screened = withScreeningSettled(withHoldsSettled(state, leadId, at), leadId, at);
+    const delivered = deliverCoordinationNotes(screened.state, leadId, at);
     state = delivered.state;
-    effects.push(...delivered.effects);
+    effects.push(...screened.effects, ...delivered.effects);
   }
-  const next = nextHoldEnd(state, at);
-  if (next !== nextHoldEnd(previous, at) || input.type === "coordination.due" && next !== null) effects.push({ type: "schedule-coordination-wake", at: next });
+  const next = nextWake(state, at);
+  if (next !== nextWake(previous, at) || input.type === "coordination.due" && next !== null) effects.push({ type: "schedule-coordination-wake", at: next });
   return { ...transition, state, effects };
 }
 
-/** When the first note a live coordinator holds for a thread's background work becomes news, or null while none is held. */
-function nextHoldEnd(state: WorkspaceState, at: number): number | null {
+/**
+ * When a live coordinator is next looked at with nothing else happening: a note it holds for a
+ * thread's background work becomes news, or what a thread needs becomes the user's. Null while neither is due.
+ */
+function nextWake(state: WorkspaceState, at: number): number | null {
   let next: number | null = null;
+  const due = (time: number | null) => { if (time !== null && (next === null || time < next)) next = time; };
   for (const thread of state.threads) {
-    if (!thread.coordinationNotes || !isCoordinator(thread)) continue;
-    for (const note of thread.coordinationNotes) if (isHeldNote(note, at) && (next === null || note.heldUntil! < next)) next = note.heldUntil!;
+    if (!thread.coordinationNotes && !thread.screening || !isCoordinator(thread)) continue;
+    for (const note of thread.coordinationNotes ?? []) if (isHeldNote(note, at)) due(note.heldUntil!);
+    due(nextScreeningEnd(thread));
   }
   return next;
 }
@@ -410,25 +427,6 @@ function coordinatorsOf(previous: WorkspaceState, next: WorkspaceState, touched:
 }
 
 /**
- * The news that wakes a coordinator: of the notes it can hear, those not quiet, and not written during a
- * run of one of its threads that is still working, here or on the computer that holds it, as that
- * computer last said. A run waiting for the user's approval no longer counts as working.
- */
-function wakingNews(state: WorkspaceState, hearable: readonly CoordinationNote[], roster: CoordinatorRoster, unheard: ReadonlySet<string>): CoordinationNote[] {
-  const notes = hearable.filter((note) => !note.quiet);
-  if (!notes.some((note) => note.runId)) return notes;
-  const members = new Map(roster.members.map((member) => [member.thread.id, member]));
-  const going = (id: string, runId: string) => {
-    if (unheard.has(id)) return true;
-    const member = members.get(id);
-    if (!member) return false;
-    const runs = member.computer ? member.holder.activeRuns : state.activeRuns;
-    return runs[id]?.runId === runId && member.working;
-  };
-  return notes.filter((note) => !note.runId || !going(note.threadId, note.runId));
-}
-
-/**
  * Wakes a free coordinator with all its waiting notes at once, once none of its threads is working
  * or the news cannot wait. A thread whose turn left background work going counts as working while its
  * note is held. The notes stay until its run actually starts. One waiting out a usage limit hears them
@@ -436,18 +434,16 @@ function wakingNews(state: WorkspaceState, hearable: readonly CoordinationNote[]
  */
 function deliverCoordinationNotes(state: WorkspaceState, leadId: string, at: number): WorkspaceTransition {
   const lead = state.threads.find((item) => item.id === leadId);
-  const notes = lead ? hearableNotes(lead, at) : [];
-  if (!lead || !isCoordinator(lead) || !notes.length || threadBusy(state, leadId) || queuedFor(state, leadId).length || heldByLimit(state, leadId, now())) return settled(state);
+  const notes = lead ? dueNotes(state, lead, at) : [];
+  if (!lead || !isCoordinator(lead) || notes.every((note) => note.quiet) || threadBusy(state, leadId) || queuedFor(state, leadId).length || heldByLimit(state, leadId, now())) return settled(state);
   const roster = coordinatorRoster(state, lead, threadActivity(state));
   const unheard = unheardWork(state, lead);
-  const news = wakingNews(state, notes, roster, new Set(unheard.map(({ threadId }) => threadId)));
-  if (!news.length) return settled(state);
   const held = new Set(lead.coordinationNotes!.flatMap((note) => isHeldNote(note, at) ? [note.threadId] : []));
   const working = roster.members.filter((member) => member.working || held.has(member.thread.id)).length + unheard.length;
-  if (working && !news.some((note) => note.urgent)) return settled(state);
+  if (working && !notes.some((note) => note.urgent && !note.quiet)) return settled(state);
   const project = projectFor(state, lead);
   const waiting = waitingLine(roster.waiting, "the user");
-  const update = coordinationUpdate(notes, working, waiting);
+  const update = coordinationUpdate(notes, working, waiting, lead.screening);
   const pending: PendingRun = {
     id: crypto.randomUUID(),
     runId: crypto.randomUUID(),

@@ -3,12 +3,12 @@ import type { WorkspaceState } from "./workspace-state.js";
 import type { ThreadActivity } from "./thread-activity.js";
 import { threadWorkspaceId } from "./thread-location.js";
 import { replyLine } from "./reply-line.js";
-import { MAX_SUMMARY, openDecisions, stuckVerdict, type NextStep, type OverviewGroup } from "../domain/coordination.js";
+import { isScreening, MAX_SUMMARY, openDecisions, stuckVerdict, usersDecisions, type NextStep, type OverviewGroup } from "../domain/coordination.js";
 import { lastRunOutcome, type Thread } from "../domain/thread.js";
 import type { PullRequestAnswer, PullRequestChecks, PullRequestLink, PullRequestRef, PullRequestState } from "../domain/pull-request.js";
 
 /** Where a thread under a coordinator stands, in the words its card shows. */
-export type CoordinatedThreadStatus = "approval" | "asking" | "working" | "resolved" | "blocked" | "failed" | "needs-work" | "review" | "monitoring" | "done" | "idle";
+export type CoordinatedThreadStatus = "approval" | "asking" | "screening" | "working" | "resolved" | "blocked" | "failed" | "needs-work" | "review" | "monitoring" | "done" | "idle";
 
 /** A pull request that is a thread's own work, as last read: its state and title are known. */
 export type OwnPullRequest = PullRequestLink & Pick<PullRequestRef, "state" | "title">;
@@ -62,8 +62,8 @@ function pullRequestFixes({ state, conflicts, checks, review }: OwnPullRequest):
   return fixes;
 }
 
-/** Statuses the user cannot resolve a thread from: it is working or waiting on them, or already resolved. */
-const UNRESOLVABLE: readonly CoordinatedThreadStatus[] = ["approval", "asking", "working", "resolved"];
+/** Statuses the user cannot resolve a thread from: it is working, waiting on them or its coordinator, or already resolved. */
+const UNRESOLVABLE: readonly CoordinatedThreadStatus[] = ["approval", "asking", "screening", "working", "resolved"];
 
 /** Whether the user can file a thread away under Resolved as it stands now. */
 export function canResolve(status: CoordinatedThreadStatus): boolean {
@@ -112,16 +112,19 @@ export type CoordinatedThreadStanding = {
  * review, its own background work still going, then done in some way. Work going or a question waiting outranks resolution, since either
  * needs the user to see it again. A thread left stuck once it was resolved is open again, so being
  * stuck is only outranked by a resolution that filed it away. Only a pull request with nothing to fix
- * is ready for review.
+ * is ready for review. What it asks, or is stuck on, stands as with its coordinator while `lead` is
+ * still looking at it.
  */
-export function coordinatedThreadStatus(thread: Thread, { working, blocked, monitoring }: StandingActivity): CoordinatedThreadStanding {
-  const question = openDecisions(thread)[0]?.question;
+export function coordinatedThreadStatus(thread: Thread, { working, blocked, monitoring }: StandingActivity, lead?: Thread): CoordinatedThreadStanding {
+  const question = usersDecisions(thread, lead)[0]?.question;
   if (blocked.has(thread.id)) return { thread, status: "approval", summary: null };
   if (question) return { thread, status: "asking", summary: question };
   if (working.has(thread.id)) return { thread, status: "working", summary: thread.report?.state === "working" ? thread.report.summary : null };
+  const screened = openDecisions(thread)[0]?.question;
+  if (screened) return { thread, status: "screening", summary: screened };
   if (thread.resolvedAt !== undefined) return { thread, status: "resolved", summary: null };
   const stuck = stuckVerdict(thread);
-  if (stuck) return { thread, status: stuck.state, summary: stuck.summary };
+  if (stuck) return { thread, status: isScreening(lead, thread.id) ? "screening" : stuck.state, summary: stuck.summary };
   const report = thread.report && thread.report.state !== "working" ? thread.report : undefined;
   /** Read by how its turn ended rather than by its verdict, which the user filing it away takes off. */
   const ended = lastRunOutcome(thread);
@@ -148,6 +151,7 @@ function closingLine(thread: Thread): string | null {
 export const GROUP_OF: Record<CoordinatedThreadStatus, OverviewGroup> = {
   approval: "needs",
   asking: "needs",
+  screening: "working",
   blocked: "needs",
   failed: "needs",
   "needs-work": "needs",

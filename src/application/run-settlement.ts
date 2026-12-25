@@ -177,7 +177,7 @@ function turnAftermath(state: WorkspaceState, taskId: string, settlement: Settle
   if (settlement.reopens) threads = reopenedIn(threads, taskId);
   if (settlement.answersStopAll && run) runs = runAnsweredIn(runs, run.runId);
   const thread = threads.view.threads.find((item) => item.id === taskId);
-  if (settlement.heard && thread) threads = turnHeard(afterward(state, { edits: [threads, runs] }), threads, thread, settlement.status, at, settlement.heard.quiet);
+  if (settlement.heard && thread) threads = turnHeard(afterward(state, { edits: [threads, runs] }), threads, thread, settlement.status, at, { quiet: settlement.heard.quiet, usersOwn: run?.usersOwn === true });
   if (settlement.hushesNews && isCoordinator(thread)) threads = newsQuietedIn(threads, taskId);
   return { edits: [threads, runs] };
 }
@@ -206,10 +206,10 @@ function pausedForLimit(state: WorkspaceState, threads: ThreadsEdit, taskId: str
 }
 
 /** Its coordinator here hearing that a thread's turn ended, as `state` reads with `threads` in. */
-function turnHeard(state: WorkspaceState, threads: ThreadsEdit, thread: Thread, status: TurnStatus, at: number, quiet: boolean): ThreadsEdit {
+function turnHeard(state: WorkspaceState, threads: ThreadsEdit, thread: Thread, status: TurnStatus, at: number, how: { quiet: boolean; usersOwn: boolean }): ThreadsEdit {
   const lead = coordinatorOf(threads.view.threads, thread);
   if (!lead) return threads;
-  const { notes } = heardFacts(state, lead, thread, [{ kind: "ended", status, quiet, monitoring: threadActivity(state).monitoring.has(thread.id) }], at);
-  return notes.length ? notedIn(threads, lead.id, ...notes) : threads;
+  const { notes, needs } = heardFacts(state, lead, thread, [{ kind: "ended", status, ...how, monitoring: threadActivity(state).monitoring.has(thread.id) }], at);
+  return notes.length ? notedIn(threads, lead.id, notes, needs) : threads;
 }
 

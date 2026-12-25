@@ -16,9 +16,11 @@ import { moveAfterRunSettled } from "./worktree-moves.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import { threadTitleFor } from "../attachments.js";
 import { fileTitle } from "../files.js";
-import { announced, postedHeadline, waitingHeadline, type NoticeReason } from "../notices.js";
+import { announced, latestUserMessage, postedHeadline, waitingHeadline, type NoticeReason } from "../notices.js";
 import { pasteTitle } from "../pastes.js";
 import { settledHeadline, type RunSurfacing } from "../run-testimony.js";
+import { coordinatorRoster } from "../coordination.js";
+import { threadActivity } from "../thread-activity.js";
 import { stopIntentOf } from "../outstanding-stops.js";
 import { settledAfterTestimony, settledEvent, settledTurn, settleTurn, withTurnTestimony, type Settlement } from "../run-settlement.js";
 import { nextSortIndex } from "../thread-order.js";
@@ -37,7 +39,7 @@ import { resourceStopped, resourceResumed } from "../resource-stops.js";
 import { isReviewTarget, type ReviewTarget } from "../../domain/review.js";
 import { createConversationMessage, createSentMessage } from "../../domain/conversation.js";
 import { appendMessages } from "../../domain/conversation-updates.js";
-import { isCoordinator, worksUnderCoordinator, type CoordinationThread } from "../../domain/coordination.js";
+import { coordinatorOf, isCoordinator, isScreening, worksUnderCoordinator, type CoordinationThread } from "../../domain/coordination.js";
 import { clampTitle, type Thread } from "../../domain/thread.js";
 import { withSessionsForked } from "../../domain/engine-handoff.js";
 import type { WorkspaceRecord } from "../../domain/workspace.js";
@@ -192,7 +194,8 @@ export function reduceRuns(state: WorkspaceState, input: Exclude<RunInput, { typ
       if (!ending) return settled(next, [...environment, ...said]);
       const moved = joined(next, moveAfterRunSettled(next, event.taskId, ending.status));
       const drained = settledAfterTestimony(moved.state, event.taskId, ending, active, now());
-      return settled(drained.state, [...environment, ...said, ...moved.effects, ...drained.effects]);
+      const heldBack = notice && saidElsewhere(drained.state, event.taskId, notice.reason);
+      return settled(drained.state, [...environment, ...heldBack ? [] : said, ...moved.effects, ...drained.effects]);
     }
 
   }
@@ -212,6 +215,19 @@ function turnEnding(state: WorkspaceState, active: ActiveRun, event: RunEvent): 
     run: active,
     ...(stop ? { stop } : {}),
   });
+}
+
+/**
+ * Whether how a turn ended reaches the user another way. A thread left failed is its coordinator's to
+ * look at first. A coordinator woken with its threads' news says nothing yet while any of them has
+ * more to come: they are still working, or what one needs goes to the user in its own words.
+ */
+function saidElsewhere(state: WorkspaceState, taskId: string, reason: NoticeReason): boolean {
+  const thread = state.threads.find((item) => item.id === taskId);
+  if (!thread) return false;
+  if (reason === "failed") return isScreening(coordinatorOf(state.threads, thread), taskId);
+  if (reason !== "finished" || !isCoordinator(thread) || latestUserMessage(thread)?.origin?.kind !== "coordination") return false;
+  return Boolean(thread.screening) || coordinatorRoster(state, thread, threadActivity(state)).running;
 }
 
 /**

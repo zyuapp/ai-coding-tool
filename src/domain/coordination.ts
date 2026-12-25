@@ -78,6 +78,16 @@ export type CoordinationNote = {
   heldUntil?: number;
 };
 
+/**
+ * Something a thread needs that its coordinator looks at before the user is asked: a decision it
+ * raised, or, with none named, the thread itself, left stuck. It is the coordinator's until the run
+ * that heard the note `noteId` ends, and never past `until`.
+ */
+export type ScreenedNeed = { threadId: string; decisionId?: string; noteId: string; until: number };
+
+/** The longest a coordinator busy with something else keeps what a thread needs from the user. */
+export const SCREENING_MS = 5 * 60_000;
+
 /** The longest a turn's end is held for the background work it left going, since a server left on never ends by itself. */
 export const BACKGROUND_HOLD_MS = 10 * 60_000;
 /** How long a thread's agent is given to open a turn of its own once that work has ended. */
@@ -397,6 +407,24 @@ export function openDecisions(thread: Thread): Decision[] {
   return (thread.decisions ?? []).filter((decision) => decision.answer === undefined);
 }
 
+/** Whether a coordinator is still looking at a decision a thread raised, or at the thread left stuck, so neither is the user's yet. */
+export function isScreening(lead: Thread | undefined, threadId: string, decisionId?: string): boolean {
+  return lead?.screening?.some((need) => need.threadId === threadId && need.decisionId === decisionId) ?? false;
+}
+
+/** The decisions of a thread that wait on the user: its open ones, short of those its coordinator is still looking at. */
+export function usersDecisions(thread: Thread, lead: Thread | undefined): Decision[] {
+  const open = openDecisions(thread);
+  return lead?.screening ? open.filter((decision) => !isScreening(lead, thread.id, decision.id)) : open;
+}
+
+/** A coordinator with what its threads need added to what it looks at, each new one in place of the same one before it. */
+export function withScreening(lead: Thread, needs: readonly ScreenedNeed[]): Thread {
+  if (!needs.length) return lead;
+  const kept = (lead.screening ?? []).filter((held) => !needs.some((need) => need.threadId === held.threadId && need.decisionId === held.decisionId));
+  return { ...lead, screening: [...kept, ...needs] };
+}
+
 /** Whether a thread already has as many decisions waiting on the user as it may, so another one is refused. */
 export function decisionsFull(thread: Thread): boolean {
   return openDecisions(thread).length >= MAX_OPEN_DECISIONS;
@@ -416,12 +444,13 @@ export type WaitingOnUser = { decisions: number; suggestions: number; requests: 
  *
  * The threads under it left blocked or failed count too, as the Overview files them under Needs you,
  * unless a decision already stands for them, until the user dismisses how they ended, read or not.
+ * What `lead`, the coordinator they work under, is still looking at is not the user's yet.
  */
-export function waitingOnUser(thread: Thread, members: readonly Thread[], starting: readonly string[]): WaitingOnUser {
+export function waitingOnUser(thread: Thread, members: readonly Thread[], starting: readonly string[], lead: Thread | undefined = thread): WaitingOnUser {
   const proposals = (thread.proposals ?? []).filter((proposal) => !starting.includes(proposal.id));
-  const stuck = members.flatMap((member) => member.resolvedAt === undefined && !member.runOpen && wantsAttention(member) && !openDecisions(member).length ? [stuckVerdict(member)?.state] : []);
+  const stuck = members.flatMap((member) => isStuck(member) && !openDecisions(member).length && !isScreening(lead, member.id) ? [stuckVerdict(member)?.state] : []);
   return {
-    decisions: [thread, ...members].reduce((count, item) => count + openDecisions(item).length, 0),
+    decisions: [thread, ...members].reduce((count, item) => count + usersDecisions(item, lead).length, 0),
     suggestions: proposals.filter((proposal) => !proposal.place.computer).length,
     requests: proposals.flatMap((proposal) => proposal.place.computer ? [proposal.place.computer.name] : []),
     blocked: stuck.filter((state) => state === "blocked").length,
@@ -438,7 +467,7 @@ export function isWaitingOnUser(waiting: WaitingOnUser): boolean {
 export function coordinationDecisions(lead: Thread, members: readonly Thread[]): Array<{ thread: Thread; decision: Decision }> {
   if (!isCoordinator(lead)) return [];
   return [lead, ...members]
-    .flatMap((thread) => openDecisions(thread).map((decision) => ({ thread, decision })))
+    .flatMap((thread) => usersDecisions(thread, lead).map((decision) => ({ thread, decision })))
     .sort((left, right) => left.decision.raisedAt - right.decision.raisedAt);
 }
 
@@ -453,6 +482,11 @@ export function stuckVerdict(thread: Thread): StuckVerdict | null {
   const report = thread.report?.state === "working" ? undefined : thread.report;
   if (report) return report.state === "blocked" || report.state === "failed" ? { state: report.state, summary: report.summary } : null;
   return lastRunOutcome(thread) === "failed" ? { state: "failed", summary: null } : null;
+}
+
+/** Whether a thread was left stuck and nobody has taken it up, dismissed how it ended or filed it away since. */
+export function isStuck(thread: Thread): boolean {
+  return thread.resolvedAt === undefined && !thread.runOpen && wantsAttention(thread) && stuckVerdict(thread) !== null;
 }
 
 /**
@@ -657,7 +691,7 @@ export function isHeldNote(note: CoordinationNote, at: number): boolean {
   return !note.quiet && note.heldUntil !== undefined && note.heldUntil > at;
 }
 
-/** The notes a coordinator starting a run at `at` hears: all but those still held. */
+/** The notes a coordinator has that are not still held at `at`. */
 export function hearableNotes(lead: Thread, at: number): CoordinationNote[] {
   return (lead.coordinationNotes ?? []).filter((note) => !isHeldNote(note, at));
 }
@@ -859,6 +893,11 @@ export function isCoordinationNote(value: unknown): value is CoordinationNote {
     && (value.heldUntil === undefined || finite(value.heldUntil));
 }
 
+export function isScreeningList(value: unknown): value is ScreenedNeed[] {
+  return Array.isArray(value) && value.every((need) => isRecord(need) && text(need.threadId, 200) && text(need.noteId, 200) && finite(need.until)
+    && (need.decisionId === undefined || text(need.decisionId, 200)));
+}
+
 /** What coordination keeps on a thread: who it works under, what it reports and asks, and a coordinator's own bookkeeping. */
 export type CoordinationThread = {
   /** The coordinator this thread works under. It only counts while that thread is a live coordinator. */
@@ -882,6 +921,8 @@ export type CoordinationThread = {
   decisions?: Decision[];
   /** On a coordinator: what its threads have done that it has yet to be told. */
   coordinationNotes?: CoordinationNote[];
+  /** On a coordinator: what its threads need that it is looking at before the user is asked. */
+  screening?: ScreenedNeed[];
   /** On a coordinator: what the threads it starts run on unless it names another. */
   threadModel?: ThreadModelChoice;
   /** On a coordinator: its purpose and the notes it keeps, which it and every thread it starts read. */

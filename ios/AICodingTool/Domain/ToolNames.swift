@@ -55,6 +55,8 @@ enum ToolNames {
         "delete_worktree": (.thread, "Delete worktree"),
         "report_status": (.thread, "Report status"),
         "raise_decision": (.thread, "Ask for a decision"),
+        "answer_decision": (.thread, "Answer a decision"),
+        "resolve_thread": (.thread, "Resolve thread"),
         "remember": (.thread, "Remember"),
         "forget": (.thread, "Forget"),
         "set_purpose": (.thread, "Set purpose"),

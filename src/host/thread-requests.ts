@@ -3,9 +3,11 @@ import { type CoordinationAnswer } from "../contracts/workspace-result.js";
 import type { MoveAfterRun } from "../domain/worktree.js";
 import { browserTarget, dockFor, dockOwner, terminalTarget, type WorkspaceState } from "../application/workspace-state.js";
 import { threadSummary, threadWaitResult } from "../application/thread-projection.js";
-import { isWorking } from "../application/thread-activity.js";
+import { isWorking, threadActivity } from "../application/thread-activity.js";
 import { listAcrossComputers, namedComputer, online, readAcrossComputers, remoteSummary, resolveThreadRead, tag, type PreparedThreadRequest } from "./thread-reads.js";
 import { projectOnComputer } from "../application/computers.js";
+import { coordinationMembers, memberActivity } from "../application/coordination.js";
+import { canResolve, coordinatedThreadStatus } from "../application/coordinated-thread-status.js";
 import type { PairedComputer } from "../application/state/computers.js";
 import { newThreadSend, threadProposal, type NewThreadSend } from "../application/thread-starts.js";
 import type { Thread } from "../domain/thread.js";
@@ -18,7 +20,7 @@ import type { WorkspaceExecution } from "../application/workspace-execution.js";
 import type { ExternalCommand, FindingReport, FindingResult, SimulatorRead, SimulatorReadResult, ThreadCommandResult, ThreadRequest, ThreadResponse, ThreadTranscript } from "../contracts/threads.js";
 import { REMOTE_UNSUPPORTED } from "../contracts/computer-capabilities.js";
 import { terminalLineLimit } from "../domain/terminal.js";
-import { isCoordinator, MAX_PROPOSALS, type CoordinationState, type DecisionRequest, type MemoryChange, type ProposalRequest, type ThreadProposal } from "../domain/coordination.js";
+import { isCoordinator, MAX_PROPOSALS, openDecisions, type CoordinationState, type DecisionRequest, type MemoryChange, type ProposalRequest, type ThreadProposal } from "../domain/coordination.js";
 import { errorMessage } from "../contracts/errors.js";
 import type { RuntimeDesktop } from "./runtime-desktop.js";
 
@@ -143,6 +145,8 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
     if (request.op === "nothing-to-report") return ok(await reportNothing(host, request.taskId, request.checked));
     if (request.op === "report") return ok(await reportToCoordinator(host, request.taskId, request.state, request.summary));
     if (request.op === "decision") return ok(await raiseDecision(host, request.taskId, request.request));
+    if (request.op === "answer") return ok(await answerDecision(host, request.taskId, request.decisionId, request.answer));
+    if (request.op === "resolve") return ok(await resolveThread(host, request.taskId, request.threadId));
     if (request.op === "memory") return ok(await rememberFor(host, request.taskId, request.change));
     if (request.op === "propose") return ok(await proposeThreads(host, request.taskId, request.proposals));
     const { command } = request;
@@ -410,11 +414,63 @@ async function reportToCoordinator(host: ThreadRequestHost, threadId: string, st
   return { recorded: true, note: "Reported. Your coordinator hears it when this turn ends." };
 }
 
-/** Puts a choice to the user. Only a coordinator and the threads under it have somewhere to show one. */
+/** Raises a choice: a coordinator's own to the user, and that of a thread under one to its coordinator first. */
 async function raiseDecision(host: ThreadRequestHost, threadId: string, request: DecisionRequest): Promise<FindingResult> {
   const answer = await answered(host, { type: "coordination.decision-raised", taskId: threadId, request });
   if (!answer.recorded) return { recorded: false, note: answer.reason };
-  return { recorded: true, note: "Raised. The user sees it now, and their answer arrives in this thread as a message. If you cannot go on without it, end your turn." };
+  const own = isCoordinator(host.state().threads.find((item) => item.id === threadId));
+  return { recorded: true, note: `Raised. ${own ? "The user sees it now, and their answer" : "The answer, your coordinator's or the user's,"} arrives in this thread as a message. If you cannot go on without it, end your turn.` };
+}
+
+/** The coordinator asking, and the threads it may act on: those under it, wherever they are. */
+function leadAndMembers(state: WorkspaceState, threadId: string) {
+  const lead = state.threads.find((item) => item.id === threadId);
+  if (!lead || !isCoordinator(lead)) throw new Error("Only a coordinator does this for its threads.");
+  return { lead, members: coordinationMembers(state, lead.id) };
+}
+
+const SIGNED_ANSWER = "command:decision.answer:sender";
+
+/** A coordinator answering a decision still open on itself or a thread under it. The thread hears whose answer it is. */
+async function answerDecision(host: ThreadRequestHost, threadId: string, decisionId: string, answer: string): Promise<{ note: string }> {
+  const state = host.state();
+  const { lead, members } = leadAndMembers(state, threadId);
+  const asks = (thread: Thread) => openDecisions(thread).some((decision) => decision.id === decisionId);
+  const answered = { type: "decision.answer" as const, decisionId, answer };
+  if (asks(lead)) {
+    await accepted(host, { ...answered, taskId: lead.id, from: lead.id });
+    return { note: "Closed." };
+  }
+  const member = members.find(({ thread }) => asks(thread));
+  if (!member) throw new Error(`No open decision has the ID ${decisionId}. It may have been answered already.`);
+  if (member.computer) {
+    online(member.computer, "answered");
+    /** A build that cannot hear whose answer it is would take it as the user's. */
+    if (!member.computer.capabilities?.includes(SIGNED_ANSWER)) throw new Error(`${REMOTE_UNSUPPORTED} Leave this one to the user.`);
+  }
+  const signed = member.computer ? { sender: { threadId: lead.id, title: lead.title, computer: state.computers.name || "another computer" } } : { from: lead.id };
+  await accepted(host, { ...answered, taskId: member.thread.id, ...signed });
+  return { note: `Answered. "${member.thread.title}" carries on with it.` };
+}
+
+/** A coordinator filing a thread under it away, as the user does from its card. */
+async function resolveThread(host: ThreadRequestHost, threadId: string, reference: string): Promise<{ note: string }> {
+  const { members } = leadAndMembers(host.state(), threadId);
+  const found = resolveThreadRead(host.state(), reference).thread;
+  const member = members.find(({ thread }) => thread.id === found.id);
+  if (!member) throw new Error(`"${found.title}" does not work under you.`);
+  if (member.computer) online(member.computer, "reached");
+  const { status } = coordinatedThreadStatus(member.thread, memberActivity(member, threadActivity(host.state())));
+  if (status === "resolved") return { note: `"${member.thread.title}" is resolved already.` };
+  if (!canResolve(status)) throw new Error(`"${member.thread.title}" is still working or waits on an answer, so it cannot be resolved yet.`);
+  await accepted(host, { type: "task.resolve", taskId: member.thread.id });
+  return { note: `Resolved "${member.thread.title}".` };
+}
+
+/** Carries a coordinator's word out, throwing why when it was refused. */
+async function accepted(host: ThreadRequestHost, input: WorkspaceInput): Promise<void> {
+  const result = await host.execute(input).completed;
+  if (!result.ok) throw new Error(result.message);
 }
 
 /** What a coordinator and every thread it starts from now on read, said back as the coordinator's tools answer. */

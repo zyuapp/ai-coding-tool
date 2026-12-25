@@ -106,6 +106,8 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   delete_worktree: { family: "thread", label: "Delete worktree", argument: text("worktreeId") },
   report_status: { family: "thread", label: "Report status", argument: (input) => [text("state")(input), text("summary")(input)].filter(Boolean).join(" · ") },
   raise_decision: { family: "thread", label: "Ask for a decision", argument: text("question") },
+  answer_decision: { family: "thread", label: "Answer a decision", argument: text("answer") },
+  resolve_thread: { family: "thread", label: "Resolve thread", thread: true },
   remember: { family: "thread", label: "Remember", argument: text("text") },
   forget: { family: "thread", label: "Forget", argument: text("noteId") },
   set_purpose: { family: "thread", label: "Set purpose", argument: text("purpose") },

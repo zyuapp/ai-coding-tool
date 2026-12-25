@@ -8,6 +8,7 @@ import type { ApprovalView, StreamingTail, ThreadRunStatus } from "./thread-run-
 import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor, type AnnotationReveal } from "./composer-drafts.js";
 import { runStatus } from "./run-record.js";
 import { coordinatedThreadStatus, type CoordinatedThreadStatus, type StandingActivity } from "./coordinated-thread-status.js";
+import { coordinatorOf } from "../domain/coordination.js";
 import { projectFor, threadWorkspaceId } from "./thread-location.js";
 import { pullRequestFor } from "./pull-request-view.js";
 import type { Thread } from "../domain/thread.js";
@@ -94,7 +95,7 @@ export function sideChatView(state: WorkspaceState, chat: SideChat): SideChatVie
 export function threadTabView(state: WorkspaceState, taskId: string, activity: StandingActivity): ThreadTabView[] {
   const thread = state.threads.find((item) => item.id === taskId);
   if (!thread) return [];
-  const { status: standing, summary } = coordinatedThreadStatus(thread, activity);
+  const { status: standing, summary } = coordinatedThreadStatus(thread, activity, coordinatorOf(state.threads, thread));
   const workspaceId = threadWorkspaceId(state, thread);
   const environment = (workspaceId ? state.environments[workspaceId] : undefined) ?? null;
   return [{

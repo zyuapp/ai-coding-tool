@@ -6,7 +6,7 @@ import type { StandingActivity } from "./coordinated-thread-status.js";
 import { activitySections, type ActivitySections } from "./thread-order.js";
 import { caughtStartComputer } from "./outstanding-stops.js";
 import { remotelyLedThreads } from "./state/threads.js";
-import { coordinatorOf, coordinatedThreadIds, coordinatedThreads, isCoordinator, isWaitingOnUser, leadIdOf, remoteLeadOf, waitingOnUser, withCoordinated, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
+import { coordinatorOf, coordinatedThreadIds, coordinatedThreads, hearableNotes, isCoordinator, isWaitingOnUser, leadIdOf, remoteLeadOf, waitingOnUser, withCoordinated, type CoordinationNote, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
 import type { Thread } from "../domain/thread.js";
 import { newestUnreadFinding, wantsAttention } from "../domain/attention.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
@@ -124,6 +124,26 @@ export function unheardWork(state: Pick<WorkspaceState, "computers">, lead: Thre
   return Object.entries(working).flatMap(([threadId, { computer: id, title }]) => {
     const computer = state.computers.paired.find((item) => item.id === id);
     return computer?.state ? [] : [{ threadId, title, computer }];
+  });
+}
+
+/**
+ * The notes a coordinator starting a run at `at` hears: all but those still held, and those a thread
+ * left in a run that is still working, here or on the computer that holds it, as that computer last
+ * said, which are heard with the rest once it ends. A run waiting for the user's approval no longer
+ * counts as working.
+ */
+export function dueNotes(state: WorkspaceState, lead: Thread, at: number): CoordinationNote[] {
+  const notes = hearableNotes(lead, at);
+  if (!notes.some((note) => note.runId)) return notes;
+  const unheard = new Set(unheardWork(state, lead).map(({ threadId }) => threadId));
+  const members = new Map(coordinationMembers(state, lead.id).map((member) => [member.thread.id, member]));
+  return notes.filter(({ runId, threadId }) => {
+    if (!runId) return true;
+    if (unheard.has(threadId)) return false;
+    const member = members.get(threadId);
+    const holder = member?.computer ? member.holder : state;
+    return !member || holder.activeRuns[threadId]?.runId !== runId || !doingWork(threadActivity(holder), threadId);
   });
 }
 

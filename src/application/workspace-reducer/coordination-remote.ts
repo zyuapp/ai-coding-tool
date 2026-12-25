@@ -15,7 +15,7 @@ import type { PairedComputer } from "../state/computers.js";
 import type { WorkspaceState } from "../workspace-state.js";
 import { supportsComputerCommand } from "../../contracts/computer-capabilities.js";
 import type { AppCommand } from "../../contracts/commands.js";
-import { endsAsStopped, isCoordinator, mayLeadElsewhere, openDecisions, withCoordinationNote, withRemoteHeard } from "../../domain/coordination.js";
+import { endsAsStopped, isCoordinator, mayLeadElsewhere, openDecisions, withCoordinationNote, withRemoteHeard, withScreening } from "../../domain/coordination.js";
 import { lastRunOutcome, threadCreatedAt, type HeardWork, type Thread } from "../../domain/thread.js";
 import { resumesOnItsOwn } from "../../domain/usage-limit.js";
 
@@ -147,15 +147,16 @@ function memberNews(state: WorkspaceState, lead: Thread, member: Thread, compute
   let newest = Math.max(heard ?? threadCreatedAt(member), back ?? 0);
   const run = holder.activeRuns[member.id];
   const ran = prior?.activeRuns[member.id];
+  const usersOwn = (run ?? ran)?.usersOwn === true;
   if (heard === undefined && back === undefined) facts.push({ kind: "arrived", computer: computer.name });
   for (const decision of openDecisions(member)) {
     if (decision.raisedAt <= since) continue;
-    facts.push({ kind: "raised", decision, runId: run?.runId });
+    facts.push({ kind: "raised", decision, runId: run?.runId, usersOwn });
     newest = Math.max(newest, decision.raisedAt);
   }
   const report = member.report;
   if (report && report.at > since && report.state !== "working") {
-    facts.push({ kind: "reported", report, runId: run?.runId });
+    facts.push({ kind: "reported", report, runId: run?.runId, usersOwn });
     newest = Math.max(newest, report.at);
   }
   for (const finding of member.findings ?? []) {
@@ -190,6 +191,7 @@ function memberNews(state: WorkspaceState, lead: Thread, member: Thread, compute
       kind: "ended",
       status,
       quiet: endsQuietly({ status, stop: stopAll ? "stop-all" : undefined, answersStop: answered, run: ran }),
+      usersOwn,
       monitoring: threadActivity(holder).monitoring.has(member.id),
       tell: { surfacing, failure: failure?.kind === "system" && failure.tone === "error" ? failure.text : undefined },
     });
@@ -202,7 +204,7 @@ function memberNews(state: WorkspaceState, lead: Thread, member: Thread, compute
     const question = run.questions?.[0];
     if (question && !(ran?.runId === run.runId && ran.questions?.length)) facts.push({ kind: "waiting", on: question });
   }
-  const { notes, effects } = heardFacts(state, lead, member, facts, at);
+  const { notes, needs, effects } = heardFacts(state, lead, member, facts, at);
   if (!notes.length && newest === heard && !spent) return { state, effects };
   /**
    * Never forgotten: a thread still under it there, and, while a paired computer has yet to say what
@@ -214,7 +216,7 @@ function memberNews(state: WorkspaceState, lead: Thread, member: Thread, compute
     const held = heldThreadIds(state.computers.paired);
     for (const threadId of Object.keys(lead.remoteHeard ?? {})) if (!held.has(threadId)) led.add(threadId);
   }
-  const told = notes.reduce(withCoordinationNote, withRemoteHeard(held(lead), member.id, newest, led));
+  const told = withScreening(notes.reduce(withCoordinationNote, withRemoteHeard(held(lead), member.id, newest, led)), needs);
   return { state: updateThread(state, lead.id, () => told), effects };
 }
 

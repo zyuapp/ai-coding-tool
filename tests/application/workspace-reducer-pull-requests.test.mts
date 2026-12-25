@@ -270,7 +270,7 @@ test("a member left stuck is not resolved by its pull request merging", () => {
   const blocked = reduce(merged, { type: "coordination.reported", taskId: "one", state: "blocked", summary: "Deploy needs prod creds" }).state;
   const ended = reduce(blocked, correlatedRunEvent("one", "run-one", 1, { type: "run.status", status: "succeeded" })).state;
   assert.equal(thread(ended, "one").resolvedAt, undefined, "blocked after its merge, it is open again");
-  assert.deepEqual(pick(deriveView(ended).coordination.members[0]), { status: "blocked", summary: "Deploy needs prod creds" });
+  assert.deepEqual(pick(deriveView(ended).coordination.members[0]), { status: "screening", summary: "Deploy needs prod creds" });
 
   const failed = memberAnswer(delivering({ pullRequest: { number: 7, url: PULL_REQUEST.url, state: "open", title: "Poll me" }, report: { state: "failed", summary: "Post-merge migration failed", at: 5 } }), MERGED);
   assert.equal(thread(failed, "one").resolvedAt, undefined, "a failure it reported still needs the user");

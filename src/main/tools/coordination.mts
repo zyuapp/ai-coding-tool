@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { COORDINATION_STATES, distinctLabels, MAX_DECISION_CONTEXT, MAX_MEMORY_NOTE, MAX_MEMORY_NOTE_ID, MAX_OPTION_DESCRIPTION, MAX_OPTION_LABEL, MAX_OPTIONS, MAX_PROPOSAL_TITLE, MAX_PROPOSALS, MAX_PURPOSE, MAX_QUESTION, MAX_SUMMARY } from "../../domain/coordination.js";
+import { COORDINATION_STATES, distinctLabels, MAX_ANSWER, MAX_DECISION_CONTEXT, MAX_MEMORY_NOTE, MAX_MEMORY_NOTE_ID, MAX_OPTION_DESCRIPTION, MAX_OPTION_LABEL, MAX_OPTIONS, MAX_PROPOSAL_TITLE, MAX_PROPOSALS, MAX_PURPOSE, MAX_QUESTION, MAX_SUMMARY } from "../../domain/coordination.js";
 import type { CoordinationRole, CoordinationState, DecisionRequest, MemoryChange, ProposalRequest } from "../../domain/coordination.js";
-import type { RunOperation } from "../../contracts/ipc.js";
+import { MAX_ID_LENGTH, type RunOperation } from "../../contracts/ipc.js";
 import type { FindingResult } from "../../contracts/threads.js";
 import { coordinationInstructions } from "./coordination-instructions.mjs";
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
@@ -14,6 +14,10 @@ const COORDINATION_SERVER_NAME = "aicodingtool-coordination";
 export type CoordinationBridge = {
   report(state: CoordinationState, summary: string): Promise<FindingResult>;
   decide(request: DecisionRequest): Promise<FindingResult>;
+  /** A coordinator answering a decision one of its threads, or it, raised. It rejects with what to tell the coordinator when it cannot. */
+  answer(decisionId: string, answer: string): Promise<{ note: string }>;
+  /** A coordinator filing one of its threads away. It rejects with what to tell the coordinator when it cannot. */
+  resolve(threadId: string): Promise<{ note: string }>;
   /** A coordinator's own memory. It rejects with what to tell the coordinator when the change cannot be made. */
   remember(change: Exclude<MemoryChange, { kind: "edit" }>): Promise<{ note: string }>;
   /** A coordinator's suggested threads, kept for the user to start. It rejects with what to tell the coordinator when none could be. */
@@ -50,10 +54,10 @@ const REPORT_STATUS = defineTool({
  */
 const RAISE_DECISION = defineTool({
   name: "raise_decision",
-  description: "Put a choice to the user that only they can make: one that changes scope, product behaviour, or anything destructive. It shows in the app at once; their answer arrives in this thread as a message. Offer the options you see with your recommendation, then end your turn if you cannot go on without the answer.",
+  description: "Raise a choice that is not yours to make: one that changes scope, product behaviour, or anything destructive. A thread's own coordinator sees it first and answers it or puts it to the user; a coordinator's goes straight to the user. The answer arrives in this thread as a message. Offer the options you see with your recommendation, then end your turn if you cannot go on without the answer.",
   input: {
     question: z.string().trim().min(1).max(MAX_QUESTION).describe("The decision, as one question."),
-    context: z.string().trim().max(MAX_DECISION_CONTEXT).optional().describe("What the user needs to know to decide, including the consequences either way."),
+    context: z.string().trim().max(MAX_DECISION_CONTEXT).optional().describe("What it takes to decide, including the consequences either way."),
     options: z.array(z.object({
       label: z.string().trim().min(1).max(MAX_OPTION_LABEL),
       description: z.string().trim().max(MAX_OPTION_DESCRIPTION).optional(),
@@ -70,6 +74,27 @@ const RAISE_DECISION = defineTool({
       ...(option.recommended ? { recommended: true as const } : {}),
     })),
   })),
+});
+
+const ANSWER_DECISION = defineTool({
+  name: "answer_decision",
+  description: "Answer a decision one of your threads raised, by its ID. Your answer reaches that thread at once, and it carries on. Answer when what the user told you, your memory, the thread's brief, the project's instructions or the code already settles it. Also use it to pass on what the user answers in your chat, and to close a decision of your own they answer there.",
+  input: {
+    decisionId: z.string().trim().min(1).max(MAX_ID_LENGTH).describe("The decision's ID, in brackets beside the question in the list of your threads."),
+    answer: z.string().trim().min(1).max(MAX_ANSWER).describe("The answer, with what settles it."),
+  },
+  readOnly: false,
+  run: (bridge: CoordinationBridge, args) => answered(() => bridge.answer(args.decisionId, args.answer)),
+});
+
+const RESOLVE_THREAD = defineTool({
+  name: "resolve_thread",
+  description: "File one of your threads away once nothing is left for it: what it delivered has landed, or you dealt with what stopped it.",
+  input: {
+    threadId: z.string().trim().min(1).max(MAX_ID_LENGTH).describe("The thread's ID."),
+  },
+  readOnly: false,
+  run: (bridge: CoordinationBridge, args) => answered(() => bridge.resolve(args.threadId)),
 });
 
 /** A blank note is refused here, on its own field, as the window would refuse it unnamed. */
@@ -122,15 +147,15 @@ const PROPOSE_THREADS = defineTool({
   })))),
 });
 
-/** A coordinator reports to no one, so it raises decisions, keeps its memory, and suggests threads. */
+/** A coordinator reports to no one, so it raises decisions and answers its threads', files them away, keeps its memory, and suggests threads. */
 export function coordinationTools(bridge: CoordinationBridge, role: CoordinationRole) {
-  const definitions: ToolDefinition<CoordinationBridge>[] = role === "member" ? [REPORT_STATUS, RAISE_DECISION] : [RAISE_DECISION, REMEMBER, FORGET, SET_PURPOSE, PROPOSE_THREADS];
+  const definitions: ToolDefinition<CoordinationBridge>[] = role === "member" ? [REPORT_STATUS, RAISE_DECISION] : [RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, REMEMBER, FORGET, SET_PURPOSE, PROPOSE_THREADS];
   return bindTools(bridge, definitions);
 }
 
 export const COORDINATION_SERVER: ToolServer<{ coordination?: CoordinationBridge; coordinationRole?: CoordinationRole; operation?: RunOperation }> = {
   name: COORDINATION_SERVER_NAME,
-  definitions: [REPORT_STATUS, RAISE_DECISION, REMEMBER, FORGET, SET_PURPOSE, PROPOSE_THREADS],
+  definitions: [REPORT_STATUS, RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, REMEMBER, FORGET, SET_PURPOSE, PROPOSE_THREADS],
   /** A thread speaking for itself to its coordinator and the user reaches nothing but the app. */
   grants: "all",
   serve: (run) => run.coordination && run.coordinationRole && run.operation?.type !== "review" ? coordinationTools(run.coordination, run.coordinationRole) : undefined,
