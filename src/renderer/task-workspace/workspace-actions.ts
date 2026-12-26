@@ -165,6 +165,7 @@ export function workspaceActions(dispatch: (input: WorkspaceInput) => Promise<vo
     goInBrowser: (delta: -1 | 1, tabId?: string) => dispatch({ type: "browser.go", delta, ...(tabId ? { tabId } : {}) }),
     reloadBrowser: (tabId?: string) => dispatch({ type: "browser.reload", ...(tabId ? { tabId } : {}) }),
     decideBrowser: (approvalId: string, allow: boolean) => dispatch({ type: "browser.decide", approvalId, allow }),
+    forgetBrowserOrigin: (origin: string) => dispatch({ type: "browser.forget-origin", origin }),
     clearBrowserData: () => dispatch({ type: "browser.clear-data" }),
     readBrowserImport: () => dispatch({ type: "browser-import.read" }),
     chooseBrowserImport: (sourceId: string | null) => dispatch({ type: "browser-import.choose", sourceId }),

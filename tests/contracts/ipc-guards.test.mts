@@ -376,6 +376,7 @@ test("the browser surface a run may drive names the thread, a tab, and nothing e
   assert.equal(isExternalCommand({ type: "browser.close-tab", taskId: "task-1" }), false);
   assert.equal(isExternalCommand({ type: "browser.decide", taskId: "task-1", allow: true }), false, "the browser's own approval is the user's");
   assert.equal(isExternalCommand({ type: "browser.clear-data", taskId: "task-1" }), false, "a run cannot sign the user out");
+  assert.equal(isExternalCommand({ type: "browser.forget-origin", taskId: "task-1", origin: "https://example.com" }), false, "what a run may open is the user's to change");
   assert.equal(isExternalCommand({ type: "browser.new-tab", taskId: "task-1" }), false);
 });
 

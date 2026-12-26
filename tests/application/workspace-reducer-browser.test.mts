@@ -142,6 +142,16 @@ test("acting in the browser needs a page, and clearing the session takes back ev
   assert.equal(effectOf(cleared, "browser.clear-data").type, "browser.clear-data");
 });
 
+test("a site taken back is asked about again, and the others stay allowed", () => {
+  const browsing = { ...workspace(), threads: [task("task-1")], currentId: "task-1" };
+  const both = reduce(reduce(browsing, { type: "browser.open", url: "https://one.example" }).state, { type: "browser.open", url: "https://two.example" });
+  const forgotten = reduce(both.state, { type: "browser.forget-origin", origin: "https://one.example" });
+  assert.deepEqual(effectOf(forgotten, "browser.permissions").permissions.origins, ["https://two.example"]);
+  assert.equal(effectOf(forgotten, "persist-preferences").preferences.browserOrigins?.length, 1);
+  const asked = reduce(forgotten.state, { type: "browser.open", taskId: "task-1", url: "https://one.example" });
+  assert.equal(required(asked.state.browserApproval).url, "https://one.example/");
+});
+
 test("browser approval decisions bind to one request and competing asks preserve the displayed request", () => {
   const initial = workspace({ threads: [task("task-1")], currentId: "task-1" });
   const first = reduce(initial, { type: "browser.open", taskId: "task-1", url: "https://one.example" });

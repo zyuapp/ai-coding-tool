@@ -73,7 +73,7 @@ export function WorkspaceSettings({ workspace, onClose }: { workspace: Workspace
       onClearArchive={workspace.actions.clearArchive}
       onRefreshEngines={() => void workspace.actions.refreshEngineStatus()} onSignInEngine={(engine) => void workspace.actions.signInEngine(engine)} onUpdateEngine={(engine) => void workspace.actions.updateEngine(engine)}
       onRefreshWorktrees={() => void workspace.actions.refreshWorktrees()} onWorktreeCommand={workspace.dispatch}
-      onClearBrowserData={() => void workspace.actions.clearBrowserData()}
+      onClearBrowserData={() => void workspace.actions.clearBrowserData()} onForgetOrigin={(origin) => void workspace.actions.forgetBrowserOrigin(origin)}
       browserImport={{
         state: workspace.browserImport,
         onRead: () => void workspace.actions.readBrowserImport(),

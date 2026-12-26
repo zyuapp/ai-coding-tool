@@ -644,11 +644,6 @@ test("an allowed site can be taken back alone, and clearing everything looks des
   assert.equal(clear.dataset.variant, "danger");
   assert.equal(view.container.querySelector('[data-setting="browser.session"] .setting-status'), null, "a site row carries no step circle");
   await view.unmount();
-
-  const bare = await mount(renderSettingsPanel({ initialSection: "browser", allowedOrigins: ["https://a.test"] }));
-  await act(async () => {});
-  assert.equal(bare.container.querySelector('button[aria-label="Remove https://a.test"]'), null);
-  await bare.unmount();
 });
 
 test("a busy settings button reads as busy, while one only waiting its turn does not", async () => {

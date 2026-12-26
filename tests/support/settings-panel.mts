@@ -66,6 +66,7 @@ export function renderSettingsPanel(overrides: SettingsTestOverrides) {
     onCheckForUpdates() {}, onOpenSourceLicenses() {},
     onRestoreThread() {}, onClearArchive() {}, onRefreshEngines() {}, onSignInEngine() {}, onUpdateEngine() {}, onRefreshWorktrees() {}, onWorktreeCommand() {},
     onClearBrowserData() {},
+    onForgetOrigin() {},
     onCaptureShortcut() {},
     onSetShortcut() {},
     onResetShortcuts() {}, ...mobileSettingsProps,

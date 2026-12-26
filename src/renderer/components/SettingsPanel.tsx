@@ -116,7 +116,7 @@ export type SettingsPanelProps = {
   onRefreshWorktrees: () => void;
   onWorktreeCommand: (command: WorktreeCommand) => void;
   onClearBrowserData: () => void;
-  onForgetOrigin?: (origin: string) => void;
+  onForgetOrigin: (origin: string) => void;
   browserImport?: BrowserImportSettings;
   onCaptureShortcut: (action: string | null) => void;
   onSetShortcut: (action: string, binding: string | null) => void;

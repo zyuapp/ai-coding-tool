@@ -13,7 +13,7 @@ type BrowserSettingsProps = {
   onSetBrowserTools: (enabled: boolean) => void;
   onClearBrowserData: () => void;
   /** Takes back one site, so the agent asks before it opens that site again. */
-  onForgetOrigin?: (origin: string) => void;
+  onForgetOrigin: (origin: string) => void;
   browserImport: BrowserImportSettings;
 };
 
@@ -42,7 +42,7 @@ export function BrowserSettings({
           : <div ref={rows.ref} onClickCapture={rows.onClickCapture}>
             {allowedOrigins.map((origin) => (
               <SettingRowBase key={origin} title={<strong className="setting-origin">{origin}</strong>}>
-                {onForgetOrigin && <Button aria-label={`Remove ${origin}`} onClick={() => onForgetOrigin(origin)}>Remove</Button>}
+                <Button aria-label={`Remove ${origin}`} onClick={() => onForgetOrigin(origin)}>Remove</Button>
               </SettingRowBase>
             ))}
           </div>}

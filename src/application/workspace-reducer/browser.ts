@@ -11,7 +11,7 @@ import type { BrowserAction, BrowserPermissions } from "../../domain/browser.js"
 
 export const BROWSER_INPUTS = [
   "browser.open", "browser.new-tab", "browser.decide", "browser.select-tab", "browser.close-tab", "browser.go", "browser.reload", "browser.act",
-  "browser.clear-data", "browser.updated"
+  "browser.forget-origin", "browser.clear-data", "browser.updated"
 ] as const;
 type BrowserInput = Extract<WorkspaceInput, { type: (typeof BROWSER_INPUTS)[number] }>;
 
@@ -86,6 +86,11 @@ export function reduceBrowser(state: WorkspaceState, input: BrowserInput): Slice
         ? { type: "browser.history", tabId: target.id, delta: input.delta, taskId: input.taskId }
         : { type: "browser.reload", tabId: target.id, taskId: input.taskId };
       return { edits: [patchBrowserTab(docksOf(state), owner, target.id, { loading: true, error: undefined })], effects: [effect] };
+    }
+
+    case "browser.forget-origin": {
+      if (!state.browserOrigins.includes(input.origin)) return {};
+      return { patch: { browserOrigins: state.browserOrigins.filter((origin) => origin !== input.origin) }, persists: true };
     }
 
     case "browser.clear-data":

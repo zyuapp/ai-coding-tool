@@ -19,6 +19,8 @@ export type BrowserCommand =
   | { type: "browser.act"; taskId?: string; tabId?: string; action: BrowserAction }
   /** Answers the navigation a run is waiting on. Allowing it also allows that origin from now on. */
   | { type: "browser.decide"; allow: boolean; approvalId: string }
+  /** Takes back one allowed site, so a run asks before it opens it again. */
+  | { type: "browser.forget-origin"; origin: string }
   /** Signs the whole app out: cookies, storage, and caches for every site. */
   | { type: "browser.clear-data" };
 
@@ -51,6 +53,7 @@ export const browserCommands = {
   "browser.reload": { fields: { taskId: optionalText, tabId: optionalText }, at: "panel", agent: drivesBrowser },
   "browser.act": { fields: { taskId: optionalText, tabId: optionalText, action: isBrowserAction }, at: "panel", agent: drivesBrowser },
   "browser.decide": { fields: { allow: boolean, approvalId: text }, at: "panel" },
+  "browser.forget-origin": { fields: { origin: text }, at: "panel" },
   "browser.clear-data": { fields: {}, at: "panel" },
 } satisfies Declarations<BrowserCommand>;
 
