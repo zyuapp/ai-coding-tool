@@ -58,8 +58,8 @@ export const runEffects = {
   },
 } satisfies Partial<EffectHandlers>;
 
-/** How long a run's reports are gathered where there is no paint to wait for. */
-const FLUSH_INTERVAL_MS = 16;
+/** How long a run's reports are gathered where there is no paint to wait for. Each flush redraws a streaming answer, and twenty a second still read as typing. */
+const FLUSH_INTERVAL_MS = 50;
 
 function shortly(flush: () => void) {
   const timer = setTimeout(flush, FLUSH_INTERVAL_MS);
