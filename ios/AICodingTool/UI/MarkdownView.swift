@@ -1,8 +1,7 @@
 import Markdown
 import SwiftUI
 
-/// A reply's markdown, GitHub-flavoured. Only web links are tappable, since a phone can act on
-/// neither a file path nor a thread link; a code block carries a copy button.
+/// A reply's markdown, GitHub-flavoured. Links open the page, thread or file they name; a code block carries a copy button.
 struct MarkdownView: View {
     var text: String
 
@@ -72,7 +71,6 @@ private struct BlockView: View {
             SwiftUI.Text(Inline.render(paragraph, palette: palette))
                 .foregroundStyle(palette.ink)
                 .lineSpacing(4)
-                .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         case let code as CodeBlock where code.language?.lowercased() == "mermaid":
             let source = code.code.hasSuffix("\n") ? String(code.code.dropLast()) : code.code
@@ -288,7 +286,7 @@ enum Inline {
             return inner
         case let link as Markdown.Link:
             var inner = render(link, palette: palette)
-            if let destination = link.destination, let url = URL(string: destination), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            if let url = link.destination.flatMap(MessageLink.init)?.url {
                 inner.link = url
                 inner.foregroundColor = palette.accent
                 inner.underlineStyle = .single

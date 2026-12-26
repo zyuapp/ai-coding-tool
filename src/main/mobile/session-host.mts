@@ -6,7 +6,7 @@ const MOBILE_REQUEST_TIMEOUT = 8_000;
 /** A recording may take its computer two minutes to write down, and loading the speech model first. */
 const MOBILE_TRANSCRIBE_TIMEOUT = 130_000;
 /** Codex starts a server to list its skills, which may take the whole twenty seconds it is given, and GitHub answers when it does. */
-const SLOW_QUERIES: ReadonlySet<MobileQuery["kind"]> = new Set(["commands", "pull-request"]);
+const SLOW_QUERIES: ReadonlySet<MobileQuery["kind"]> = new Set(["commands", "pull-request", "attachment", "file"]);
 const MOBILE_SLOW_TIMEOUT = 22_000;
 
 type Pending = {

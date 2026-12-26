@@ -44,6 +44,18 @@ test("a phone's images carry its own words, leaving whatever the desktop's compo
   assert.deepEqual(sent.attachments, ["/tmp/one.jpg"]);
 });
 
+test("what a phone sends with no words goes alone, with its files and quotes", () => {
+  const files = [{ name: "notes.md", data: "SGk=" }];
+  const annotations = [{ id: "quote-1", quote: "The old way", note: "Why?" }];
+  const sending = reduce(drafted(), { type: "attachments.send", text: "", attachments: [], files, annotations });
+  const written = reduce(sending.state, { ...effectAt(sending, "send-attachments"), type: "attachments.saved", ids: [], attachments: [], files: [{ id: "file-1", name: "notes.md", path: "/kept/notes.md" }] });
+  const started = reduce(written.state, { type: "run.resolved", pendingId: effectAt(written, "resolve-run-workspace").pendingId, workspace: { id: "projectless", kind: "projectless", root: "/tmp" } });
+  const sent = started.state.threads[0].messages[0];
+  assert.equal(sent.text, "", "the desktop's own draft stays where it is");
+  assert.deepEqual(sent.files?.map((file) => file.path), ["/kept/notes.md"]);
+  assert.deepEqual(sent.annotations, annotations);
+});
+
 const projectless = { id: "projectless", kind: "projectless", root: "/tmp" } as const;
 
 function stagedSend(writtenTo: string) {

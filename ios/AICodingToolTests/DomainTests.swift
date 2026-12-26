@@ -250,4 +250,29 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(once.repeats, .once)
         XCTAssertEqual(once.text, "2026-11-01T09:00:00Z")
     }
+
+    func testLinksLeadWhereTheDesktopTakesThem() {
+        XCTAssertEqual(MessageLink("aicodingtool://thread/t1"), .thread("t1"))
+        XCTAssertEqual(MessageLink("https://example.com/a"), .web(URL(string: "https://example.com/a")!))
+        XCTAssertEqual(MessageLink("src/a%20b.ts:12:4"), .file(path: "src/a b.ts", line: 12))
+        XCTAssertEqual(MessageLink("/repo/a.ts#L7-L9"), .file(path: "/repo/a.ts", line: 7))
+        XCTAssertEqual(MessageLink(#"C:\repo\a.ts"#), .file(path: #"C:\repo\a.ts"#, line: nil))
+        for nowhere in ["mailto:a@b.c", "#section", "src/", ""] { XCTAssertNil(MessageLink(nowhere), nowhere) }
+        let odd = MessageLink.file(path: "/repo/50% & more?.ts", line: 3)
+        XCTAssertEqual(odd.url.flatMap(MessageLink.init(url:)), odd)
+    }
+
+    func testMentionsBecomeThreadLinksOnlyWhereTheyNameAThread() {
+        let mentions = [Mention(id: "t1", title: "Fix [the] parser", project: nil, handle: "fix-the-parser")]
+        let sent = Mentions.expand("see @fix-the-parser, not a@fix-the-parser or @nobody", mentions)
+        XCTAssertEqual(sent, "see [Fix the parser](aicodingtool://thread/t1), not a@fix-the-parser or @nobody")
+        let pieces = MessageLink.pieces(sent)
+        XCTAssertEqual(pieces.map(\.text), ["see ", "Fix the parser", ", not a@fix-the-parser or @nobody"])
+        XCTAssertEqual(pieces.map(\.link), [nil, .thread("t1"), nil])
+    }
+
+    func testAReplyIsQuotedAsItReads() {
+        let reply = "## Done\nSee [math.js:2](/repo/math.js:2) and **run** `a * b`.\n```js\nlet x = **y**\n```"
+        XCTAssertEqual(PlainText.reading(reply), "Done\nSee math.js:2 and run a * b.\nlet x = **y**")
+    }
 }

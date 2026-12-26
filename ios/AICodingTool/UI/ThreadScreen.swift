@@ -173,6 +173,7 @@ struct ThreadScreen: View {
         }
         Section {
             Button { sheet = .rename } label: { Label("Rename…", systemImage: "pencil") }
+            Button { UIPasteboard.general.string = MessageLink.thread(thread.id, title: thread.title.isEmpty ? "Untitled thread" : thread.title) } label: { Label("Copy Link", systemImage: "link") }
             if inProject, thread.computer == nil {
                 Button { sheet = .location } label: {
                     Label("Move…", systemImage: "folder")
@@ -283,7 +284,7 @@ struct ThreadScreen: View {
                                     .id(thread.id)
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
-                            ComposerView(model: model, draftKey: thread.id, running: thread.status == "running" || thread.status == "awaiting-approval", settings: thread.settings, question: thread.question, returned: returned(for: thread.id), onSend: { model.send(.message(thread.id, text: $0, sources: $1)) }, onSteer: { model.send(.message(thread.id, text: $0, sources: $1, steer: true)) }, onStop: { model.send(.cancel(thread.id)) }, onAnswer: { question, text in model.send(.answer(thread.id, question: question, text: text)) }, onDismiss: { model.send(.dismiss(thread.id, question: $0)) }, quick: QuickSettings(locked: thread.status == "running" || thread.status == "awaiting-approval", onPolicy: { model.send(.setPolicy(thread.id, policy: $0)) }, onModel: { model.send(.setModel(thread.id, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(thread.id, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(thread.id, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: thread.id, checkout: "\(thread.computer ?? "")|\(thread.worktreeId ?? thread.projectId ?? "")", engine: thread.settings.engine))
+                            ComposerView(model: model, draftKey: thread.id, running: thread.status == "running" || thread.status == "awaiting-approval", settings: thread.settings, question: thread.question, returned: returned(for: thread.id), onSend: { model.send(.message(thread.id, text: $0, $1)) }, onSteer: { model.send(.message(thread.id, text: $0, $1, steer: true)) }, onStop: { model.send(.cancel(thread.id)) }, onAnswer: { question, text in model.send(.answer(thread.id, question: question, text: text)) }, onDismiss: { model.send(.dismiss(thread.id, question: $0)) }, quick: QuickSettings(locked: thread.status == "running" || thread.status == "awaiting-approval", onPolicy: { model.send(.setPolicy(thread.id, policy: $0)) }, onModel: { model.send(.setModel(thread.id, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(thread.id, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(thread.id, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: thread.id, checkout: "\(thread.computer ?? "")|\(thread.worktreeId ?? thread.projectId ?? "")", engine: thread.settings.engine))
                                 .id(thread.id)
                         }
                     }
@@ -307,7 +308,7 @@ struct ThreadScreen: View {
                         model.openThread(thread.id, title: thread.title, project: thread.projectName)
                     }
                 }
-                ComposerView(model: model, draftKey: "draft", running: false, settings: draft.settings, question: nil, returned: draftReturned, onSend: { model.sendDraft($0, sources: $1) }, onSteer: nil, onStop: nil, onAnswer: nil, onDismiss: nil, quick: QuickSettings(locked: false, onPolicy: { model.send(.setPolicy(nil, policy: $0)) }, onModel: { model.send(.setModel(nil, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(nil, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(nil, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: nil, checkout: "|\(draft.projectId ?? "")", engine: draft.settings.engine)) {
+                ComposerView(model: model, draftKey: "draft", running: false, settings: draft.settings, question: nil, returned: draftReturned, onSend: { model.sendDraft($0, $1) }, onSteer: nil, onStop: nil, onAnswer: nil, onDismiss: nil, quick: QuickSettings(locked: false, onPolicy: { model.send(.setPolicy(nil, policy: $0)) }, onModel: { model.send(.setModel(nil, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(nil, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(nil, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: nil, checkout: "|\(draft.projectId ?? "")", engine: draft.settings.engine)) {
                     StartOptions(draft: draft, branches: model.state.panels, onPickProject: { sheet = .project }, onPickPlace: { sheet = .startIn }, onPickBranch: { sheet = .startBranch }, onCoordinate: { model.send(.setCoordinator(nil, $0)) })
                 }
             }
@@ -351,7 +352,8 @@ struct ThreadScreen: View {
     /// What the computer turned down here: a message's words, or the question it answered or dismissed.
     private func returned(for taskId: String) -> ComposerReturned? {
         guard let returned = model.state.returned, returned.command.taskId == taskId else { return nil }
-        if returned.command.kind == .taskSend || returned.command.kind == .attachmentsSend, let text = returned.command.text { return .init(id: returned.requestId, text: text, answer: nil) }
+        if returned.command.kind == .attachmentsSend { return .init(id: returned.requestId, text: returned.command.text ?? "", answer: nil, enclosed: Enclosed(returned: returned.command.json)) }
+        if returned.command.kind == .taskSend, let text = returned.command.text { return .init(id: returned.requestId, text: text, answer: nil) }
         if returned.command.kind == .questionAnswer || returned.command.kind == .questionDismiss { return .init(id: returned.requestId, text: nil, answer: returned.command.questionId) }
         return nil
     }
@@ -359,7 +361,8 @@ struct ThreadScreen: View {
     /// A new thread's words the computer turned down, such as while the last send from it was still starting.
     private var draftReturned: ComposerReturned? {
         guard let returned = model.state.returned, returned.command.taskId == nil else { return nil }
-        let text = returned.command.kind == .viewSetPrompt ? returned.command.json["prompt"]?.stringValue : returned.command.kind == .attachmentsSend || returned.command.kind == .taskSend ? returned.command.text : nil
+        if returned.command.kind == .attachmentsSend { return .init(id: returned.requestId, text: returned.command.text ?? "", answer: nil, enclosed: Enclosed(returned: returned.command.json)) }
+        let text = returned.command.kind == .viewSetPrompt ? returned.command.json["prompt"]?.stringValue : returned.command.kind == .taskSend ? returned.command.text : nil
         return text.map { .init(id: returned.requestId, text: $0, answer: nil) }
     }
 

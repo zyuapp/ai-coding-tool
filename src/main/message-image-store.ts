@@ -86,6 +86,12 @@ export async function readMessageImage(file: unknown, root: unknown, messageId: 
   return { bytes: await readImageFile(original), contentType: MIME[request.extension]! };
 }
 
+/** A preview cut from an image kept elsewhere. A host with no image decoder leaves it as it is. */
+export function messageThumbnail(image: { bytes: Buffer; contentType: string }): { bytes: Buffer; contentType: string } {
+  const thumbnail = configured().thumbnail(image.bytes);
+  return thumbnail ? { bytes: thumbnail, contentType: "image/png" } : image;
+}
+
 /** A preview as a phone is sent it, which may be on a slow line. A host with no image decoder sends it as it is. */
 export function phonePreview(image: { bytes: Buffer; contentType: string }): { bytes: Buffer; contentType: string } {
   const light = configured().lighten?.(image.bytes);

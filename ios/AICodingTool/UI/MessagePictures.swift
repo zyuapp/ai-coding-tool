@@ -6,8 +6,14 @@ import UIKit
 struct MessagePicture: Hashable, Sendable {
     var href: String
     var label: String
+    /// The place among a message's own images of one it was sent with, which no destination names.
+    var sent: Int?
 
     static let limit = 20
+
+    static func sent(_ count: Int) -> [MessagePicture] {
+        (0..<count).map { MessagePicture(href: "\($0)", label: count == 1 ? "Picture" : "Picture \($0 + 1)", sent: $0) }
+    }
 
     /// The local images a reply links, in order, as the desktop previews them. The computer decides whether each is one it will read.
     static func find(in text: String) -> [MessagePicture] {
@@ -51,7 +57,13 @@ final class PictureStore {
         var taskId: String
         var messageId: String
         var href: String
+        var sent: Int?
         var preview: Bool
+
+        var query: MobileQuery {
+            if let sent { return .attachment(taskId: taskId, messageId: messageId, index: sent, preview: preview) }
+            return .image(taskId: taskId, messageId: messageId, href: href, preview: preview)
+        }
     }
 
     private struct Unreadable: LocalizedError {
@@ -79,7 +91,7 @@ final class PictureStore {
             await self.take()
             defer { self.give() }
             struct Read: Decodable { var data: String }
-            let read = try await connection.query(.image(taskId: key.taskId, messageId: key.messageId, href: key.href, preview: key.preview)).decode(Read.self)
+            let read = try await connection.query(key.query).decode(Read.self)
             guard let data = Data(base64Encoded: read.data) else { throw Unreadable() }
             let image = try await Task.detached(priority: .userInitiated) { () throws -> UIImage in
                 guard let image = UIImage(data: data) else { throw Unreadable() }
@@ -108,7 +120,7 @@ final class PictureStore {
     }
 
     private static func name(_ key: Key) -> NSString {
-        "\(key.taskId)\n\(key.messageId)\n\(key.preview ? 1 : 0)\n\(key.href)" as NSString
+        "\(key.taskId)\n\(key.messageId)\n\(key.preview ? 1 : 0)\n\(key.sent == nil ? "" : "sent ")\(key.href)" as NSString
     }
 }
 
@@ -120,7 +132,7 @@ struct PictureSource {
     var connection: PhoneConnection
 
     func key(_ messageId: String, _ picture: MessagePicture, preview: Bool) -> PictureStore.Key {
-        PictureStore.Key(taskId: taskId, messageId: messageId, href: picture.href, preview: preview)
+        PictureStore.Key(taskId: taskId, messageId: messageId, href: picture.href, sent: picture.sent, preview: preview)
     }
 
     var live: Bool { connection.state.connection == .live }
@@ -141,17 +153,37 @@ extension EnvironmentValues {
 struct MessagePicturesView: View {
     var messageId: String
     var text: String
+
+    var body: some View {
+        PictureStrip(messageId: messageId, pictures: MessagePicture.find(in: text))
+    }
+}
+
+/// The pictures a message was sent with, over its words.
+struct SentPicturesView: View {
+    var messageId: String
+    var count: Int
+
+    var body: some View {
+        PictureStrip(messageId: messageId, pictures: MessagePicture.sent(count), width: count == 1 ? 220 : 132)
+            .defaultScrollAnchor(.trailing)
+    }
+}
+
+private struct PictureStrip: View {
+    var messageId: String
+    var pictures: [MessagePicture]
+    var width: CGFloat = 256
     @Environment(\.pictureSource) private var source
     @Namespace private var zoom
     @State private var opened: Int?
 
     var body: some View {
-        let pictures = MessagePicture.find(in: text)
         if let source, !pictures.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(Array(pictures.enumerated()), id: \.offset) { index, picture in
-                        PictureTile(source: source, messageId: messageId, picture: picture) { opened = index }
+                        PictureTile(source: source, messageId: messageId, picture: picture, width: width) { opened = index }
                             .matchedTransitionSource(id: index, in: zoom)
                     }
                 }
@@ -170,6 +202,7 @@ private struct PictureTile: View {
     var source: PictureSource
     var messageId: String
     var picture: MessagePicture
+    var width: CGFloat
     var open: () -> Void
     @Environment(\.palette) private var palette
     @State private var image: UIImage?
@@ -200,7 +233,7 @@ private struct PictureTile: View {
                             Spinner(size: 15)
                         }
                     }
-                    .frame(width: 256, height: 144)
+                    .frame(width: width, height: width == 256 ? 144 : width * 0.75)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line))
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -344,7 +377,7 @@ private struct PicturePage: View {
     }
 }
 
-private struct ZoomableImage: UIViewRepresentable {
+struct ZoomableImage: UIViewRepresentable {
     var image: UIImage
 
     func makeUIView(context: Context) -> ZoomingImageView { ZoomingImageView() }

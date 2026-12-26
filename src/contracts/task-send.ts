@@ -27,6 +27,8 @@ const SEND_REACH: { readonly [Field in keyof Omit<TaskSend, "type">]-?: SendReac
   brief: "starting",
   title: "starting",
   attachments: "window",
+  annotations: "window",
+  files: "window",
   coordinatorId: "window",
   from: "window",
   sender: "window",

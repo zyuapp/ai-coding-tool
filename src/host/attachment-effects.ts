@@ -19,16 +19,19 @@ async function written(attachment: OutgoingAttachment, desktop: RuntimeDesktop):
   };
 }
 
-/** The composer's images on their way out, which the message they ride waits for. */
+/** The composer's images on their way out, and the files a phone sent, which the message they ride waits for. */
 export const attachmentEffects = {
-  "send-attachments": async ({ taskId, steer, text, start, attachments }, { dispatch, desktop }) => {
-    const composer = taskId === undefined ? {} : { taskId };
+  "send-attachments": async ({ type: _type, attachments, files, ...carrier }, { dispatch, desktop }) => {
+    const { taskId, start } = carrier;
     try {
-      const saved = await Promise.all(attachments.map((attachment) => written(attachment, desktop)));
+      const [saved, kept] = await Promise.all([
+        Promise.all(attachments.map((attachment) => written(attachment, desktop))),
+        Promise.all((files ?? []).map(async (file) => ({ id: crypto.randomUUID(), path: await desktop.saveFile(file.name, file.data), name: file.name }))),
+      ]);
       const ids = attachments.map((attachment) => attachment.id);
-      await dispatch({ type: "attachments.saved", ...composer, ...(steer ? { steer } : {}), ...(text ? { text } : {}), ...(start ? { start } : {}), ids, attachments: saved });
+      await dispatch({ type: "attachments.saved", ...carrier, ids, attachments: saved, ...(kept.length ? { files: kept } : {}) });
     } catch (error) {
-      await dispatch({ type: "attachments.failed", ...composer, ...(start ? { start } : {}), message: errorMessage(error) });
+      await dispatch({ type: "attachments.failed", ...(taskId === undefined ? {} : { taskId }), ...(start ? { start } : {}), message: errorMessage(error) });
     }
   },
 } satisfies EffectHandlers<"send-attachments">;

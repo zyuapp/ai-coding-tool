@@ -36,10 +36,12 @@ struct SlashToken: Equatable {
 enum SlashCommands {
     /// The `/word` ending at the caret, or at the draft's end without one. A "/" only starts one at the
     /// draft's start or after whitespace, which keeps paths and URLs from opening the menu.
-    static func token(in draft: String, caret: String.Index? = nil) -> SlashToken? {
+    static func token(in draft: String, caret: String.Index? = nil) -> SlashToken? { token("/", in: draft, caret: caret) }
+
+    static func token(_ mark: Character, in draft: String, caret: String.Index?) -> SlashToken? {
         let end = caret.flatMap { $0 <= draft.endIndex ? String.Index($0, within: draft) : nil } ?? draft.endIndex
         let head = draft[..<end]
-        guard let slash = head.lastIndex(where: { $0 == "/" || $0.isWhitespace }), head[slash] == "/" else { return nil }
+        guard let slash = head.lastIndex(where: { $0 == mark || $0.isWhitespace }), head[slash] == mark else { return nil }
         guard slash == draft.startIndex || draft[draft.index(before: slash)].isWhitespace else { return nil }
         return SlashToken(query: draft[draft.index(after: slash)..<end].lowercased(), range: slash..<end)
     }
@@ -53,9 +55,13 @@ enum SlashCommands {
 
     /// The draft with the token replaced by the picked command, and the caret after it, ready for its arguments.
     static func inserting(_ command: SlashCommand, into draft: String, at token: SlashToken) -> (draft: String, caret: String.Index) {
+        inserting("/\(command.name)", into: draft, at: token)
+    }
+
+    static func inserting(_ word: String, into draft: String, at token: SlashToken) -> (draft: String, caret: String.Index) {
         let rest = draft[token.range.upperBound...]
         let spaced = rest.first?.isWhitespace == true
-        let before = String(draft[..<token.range.lowerBound]) + "/\(command.name)" + (spaced ? String(rest.prefix(1)) : " ")
+        let before = String(draft[..<token.range.lowerBound]) + word + (spaced ? String(rest.prefix(1)) : " ")
         let result = before + (spaced ? rest.dropFirst() : rest)
         return (result, result.index(result.startIndex, offsetBy: before.count))
     }

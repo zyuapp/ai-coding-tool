@@ -595,17 +595,37 @@ function linksImages(message: ConversationMessage): boolean {
   return links;
 }
 
+const MAX_QUOTE = 400;
+const MAX_PASTE = 2_000;
+const carriedBy = new WeakMap<ConversationMessage, Pick<MobileMessage, "id" | "images" | "files" | "quotes" | "pastes" | "skills">>();
+
+/** What a message carried beside its words, held per stored message so an unchanged one stays the same object. */
+function carried(message: ConversationMessage) {
+  let held = carriedBy.get(message);
+  if (!held) {
+    held = {
+      ...(message.attachments?.length ? { id: message.id, images: message.attachments.length } : {}),
+      ...(message.files?.length ? { files: message.files.map(({ name, path, folder }) => ({ name, path, ...(folder ? { folder } : {}) })) } : {}),
+      ...(message.annotations?.length ? { quotes: message.annotations.map(({ quote, note }) => ({ quote: clipText(quote, MAX_QUOTE), note })) } : {}),
+      ...(message.pastes?.length ? { pastes: message.pastes.map(({ text }) => clipText(text, MAX_PASTE)) } : {}),
+      ...(message.skills?.length ? { skills: message.skills } : {}),
+    };
+    carriedBy.set(message, held);
+  }
+  return held;
+}
+
 /**
- * The transcript with what a phone reads beside each message's words: what each tool call did, and
- * how many images a message carried, and the ID of a reply that may link images. The transcript is
- * the thread's messages from index `start`, in order.
+ * The transcript with what a phone reads beside each message's words: what each tool call did, what
+ * a message carried, and the ID of a reply that may link images. The transcript is the thread's
+ * messages from index `start`, in order.
  */
 function withDetails(thread: Thread, messages: MobileMessage[], start: number): MobileMessage[] {
   return messages.map((message, index) => {
     const stored = thread.messages[start + index];
     if (message.kind === "tool" && stored?.kind === "tool") return { ...message, call: toolCallOf(thread.engine, stored) };
     if (stored?.kind === "assistant" && linksImages(stored)) return { ...message, id: stored.id };
-    return stored?.attachments?.length ? { ...message, images: stored.attachments.length } : message;
+    return stored?.kind === "user" ? { ...message, ...carried(stored) } : message;
   });
 }
 

@@ -14,7 +14,7 @@ const CONFIG: Config = {
   /** Files whose own types the lists below may name too. */
   beside: ["src/contracts/mobile-panels.ts"],
   /** What the phone decodes as a whole: these and every type they reach are generated. */
-  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer"],
+  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer", "MobileImage", "MobileFileContent", "MobileToolInput"],
   /** What the phone sends: these and every type they reach carry `json`. */
   sent: ["MobileClientMessage"],
   /** Each member of this union is one `PhoneCommand` builder. */
@@ -34,7 +34,7 @@ const CONFIG: Config = {
   /** Cases whose `ok` chooses between a value and a failure's message. */
   results: { "MobileServerMessage.answer": { ok: "ok", success: "result", failure: "message" } },
   /** The case an unknown discriminator reads as, so a newer computer's value does not fail the whole view. */
-  fallbacks: { MobileLocation: "local", DiffRange: "uncommitted", DiffSummaryResult: "error", DiffPatchResult: "error", BranchesResult: "error", PullRequestAnswer: "none" },
+  fallbacks: { MobileLocation: "local", DiffRange: "uncommitted", DiffSummaryResult: "error", DiffPatchResult: "error", BranchesResult: "error", PullRequestAnswer: "none", FileContent: "binary" },
   /** What a field reads as when it is left out, or, on a struct, its memberwise default. */
   defaults: {
     "MobileActivity.priority": "[]",
@@ -56,7 +56,7 @@ const CONFIG: Config = {
   ignored: ["DiffSummaryResult.available.ignoreWhitespace", "DiffSummaryResult.unknown.workspaceId", "DiffPatchResult.too-large.limit"],
   /** Fields a phone's command may never carry, which its rule on the computer refuses. */
   unsent: [
-    "task.send.attachments", "task.send.model", "task.send.engine", "task.send.effort", "task.send.role", "task.send.coordinatorId",
+    "task.send.attachments", "task.send.annotations", "task.send.files", "task.send.model", "task.send.engine", "task.send.effort", "task.send.role", "task.send.coordinatorId",
     "task.send.brief", "task.send.title", "task.send.from", "task.send.sender", "task.send.lead", "task.send.memory", "task.send.typed", "task.send.policy", "task.send.fastMode", "task.send.branch", "attachments.send.start",
     "task.set-role.sender", "decision.answer.from", "decision.answer.sender", "task.move-worktree.afterRun", "task.move-worktree.sender", "task.move-worktree.then",
     "project.add.computerId", "app.update.computerId", "app.cancel-update.computerId",

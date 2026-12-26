@@ -191,6 +191,9 @@ const fileStub: Stub<FilePort> = {
   preserveMessageImages: async () => undefined,
   readMessageImage: async () => ({ data: "iVBORw0KGgo=", contentType: "image/png" }),
   downloadImage: async () => undefined,
+  saveFile: async (name) => `/tmp/aicodingtool-attachments/files/${name}`,
+  readSentImage: async () => ({ data: "iVBORw0KGgo=", contentType: "image/png" }),
+  readFile: async (_roots, file) => ({ status: "text", path: file, text: "", truncated: false }),
   pathForFile: () => "",
   describeFiles: async () => [],
 };

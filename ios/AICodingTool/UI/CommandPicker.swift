@@ -39,14 +39,7 @@ struct CommandPicker: View {
                 .modifier(StatusRow(palette: palette))
             }
         }
-        .background(palette.menu, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.lineSoft))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.08), radius: 14, y: 4)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 6)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Commands")
+        .modifier(MenuGround(label: "Commands"))
     }
 
     private func row(_ command: SlashCommand) -> some View {
@@ -97,5 +90,66 @@ private struct StatusRow: ViewModifier {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
             .frame(height: 48)
+    }
+}
+
+/// The card a menu over the composer sits on.
+private struct MenuGround: ViewModifier {
+    var label: String
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(palette.menu, in: shape)
+            .overlay(shape.strokeBorder(palette.lineSoft))
+            .clipShape(shape)
+            .shadow(color: .black.opacity(palette.dark ? 0.35 : 0.08), radius: 14, y: 4)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
+    }
+}
+
+/// The "@" menu over the composer: the threads whose name starts with what follows the "@", newest first.
+/// The one picked goes to the engine as a link it can read the thread by.
+struct MentionPicker: View {
+    var mentions: [Mention]
+    var onPick: (Mention) -> Void
+    @Environment(\.palette) private var palette
+    private static let rowHeight: CGFloat = 54
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(mentions) { mention in
+                    Button { onPick(mention) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bubble.left")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.accent)
+                                .frame(width: 30, height: 30)
+                                .background(palette.accentChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(mention.title).font(.body.weight(.medium)).foregroundStyle(palette.ink)
+                                if let project = mention.project { Text(project).font(.footnote).foregroundStyle(palette.muted) }
+                            }
+                            .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: Self.rowHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.target)
+                    .accessibilityHint("Names the thread in your message")
+                    if mention.id != mentions.last?.id { Divider().overlay(palette.lineSoft).padding(.leading, 54) }
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(CGFloat(mentions.count), 4.5) * Self.rowHeight)
+        .modifier(MenuGround(label: "Threads"))
     }
 }

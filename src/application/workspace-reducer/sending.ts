@@ -131,9 +131,9 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   /** `@handles` are a composer affordance, so only a draft's own text is read for them. */
   const text = draftKey === undefined || !drafted.includes("@") ? drafted : expandThreadHandles(drafted, threadHandleOptions(state, draftKey));
   /** The anchors mark drafts in the transcript; the sent message keeps only quote and note. */
-  const annotations = (draftKey === undefined ? [] : annotationsFor(state, draftKey)).map(({ anchor: _anchored, ...annotation }) => annotation);
+  const annotations = (draftKey === undefined ? input.annotations ?? [] : annotationsFor(state, draftKey)).map(({ anchor: _anchored, ...annotation }) => annotation);
   const pastes = draftKey === undefined ? [] : pastesFor(state, draftKey);
-  const files = draftKey === undefined ? [] : filesFor(state, draftKey);
+  const files = draftKey === undefined ? input.files ?? [] : filesFor(state, draftKey);
   const alreadySending = draftKey !== undefined && Object.values(state.pendingRuns).some((pending) => pending.draftKey === draftKey);
   if ((!text && attachments.length === 0 && annotations.length === 0 && pastes.length === 0 && files.length === 0) || alreadySending) return {};
   if (input.taskId !== undefined && !targetId(state, input.taskId)) return {};

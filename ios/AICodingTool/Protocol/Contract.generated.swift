@@ -7,6 +7,24 @@ import Foundation
 
 let mobileProtocolVersion = 11
 
+/// A file as a screen shows it. `truncated` says the end of a long one was left out.
+enum FileContent: Decodable, Equatable, Sendable {
+    case text(path: String, text: String, truncated: Bool)
+    case image(path: String, data: String, contentType: String)
+    case binary(path: String, bytes: Double)
+
+    private enum CodingKeys: String, CodingKey { case status, path, text, truncated, data, contentType, bytes }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(String.self, forKey: .status) {
+        case "text": self = .text(path: try container.decode(String.self, forKey: .path), text: try container.decode(String.self, forKey: .text), truncated: try container.decode(Bool.self, forKey: .truncated))
+        case "image": self = .image(path: try container.decode(String.self, forKey: .path), data: try container.decode(String.self, forKey: .data), contentType: try container.decode(String.self, forKey: .contentType))
+        default: self = .binary(path: try container.decode(String.self, forKey: .path), bytes: try container.decode(Double.self, forKey: .bytes))
+        }
+    }
+}
+
 enum BranchesResult: Decodable, Equatable, Sendable {
     case available(branches: [String], remotes: [String], current: String?)
     case error(message: String)
@@ -112,6 +130,17 @@ struct MobileAutomation: Codable, Equatable, Sendable {
     var overruns: Int?
 }
 
+/// What a `MobilePanelQuery` of kind "attachment" answers. `data` is base64.
+struct MobileImage: Codable, Equatable, Sendable {
+    var data: String
+    var contentType: String
+}
+
+/// What a `MobilePanelQuery` of kind "tool-input" answers.
+struct MobileToolInput: Codable, Equatable, Sendable {
+    var text: String
+}
+
 /// One piece of software on the computer, the app or an engine: what it runs, where a newer one
 /// stands, and the command that moves it on, which the phone sends back as it came.
 struct MobileUpkeepItem: Codable, Equatable, Sendable {
@@ -188,8 +217,26 @@ struct MobileMessage: Codable, Equatable, Sendable {
     var call: MobileToolCall?
     /// How many images the message carried.
     var images: Int?
-    /// Set on a reply that may link images, which the phone asks for by this ID with an "image" query.
+    /// Set on a message that carried images, asked for by this ID with an "attachment" query, or a reply that may link them, with an "image" one.
     var id: String?
+    /// What else the message carried: files it named, passages it quoted, blocks pasted into it, and skills it asked for.
+    var files: [MobileMessageFile]?
+    var quotes: [MobileQuote]?
+    var pastes: [String]?
+    var skills: [String]?
+}
+
+/// A file or folder a message named, by where it is on the computer.
+struct MobileMessageFile: Codable, Equatable, Sendable {
+    var name: String
+    var path: String
+    var folder: Bool?
+}
+
+/// A passage a message quoted, clipped, with what the user wrote about it.
+struct MobileQuote: Codable, Equatable, Sendable {
+    var quote: String
+    var note: String
 }
 
 /// A tool call as a row reads it: its label, the argument that tells it from the next, and its family's glyph.
@@ -878,6 +925,9 @@ extension MobileView {
 enum MobileQuery: Equatable, Sendable {
     case branches(taskId: String?)
     case pullRequest(taskId: String)
+    case attachment(taskId: String, messageId: String, index: Int, preview: Bool?)
+    case file(taskId: String, path: String)
+    case toolInput(taskId: String, index: Int, at: Double)
     case diffSummary(taskId: String, range: DiffRange)
     case diffPatch(taskId: String, range: DiffRange, path: String, previousPath: String?)
     case directories(prefix: String)
@@ -893,6 +943,9 @@ enum MobileQuery: Equatable, Sendable {
         switch self {
         case .branches(let taskId): JSONValue.fields(["kind": .string("branches"), "taskId": taskId.map { JSONValue.string($0) }])
         case .pullRequest(let taskId): JSONValue.fields(["kind": .string("pull-request"), "taskId": JSONValue.string(taskId)])
+        case .attachment(let taskId, let messageId, let index, let preview): JSONValue.fields(["kind": .string("attachment"), "taskId": JSONValue.string(taskId), "messageId": JSONValue.string(messageId), "index": JSONValue.number(Double(index)), "preview": preview.map { JSONValue.bool($0) }])
+        case .file(let taskId, let path): JSONValue.fields(["kind": .string("file"), "taskId": JSONValue.string(taskId), "path": JSONValue.string(path)])
+        case .toolInput(let taskId, let index, let at): JSONValue.fields(["kind": .string("tool-input"), "taskId": JSONValue.string(taskId), "index": JSONValue.number(Double(index)), "at": JSONValue.number(at)])
         case .diffSummary(let taskId, let range): JSONValue.fields(["kind": .string("diff-summary"), "taskId": JSONValue.string(taskId), "range": range.json])
         case .diffPatch(let taskId, let range, let path, let previousPath): JSONValue.fields(["kind": .string("diff-patch"), "taskId": JSONValue.string(taskId), "range": range.json, "path": JSONValue.string(path), "previousPath": previousPath.map { JSONValue.string($0) }])
         case .directories(let prefix): JSONValue.fields(["kind": .string("directories"), "prefix": JSONValue.string(prefix)])
@@ -1196,6 +1249,19 @@ struct OutgoingAttachment: Codable, Equatable, Sendable {
 extension OutgoingAttachment {
     var json: JSONValue {
         JSONValue.fields(["id": JSONValue.string(id), "source": JSONValue.string(source), "annotations": JSONValue.array(annotations.map { $0.json })])
+    }
+}
+
+/// A file sent from somewhere other than this computer's composer, before it is on this disk.
+struct OutgoingFile: Codable, Equatable, Sendable {
+    var name: String
+    /// Its bytes, as base64.
+    var data: String
+}
+
+extension OutgoingFile {
+    var json: JSONValue {
+        JSONValue.fields(["name": JSONValue.string(name), "data": JSONValue.string(data)])
     }
 }
 

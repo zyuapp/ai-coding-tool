@@ -11,9 +11,32 @@ struct ConversationView: View {
     /// The top message when older messages were asked for, held in place once they land above it. A
     /// tool run is never held: older calls landing above it join it under another key.
     @State private var heldTop: (key: String, omitted: Int)?
+    @State private var quoting: Quoting?
+    @State private var file: FileReference?
+
+    private struct Quoting: Identifiable {
+        let id = UUID()
+        var text: String
+    }
 
     private var anchor: String {
         "\(thread.id):\(thread.messages.count):\(thread.messages.last?.at ?? 0):\(thread.streamingTail?.utf16.count ?? -1):\(thread.queued.count):\(thread.status)"
+    }
+
+    /// Opens what a link names: a thread or a file here, a page in the browser.
+    private func follow(_ url: URL) -> OpenURLAction.Result {
+        switch MessageLink(url: url) {
+        case .thread(let id):
+            guard id != thread.id else { return .handled }
+            let entry = model.view.groups.lazy.flatMap(\.threads).first { $0.id == id }
+            model.openThread(id, title: entry?.title ?? "Thread", project: entry?.projectName)
+            return .handled
+        case .file(let path, let line):
+            if model.state.panels { file = FileReference(taskId: thread.id, path: path, line: line) }
+            return .handled
+        case .web, nil:
+            return .systemAction
+        }
     }
 
     var body: some View {
@@ -41,7 +64,7 @@ struct ConversationView: View {
                     ForEach(blocks) { block in
                         switch block {
                         case .message(let key, let message, let answer):
-                            MessageView(message: message, answer: answer && key == latest, changes: thread.reviewable ? thread.changes : nil, onChanges: { model.enterChanges() })
+                            MessageView(message: message, answer: answer && key == latest, changes: thread.reviewable ? thread.changes : nil, onChanges: { model.enterChanges() }, onQuote: model.state.panels ? { quoting = Quoting(text: $0) } : nil)
                                 .transition(message.kind == "user" ? .rise : .identity)
                         case .tools(_, let calls):
                             ToolRunView(engine: thread.settings.engine, calls: calls).transition(.opacity)
@@ -85,6 +108,13 @@ struct ConversationView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .environment(\.pictureSource, PictureSource(taskId: thread.id, store: model.pictures, connection: model.connection))
+            .environment(\.openURL, OpenURLAction(handler: follow))
+            .sheet(item: $quoting) { quoting in
+                QuoteSheet(text: quoting.text) { model.quote($0, in: thread.id) }.environment(\.palette, palette)
+            }
+            .sheet(item: $file) { file in
+                FileViewer(file: file, connection: model.connection).environment(\.palette, palette)
+            }
             .hardTopEdge()
             .defaultScrollAnchor(.top, for: .alignment)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -180,6 +210,8 @@ struct MessageView: View {
     /// What the thread has changed on disk, shown under its latest answer.
     var changes: MobileChanges? = nil
     var onChanges: (() -> Void)? = nil
+    /// Takes the message's words to quote from. Nil where a message can carry none.
+    var onQuote: ((String) -> Void)? = nil
     @Environment(\.palette) private var palette
     @State private var copied = false
 
@@ -188,22 +220,16 @@ struct MessageView: View {
         case "user":
             VStack(alignment: .trailing, spacing: 4) {
                 if let origin = message.origin { Text(origin).font(.caption).foregroundStyle(palette.muted) }
-                if let images = message.images, images > 0 {
-                    Label("\(images) \(images == 1 ? "picture" : "pictures")", systemImage: "photo")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(palette.inkDim)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(palette.raised, in: Capsule())
-                }
+                MessageCarried(message: message)
                 if !message.text.isEmpty {
-                    Text(message.text)
+                    TypedText(text: message.text)
                         .foregroundStyle(palette.ink)
                         .lineSpacing(2)
-                        .textSelection(.enabled)
                         .padding(.horizontal, 15)
                         .padding(.vertical, 10)
                         .background(palette.raised, in: RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
+                        .contextMenu { MessageActions(text: message.text, onQuote: onQuote) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -219,6 +245,11 @@ struct MessageView: View {
         default:
             VStack(alignment: .leading, spacing: 6) {
                 MarkdownView(text: message.text)
+                    .contextMenu {
+                        MessageActions(text: message.text, onQuote: onQuote)
+                    } preview: {
+                        Text(PlainText.reading(String(message.text.prefix(600)))).font(.subheadline).foregroundStyle(palette.ink).lineLimit(6).padding(Space.l).frame(width: 320, alignment: .leading).background(palette.surface)
+                    }
                 if let id = message.id { MessagePicturesView(messageId: id, text: message.text) }
                 if answer {
                     HStack(spacing: 0) {
@@ -247,6 +278,18 @@ struct MessageView: View {
                 }
             }
         }
+    }
+}
+
+/// What a long press on a message offers.
+private struct MessageActions: View {
+    var text: String
+    var onQuote: ((String) -> Void)?
+
+    var body: some View {
+        Button("Copy", systemImage: "square.on.square") { UIPasteboard.general.string = text }
+        if let onQuote { Button("Quote…", systemImage: "text.quote") { onQuote(text) } }
+        ShareLink(item: text)
     }
 }
 

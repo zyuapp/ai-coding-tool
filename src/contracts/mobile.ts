@@ -107,9 +107,20 @@ export type MobileMessage = {
   call?: MobileToolCall;
   /** How many images the message carried. */
   images?: Count;
-  /** Set on a reply that may link images, which the phone asks for by this ID with an "image" query. */
+  /** Set on a message that carried images, asked for by this ID with an "attachment" query, or a reply that may link them, with an "image" one. */
   id?: string;
+  /** What else the message carried: files it named, passages it quoted, blocks pasted into it, and skills it asked for. */
+  files?: MobileMessageFile[];
+  quotes?: MobileQuote[];
+  pastes?: string[];
+  skills?: string[];
 };
+
+/** A file or folder a message named, by where it is on the computer. */
+export type MobileMessageFile = { name: string; path: string; folder?: true };
+
+/** A passage a message quoted, clipped, with what the user wrote about it. */
+export type MobileQuote = { quote: string; note: string };
 
 /** A tool call as a row reads it: its label, the argument that tells it from the next, and its family's glyph. */
 export type MobileToolCall = { family: ToolFamily; label: string; argument: string; sigil?: string; verb?: true };

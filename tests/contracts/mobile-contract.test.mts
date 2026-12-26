@@ -284,6 +284,10 @@ test("a phone sends pictures it holds, never a file on this computer", () => {
   assert.equal(isPhoneCommand({ type: "attachments.send", taskId: "task-1", text: "Look", attachments: [picture] }), true);
   assert.equal(isPhoneCommand({ type: "attachments.send", steer: true, attachments: [picture] }), true, "the draft, steered");
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [] }), false, "an empty strip is a plain send");
+  const file = { name: "notes.md", data: "SGk=" };
+  assert.equal(isPhoneCommand({ type: "attachments.send", taskId: "task-1", attachments: [], files: [file], annotations: [{ id: "q", quote: "this", note: "" }] }), true);
+  assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [], files: [{ ...file, data: "not base64!" }] }), false);
+  assert.equal(isPhoneCommand({ type: "task.send", text: "Read it", files: [{ id: "f", name: "id_rsa", path: "/Users/me/.ssh/id_rsa" }] }), false, "never a path here");
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: Array.from({ length: 7 }, (_, index) => ({ ...picture, id: `p${index}` })) }), false);
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, path: "/Users/me/.ssh/id_rsa" }] }), false, "never a path here");
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, source: "data:text/html;base64,PGI+" }] }), false);
@@ -350,6 +354,6 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
 
 test("the computer serves its own protocol version, and the phone shrinks pictures to what it takes", () => {
   assert.ok(OLDEST_PHONE_PROTOCOL_VERSION <= MOBILE_PROTOCOL_VERSION);
-  const composer = readFileSync(new URL("../../ios/AICodingTool/UI/ComposerView.swift", import.meta.url), "utf8");
+  const composer = readFileSync(new URL("../../ios/AICodingTool/UI/ComposerAttachments.swift", import.meta.url), "utf8");
   assert.equal(Number(/static let maxSourceLength = (\d+) \* 1024 \* 1024/.exec(composer)?.[1]) * 1024 * 1024, MAX_PHONE_IMAGE_LENGTH, "the phone shrinks pictures to what the computer takes");
 });

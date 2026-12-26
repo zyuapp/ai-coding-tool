@@ -9,12 +9,15 @@ import type { EngineAccessHost } from "./agent/engine-services.mjs" with { "reso
 import type { TaskDatabaseService } from "./task-database-service.mjs" with { "resolution-mode": "import" };
 import type { WorkspaceService } from "./workspace/workspace-service.mjs" with { "resolution-mode": "import" };
 import type { WorktreeService } from "./workspace/worktrees.mjs" with { "resolution-mode": "import" };
+import { attachmentName } from "../application/attachments.js";
+import { attachmentType } from "../domain/attachment-name.js";
 import { readAttachmentContext, savedAttachmentPath, writeAttachment } from "./attachment-store.js";
 import { cliStatus, installCli, uninstallCli } from "./cli-install.js";
 import type { ComputerReads } from "./computer-queries.js";
 import type { DesktopEvents } from "./desktop-events.js";
-import { phonePreview, preserveMessageImages } from "./message-image-store.js";
+import { messageThumbnail, phonePreview, preserveMessageImages } from "./message-image-store.js";
 import type { RunBridge } from "./run-host.js";
+import { readThreadFile, saveSentFile } from "./thread-files.js";
 import { terminalDesktop } from "./terminal-host.js";
 import { automationDesktop } from "./automation-desktop.js";
 
@@ -136,6 +139,16 @@ function storeDesktop(host: ServiceDesktopHost) {
       const { bytes, contentType } = preview ? phonePreview(read) : read;
       return { data: bytes.toString("base64"), contentType };
     },
+    saveFile: (name, data) => saveSentFile(name, data),
+    readSentImage: async (file, preview, taskId) => {
+      const name = attachmentName(file);
+      const contentType = attachmentType(name);
+      if (!contentType) throw new Error("That image is not one this app is keeping.");
+      const original = { bytes: await host.reads.read({ kind: "attachment", name }, { thread: taskId }), contentType };
+      const { bytes, contentType: sent } = preview ? phonePreview(messageThumbnail(original)) : original;
+      return { data: bytes.toString("base64"), contentType: sent };
+    },
+    readFile: (roots, file, anywhere) => readThreadFile(roots, file, anywhere),
     suggestTaskTitle: async (text, attachments, engine, model) => {
       const images = attachments.map((item) => savedAttachmentPath(item)).filter((file): file is string => file !== null);
       if (!text.trim() && images.length === 0) return null;

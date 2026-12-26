@@ -59,8 +59,8 @@ export type FileCommand =
 const imageGallery: Validator<string[]> = (value): value is string[] => array(isImageSource)(value) && value.length <= 500;
 const pastedText = object<PastedText>({ id: text, text });
 const attachedFileDraft = object<AttachedFileDraft>({ path: text, name: text, folder: optional(literals(true)) });
-const attachedFile = object<AttachedFile>({ id: text, path: text, name: text, folder: optional(literals(true)) });
-const annotation = object<Annotation>({ id: text, quote: text, note: text, anchor: optional(isAnnotationAnchor) });
+export const attachedFile = object<AttachedFile>({ id: text, path: text, name: text, folder: optional(literals(true)) });
+export const annotation = object<Annotation>({ id: text, quote: text, note: text, anchor: optional(isAnnotationAnchor) });
 
 function isAnnotationAnchor(value: unknown): value is AnnotationAnchor {
   if (!record(value)) return false;
@@ -98,6 +98,10 @@ function isPastedText(value: unknown): value is PastedText {
 
 function isBoundedList<T>(value: unknown, item: (entry: unknown) => entry is T): value is T[] {
   return Array.isArray(value) && value.length <= MAX_RECALL && value.every(item);
+}
+
+export function isAnnotationList(value: unknown): value is Annotation[] {
+  return isBoundedList(value, isAnnotation);
 }
 
 const annotates: phone.PhoneRule = (command) => phone.named(command)

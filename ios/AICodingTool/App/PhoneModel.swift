@@ -44,6 +44,11 @@ final class PhoneModel {
     }
     /// Unsent words by thread, kept for as long as the app runs.
     @ObservationIgnored private var drafts: [String: String] = [:]
+    /// Pictures and files picked for the next message, by thread.
+    var pickedImages: [String: [PickedImage]] = [:]
+    var pickedFiles: [String: [PickedFile]] = [:]
+    /// Passages quoted for the next message, by thread.
+    private(set) var quotes: [String: [Annotation]] = [:]
     @ObservationIgnored private var refilledFrom: String?
     @ObservationIgnored private var returnedFrom: String?
     /// The draft last filled from outside its composer, so a composer showing it reads it again, and
@@ -382,9 +387,12 @@ final class PhoneModel {
         }
     }
 
-    /// Starts a new thread from this phone's draft with one command, which carries its words and pictures.
-    func sendDraft(_ text: String, sources: [String]) {
-        send(sources.isEmpty ? .send(nil, text: text) : .sendImages(nil, text: text, sources: sources))
+    func quote(_ passage: Annotation, in key: String) { quotes[key, default: []].append(passage) }
+    func unquote(_ id: String, in key: String) { quotes[key]?.removeAll { $0.id == id } }
+
+    /// Starts a new thread from this phone's draft with one command, which carries its words and what goes with them.
+    func sendDraft(_ text: String, _ enclosed: Enclosed) {
+        send(.message(nil, text: text, enclosed))
     }
 
     /// The words of a new thread this phone sent that the computer has yet to answer.

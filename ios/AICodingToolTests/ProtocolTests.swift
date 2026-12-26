@@ -263,7 +263,7 @@ final class ProtocolTests: XCTestCase {
         XCTAssertNil(cleared.thread?.limit)
 
         XCTAssertEqual(PhoneCommand.answerDecision(decision, answer: "SQLite").json, .object(["type": .string("decision.answer"), "taskId": .string("m1"), "decisionId": .string("d1"), "answer": .string("SQLite")]))
-        XCTAssertEqual(PhoneCommand.startSuggestion("lead", proposalId: "p1").json, .object(["type": .string("proposal.start"), "taskId": .string("lead"), "proposalId": .string("p1")]))
+        XCTAssertEqual(PhoneCommand.startSuggestions("lead", ["p1"]).json, .object(["type": .string("proposal.start"), "taskId": .string("lead"), "proposalId": .string("p1")]))
         XCTAssertEqual(PhoneCommand.resumeLimit("t1").json, .object(["type": .string("limit.resume"), "taskId": .string("t1")]))
         XCTAssertEqual(PhoneCommand.cancelLimit("t1").json, .object(["type": .string("limit.cancel"), "taskId": .string("t1")]))
     }
@@ -333,7 +333,7 @@ final class ProtocolTests: XCTestCase {
     }
 
     func testPicturesTravelWithTheirWords() {
-        guard case .object(let command) = PhoneCommand.message("t1", text: "Look", sources: ["data:image/png;base64,AAAA"], steer: true).json else { return XCTFail("not an object") }
+        guard case .object(let command) = PhoneCommand.message("t1", text: "Look", Enclosed(pictures: ["data:image/png;base64,AAAA"]), steer: true).json else { return XCTFail("not an object") }
         XCTAssertEqual(command["type"], .string("attachments.send"))
         XCTAssertEqual(command["text"], .string("Look"))
         XCTAssertEqual(command["steer"], .bool(true))
@@ -341,7 +341,7 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(picture["source"], .string("data:image/png;base64,AAAA"))
         XCTAssertEqual(picture["annotations"], .array([]))
         XCTAssertNil(picture["path"], "a phone never names a file on the computer")
-        XCTAssertEqual(PhoneCommand.message("t1", text: "Hi", sources: []).json, PhoneCommand.send("t1", text: "Hi").json, "words alone stay a plain send")
-        XCTAssertNil(PhoneCommand.sendImages(nil, text: "", sources: ["data:image/png;base64,AAAA"]).json["text"], "a picture alone carries no empty words")
+        XCTAssertEqual(PhoneCommand.message("t1", text: "Hi", Enclosed()).json, PhoneCommand.send("t1", text: "Hi").json, "words alone stay a plain send")
+        XCTAssertNil(PhoneCommand.message(nil, text: "", Enclosed(pictures: ["data:image/png;base64,AAAA"])).json["text"], "a picture alone carries no empty words")
     }
 }

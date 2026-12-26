@@ -7,7 +7,7 @@ import { REMOTE_UNSUPPORTED, supportsComputerCommand } from "../contracts/comput
  */
 import type { AppCommand } from "../contracts/commands.js";
 import { commandLeaves, commandPlacement, isAppCommandType, type CommandPlacement, type PlacedCommand } from "../contracts/workspace-view-input.js";
-import type { Annotation, PastedText } from "../domain/conversation.js";
+import type { Annotation, OutgoingAttachment, PastedText } from "../domain/conversation.js";
 import { offlineMessage, type ComputerLink } from "../domain/computers.js";
 import { findProject, folderName, matchingProjects, projectName, type Project } from "../domain/project.js";
 import type { Thread } from "../domain/thread.js";
@@ -137,6 +137,15 @@ function selecting(state: WorkspaceState, computer: PairedComputer, inputs: Work
   return forwarded(computer, [{ type: "view.set-focused", focused: state.focused }, ...inputs], { select: true });
 }
 
+/** An image as another computer takes it: its pixels, without where they sit on this one. */
+function unplaced({ path: _local, ...attachment }: OutgoingAttachment): OutgoingAttachment {
+  return attachment;
+}
+
+function withoutImages({ attachments: _none, ...send }: Extract<AppCommand, { type: "task.send" }>): Extract<AppCommand, { type: "task.send" }> {
+  return send;
+}
+
 /**
  * A composer send carries the draft this computer holds for the thread: the text and what rides
  * with it are put into the other computer's own composer for that thread, whole, so a send it
@@ -151,18 +160,17 @@ function forwardedSend(state: WorkspaceState, computer: PairedComputer, command:
   const aimed = command.taskId ?? (command.type === "task.send" && command.text !== undefined ? undefined : promptKey(remote));
   const engine: EngineId | undefined = remote.threads.find((thread) => thread.id === aimed)?.engine;
   if (engine !== undefined && !isAgentEngine(engine)) return { kind: "refuse", message: unopenableEngine(engine) };
-  const { attachments: _attachments, ...rest } = command.type === "task.send" ? sendFor(computer, command) : command;
-  if (rest.type === "task.send" && rest.text !== undefined) return forwarded(computer, [rest]);
+  if (command.type === "task.send" && command.text !== undefined) return forwarded(computer, [withoutImages(sendFor(computer, command))]);
+  if (command.type === "attachments.send" && command.text !== undefined) return forwarded(computer, [{ ...command, attachments: command.attachments.map(unplaced) }]);
   /** The thread the send is for: the one named, else the one that computer has open, else its draft. */
   const key = command.taskId ?? promptKey(remote);
   if (filesFor(state, key).length) return { kind: "refuse", message: ATTACHMENTS_ELSEWHERE };
   const prompt = state.prompts[key] ?? "";
   const annotations = annotationsFor(state, key);
   const pastes = pastesFor(state, key);
-  const { taskId: _named, ...send } = rest;
-  const outgoing = command.type === "attachments.send"
-    ? { ...send, type: "attachments.send" as const, attachments: command.attachments.map(({ path: _local, ...attachment }) => attachment) }
-    : { ...send, type: "task.send" as const };
+  const outgoing: WorkspaceInput = command.type === "attachments.send"
+    ? { ...command, attachments: command.attachments.map(unplaced) }
+    : withoutImages(sendFor(computer, command));
   /** A new thread's draft goes to whichever draft that computer's own composer reads. */
   const target = key === NEW_THREAD_DRAFT ? {} : { taskId: key };
   const inputs: WorkspaceInput[] = [

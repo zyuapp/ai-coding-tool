@@ -6,8 +6,7 @@ import { attachmentSendFor, MAIN_COMPOSER, type AttachmentSendState } from "../c
 import { imagesFor, withImages } from "../composer-drafts.js";
 import { promptKey, type WorkspaceState } from "../workspace-state.js";
 import type { ComposerState } from "../state/composer.js";
-import { MAX_ATTACHMENTS, type RunAttachment } from "../../domain/conversation.js";
-import type { OutgoingAttachment } from "../../domain/conversation.js";
+import { MAX_ATTACHMENTS, type Annotation, type AttachedFile, type OutgoingAttachment, type OutgoingFile, type RunAttachment } from "../../domain/conversation.js";
 import type { ThreadStart } from "../../contracts/task-commands.js";
 
 const MOVED_DRAFT_ERROR = "The images were not sent because you left the new thread. Send them again from there.";
@@ -15,13 +14,16 @@ const MOVED_DRAFT_ERROR = "The images were not sent because you left the new thr
 export const ATTACHMENT_INPUTS = ["attachments.send", "attachments.saved", "attachments.failed", "attachments.notice"] as const;
 type AttachmentInput = Extract<WorkspaceInput, { type: (typeof ATTACHMENT_INPUTS)[number] }>;
 
+/** Where the images are going, and the message they ride when it comes with its own words, as a phone's does. */
+type Carrier = { taskId?: string; steer?: boolean; text?: string; annotations?: Annotation[]; start?: ThreadStart };
+
 export type AttachmentEvent =
   /** The composer's images, now on disk, and the ids of the ones the strip can let go of. */
-  | { type: "attachments.saved"; taskId?: string; steer?: boolean; text?: string; start?: ThreadStart; ids: string[]; attachments: RunAttachment[] }
+  | Carrier & { type: "attachments.saved"; ids: string[]; attachments: RunAttachment[]; files?: AttachedFile[] }
   | { type: "attachments.failed"; taskId?: string; start?: ThreadStart; message: string };
 
 /** Writes a composer's images out, then sends the message they ride, in that order. */
-export type AttachmentEffect = { type: "send-attachments"; taskId?: string; steer?: boolean; text?: string; start?: ThreadStart; attachments: OutgoingAttachment[] };
+export type AttachmentEffect = Carrier & { type: "send-attachments"; attachments: OutgoingAttachment[]; files?: OutgoingFile[] };
 
 /** The images a composer sends are the composer's own. */
 type Own = ComposerState;
@@ -39,14 +41,26 @@ function withWrittenImages(state: WorkspaceState, { taskId, ids, attachments }: 
   }));
 }
 
-/** The images' send. Words that came with them, from a phone, go with them; otherwise the composer's own are sent. */
-function sent(state: WorkspaceState, input: AttachmentInput, attachments: RunAttachment[], steer?: boolean, text?: string, start?: ThreadStart): SliceTransition<Own> {
+/** What of `input` says where its images go and what they ride. */
+function carrierOf({ taskId, steer, text, annotations, start }: Carrier): Carrier {
+  return {
+    ...(taskId === undefined ? {} : { taskId }),
+    ...(steer ? { steer } : {}),
+    ...(text === undefined ? {} : { text }),
+    ...(annotations?.length ? { annotations } : {}),
+    ...(start ? { start } : {}),
+  };
+}
+
+/** The images' send. Words that came with them, even none, go with them; otherwise the composer's own are sent. */
+function sent(state: WorkspaceState, input: Carrier, attachments: RunAttachment[], files: AttachedFile[] = []): SliceTransition<Own> {
+  const { taskId, steer, text, annotations, start } = input;
   return reduceSending(state, {
     type: "task.send",
-    ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
+    ...(taskId === undefined ? {} : { taskId }),
     attachments,
-    ...(steer ? { steer } : {}),
-    ...(text || start ? { text: text ?? "", typed: true as const } : {}),
+    ...(steer && !start ? { steer } : {}),
+    ...(text !== undefined || start ? { text: text ?? "", typed: true as const, ...(annotations ? { annotations } : {}), ...(files.length ? { files } : {}) } : {}),
     ...start,
   });
 }
@@ -58,8 +72,9 @@ export function reduceComposerAttachments(state: WorkspaceState, input: Attachme
       /** A start that carries its own words and place is no composer's: it neither waits on one nor marks one busy. */
       if (input.start) {
         if (input.attachments.length > MAX_ATTACHMENTS) return { result: { ok: false, message: `You can attach up to ${MAX_ATTACHMENTS} images.` } };
-        if (input.attachments.length === 0) return sent(state, input, [], false, input.text, input.start);
-        return { effects: [{ type: "send-attachments", ...(input.text ? { text: input.text } : {}), start: input.start, attachments: input.attachments }] };
+        if (input.attachments.length === 0 && !input.files?.length) return sent(state, input, []);
+        const { taskId: _placed, ...carrier } = carrierOf(input);
+        return { effects: [{ type: "send-attachments", ...carrier, attachments: input.attachments, ...(input.files?.length ? { files: input.files } : {}) }] };
       }
       /** One send carries the whole strip, so a second cannot start until the first has written and started. */
       const key = input.taskId ?? promptKey(state);
@@ -68,29 +83,22 @@ export function reduceComposerAttachments(state: WorkspaceState, input: Attachme
       if (input.attachments.length > MAX_ATTACHMENTS) {
         return { patch: withSend(state, input.taskId, { ...send, error: `You can attach up to ${MAX_ATTACHMENTS} images.` }), result: { ok: false, message: `You can attach up to ${MAX_ATTACHMENTS} images.` } };
       }
-      if (input.attachments.length === 0) return sent(state, input, [], input.steer, input.text, input.start);
+      if (input.attachments.length === 0 && !input.files?.length) return sent(state, input, []);
       return {
         patch: withSend(state, input.taskId, { busy: true, error: null, sent: send.sent, ...(input.taskId === undefined && input.text === undefined ? { draftKey: key } : {}) }),
-        effects: [{
-          type: "send-attachments",
-          ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
-          ...(input.steer ? { steer: input.steer } : {}),
-          ...(input.text ? { text: input.text } : {}),
-          ...(input.start ? { start: input.start } : {}),
-          attachments: input.attachments,
-        }],
+        effects: [{ type: "send-attachments", ...carrierOf(input), attachments: input.attachments, ...(input.files?.length ? { files: input.files } : {}) }],
       };
     }
 
     case "attachments.saved": {
-      if (input.start) return sent(state, input, input.attachments, false, input.text, input.start);
+      if (input.start) return sent(state, input, input.attachments, input.files);
       /** The main composer moved on while they were written, so they go to the thread they left from. */
       const left = send.draftKey !== undefined && send.draftKey !== promptKey(state) ? send.draftKey : undefined;
       if (left !== undefined && !state.threads.some((thread) => thread.id === left)) {
         return { patch: withSend(state, input.taskId, { busy: false, error: MOVED_DRAFT_ERROR, sent: [] }), result: { ok: false, message: MOVED_DRAFT_ERROR } };
       }
       const written = { ...withWrittenImages(state, input), ...withSend(state, input.taskId, { busy: false, error: null, sent: input.ids }) };
-      return { patch: written, ...sent(afterward(state, { patch: written }), left === undefined ? input : { ...input, taskId: left }, input.attachments, input.steer, input.text, input.start) };
+      return { patch: written, ...sent(afterward(state, { patch: written }), left === undefined ? input : { ...input, taskId: left }, input.attachments, input.files) };
     }
 
     case "attachments.failed":

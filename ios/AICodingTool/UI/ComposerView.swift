@@ -1,6 +1,7 @@
 import AVFoundation
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The composer sits above the keyboard and never scrolls with the transcript. Return inserts a
 /// newline; sending is the button, or Command-Return on a hardware keyboard.
@@ -9,6 +10,7 @@ struct ComposerReturned: Equatable {
     var id: String
     var text: String?
     var answer: String?
+    var enclosed = Enclosed()
 }
 
 struct ComposerView<Above: View>: View {
@@ -18,9 +20,9 @@ struct ComposerView<Above: View>: View {
     var settings: MobileThreadSettings
     var question: PendingQuestion?
     var returned: ComposerReturned?
-    /// The words and the pictures, as JPEG data URLs, that go with them.
-    var onSend: (String, [String]) -> Void
-    var onSteer: ((String, [String]) -> Void)?
+    /// The words, and what goes with them.
+    var onSend: (String, Enclosed) -> Void
+    var onSteer: ((String, Enclosed) -> Void)?
     var onStop: (() -> Void)?
     var onAnswer: ((PendingQuestion, String) -> Void)?
     var onDismiss: ((PendingQuestion) -> Void)?
@@ -33,7 +35,8 @@ struct ComposerView<Above: View>: View {
     @State private var draft = ""
     @State private var selection: TextSelection?
     @State private var given: String?
-    @State private var images: [PickedImage] = []
+    @State private var choosingFiles = false
+    @State private var marking: PickedImage?
     @State private var tray: ComposerTray?
     @State private var shooting = false
     @State private var picking = false
@@ -48,6 +51,7 @@ struct ComposerView<Above: View>: View {
     @State private var talkCancelling = false
     @State private var talkReleased = false
     @State private var talkNote: String?
+    @State private var fileNote: String?
     @State private var heard = 0
     @State private var talkEnded = false
     /// A finger is on the microphone, so only the touch's first report starts or finishes anything.
@@ -67,7 +71,16 @@ struct ComposerView<Above: View>: View {
     @State private var shown = false
 
     private var blocked: Bool { question?.blocking == true }
-    private var typed: Bool { !blocked && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty) }
+    private var images: [PickedImage] {
+        get { model.pickedImages[draftKey] ?? [] }
+        nonmutating set { model.pickedImages[draftKey] = newValue.isEmpty ? nil : newValue }
+    }
+    private var files: [PickedFile] {
+        get { model.pickedFiles[draftKey] ?? [] }
+        nonmutating set { model.pickedFiles[draftKey] = newValue.isEmpty ? nil : newValue }
+    }
+    private var typed: Bool { !blocked && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty || !files.isEmpty || !quotes.isEmpty) }
+    private var quotes: [Annotation] { model.quotes[draftKey] ?? [] }
     /// With words typed during a run, the right-most button queues them, so a thumb on its usual spot never stops the run.
     private var queueing: Bool { running && typed }
     private var canTalk: Bool { model.canDictate && !blocked }
@@ -81,12 +94,26 @@ struct ComposerView<Above: View>: View {
     }
     /// The `/word` at the caret, when there is a menu to read.
     private var commandToken: SlashToken? {
-        guard !blocked, commandScope != nil else { return nil }
+        commandScope == nil ? nil : token { SlashCommands.token(in: draft, caret: $0) }
+    }
+    /// The `@word` at the caret, which names a thread.
+    private var mentionToken: SlashToken? { token { Mentions.token(in: draft, caret: $0) } }
+    private var mentions: [Mention] { Mentions.all(model.view.groups.flatMap(\.threads), except: draftKey) }
+
+    private func token(_ read: (String.Index?) -> SlashToken?) -> SlashToken? {
+        guard !blocked else { return nil }
         switch selection?.indices {
-        case nil: return SlashCommands.token(in: draft)
-        case .selection(let range) where range.isEmpty: return SlashCommands.token(in: draft, caret: range.lowerBound)
+        case nil: return read(nil)
+        case .selection(let range) where range.isEmpty: return read(range.lowerBound)
         default: return nil
         }
+    }
+
+    private func insert(_ word: String, at token: SlashToken) {
+        let picked = SlashCommands.inserting(word, into: draft, at: token)
+        draft = picked.draft
+        selection = TextSelection(insertionPoint: picked.caret)
+        commandsPicked += 1
     }
 
     var body: some View {
@@ -104,12 +131,15 @@ struct ComposerView<Above: View>: View {
                 .padding(.bottom, 6)
                 .accessibilityElement(children: .combine)
             }
-            if let talkNote {
+            if let note = talkNote ?? fileNote {
                 HStack(spacing: 6) {
-                    Image(systemName: "mic")
-                    Text(talkNote).lineLimit(2)
+                    Image(systemName: talkNote == nil ? "doc.badge.ellipsis" : "mic")
+                    Text(note).lineLimit(2)
                     Spacer()
-                    Button { self.talkNote = nil } label: {
+                    Button {
+                        talkNote = nil
+                        fileNote = nil
+                    } label: {
                         Image(systemName: "xmark")
                             .font(.caption.weight(.bold))
                             .frame(width: 44, height: 32)
@@ -134,23 +164,32 @@ struct ComposerView<Above: View>: View {
             above
             if tray == nil, let commandToken, let commandScope, model.commands(for: commandScope)?.isEmpty != true {
                 CommandPicker(commands: model.commands(for: commandScope), query: commandToken.query) { command in
-                    let picked = SlashCommands.inserting(command, into: draft, at: commandToken)
-                    draft = picked.draft
-                    selection = TextSelection(insertionPoint: picked.caret)
-                    commandsPicked += 1
+                    insert("/\(command.name)", at: commandToken)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if tray == nil, let mentionToken {
+                let matches = Mentions.matching(mentions, mentionToken.query)
+                if !matches.isEmpty {
+                    MentionPicker(mentions: matches) { insert("@\($0.handle)", at: mentionToken) }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
             if let tray {
                 Group {
                     switch tray {
                     case .attach:
-                        AttachTray(canShoot: UIImagePickerController.isSourceTypeAvailable(.camera), onLibrary: {
+                        AttachTray(canShoot: UIImagePickerController.isSourceTypeAvailable(.camera), onFiles: model.state.panels ? {
+                            closeTray()
+                            choosingFiles = true
+                        } : nil, onLibrary: {
                             closeTray()
                             picking = true
                         }, onCamera: {
                             closeTray()
                             shooting = true
+                        }, onPaste: {
+                            closeTray()
+                            for image in UIPasteboard.general.images ?? [] { add(image) }
                         }, onClose: closeTray)
                     case .settings:
                         SettingsTray(settings: settings, catalog: model.catalog, quick: quick, usage: usage, skills: commandScope.flatMap { model.commands(for: $0) }?.filter { $0.skill == true }, onSkill: { name, on in model.send(.setSkill(engine: settings.engine, name: name, on: on)) }, onClose: closeTray)
@@ -170,6 +209,7 @@ struct ComposerView<Above: View>: View {
         .sensoryFeedback(.selection, trigger: talkCancelling)
         .sensoryFeedback(.selection, trigger: commandsPicked)
         .animation(.touch, value: commandToken == nil)
+        .animation(.touch, value: mentionToken == nil)
         .onChange(of: commandToken == nil || !model.live ? nil : commandScope) { _, scope in
             if let scope { model.readCommands(for: scope) }
         }
@@ -196,6 +236,21 @@ struct ComposerView<Above: View>: View {
             guard !items.isEmpty else { return }
             picked = []
             load(items)
+        }
+        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { load(urls) }
+        }
+        .fullScreenCover(item: $marking) { image in
+            if let picture = image.picture {
+                MarkupScreen(picture: picture) { marked in
+                    marking = nil
+                    guard let marked else { return }
+                    Task {
+                        guard let next = await PickedImage.make(from: marked, jpeg: model.state.lean), let at = images.firstIndex(where: { $0.id == image.id }) else { return }
+                        images[at] = next
+                    }
+                }
+            }
         }
         .fullScreenCover(isPresented: $shooting) {
             CameraPicker { data in
@@ -234,41 +289,15 @@ struct ComposerView<Above: View>: View {
             given = next.id
             lastSent = nil
             if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = text }
+            giveBack(next.enclosed)
         }
     }
 
     /// The words, the pictures going with them, and the row of controls beneath.
     private func field(_ summary: (mode: String, model: String, effort: String?)) -> some View {
         VStack(spacing: 8) {
-            if !images.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(images) { image in
-                            Image(uiImage: image.thumbnail)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 60, height: 60)
-                                .clipShape(RoundedRectangle(cornerRadius: Radius.block, style: .continuous))
-                                .transition(.pop)
-                                .overlay(alignment: .topTrailing) {
-                                    Button { images.removeAll { $0.id == image.id } } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .symbolRenderingMode(.palette)
-                                            .foregroundStyle(palette.ink, palette.raised)
-                                            .font(.body)
-                                            .frame(width: 44, height: 44, alignment: .topTrailing)
-                                    }
-                                    .buttonStyle(.target)
-                                    .offset(x: 6, y: -6)
-                                    .accessibilityLabel("Remove picture")
-                                }
-                                .accessibilityLabel("Picture to send")
-                        }
-                    }
-                    .padding(.top, 6)
-                    .padding(.trailing, 6)
-                    .animation(.glide, value: images.count)
-                }
+            if !images.isEmpty || !files.isEmpty || !quotes.isEmpty {
+                AttachmentStrip(images: Binding { images } set: { images = $0 }, files: Binding { files } set: { files = $0 }, quotes: quotes, onUnquote: { model.unquote($0.id, in: draftKey) }, onMarkUp: { marking = $0 })
             }
             if !blocked {
                 TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: caret, axis: .vertical)
@@ -308,8 +337,8 @@ struct ComposerView<Above: View>: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.press)
-                    .disabled(images.count >= PickedImage.limit)
-                    .accessibilityLabel("Add pictures")
+                    .disabled(images.count >= PickedImage.limit && files.count >= PickedFile.limit)
+                    .accessibilityLabel(model.state.panels ? "Add pictures and files" : "Add pictures")
                 }
                 if !talk.active {
                 Button {
@@ -573,7 +602,7 @@ struct ComposerView<Above: View>: View {
     }
 
     /// The press that ends hands-free listening, adding the words. Then sends them too when given how.
-    private func finishHandsFree(then how: ((String, [String]) -> Void)? = nil) {
+    private func finishHandsFree(then how: ((String, Enclosed) -> Void)? = nil) {
         unanimated {
             talkHandsFree = false
             if talk == .starting { talkReleased = true } else if talk == .listening { finishTalking(then: how) }
@@ -635,7 +664,7 @@ struct ComposerView<Above: View>: View {
     /// The computer writes down what was heard, and the words follow whatever was typed, to be sent with
     /// it. They are kept with the draft the hold began on, even if its thread is left before they arrive;
     /// `how` sends them once they land in the draft still on screen.
-    private func finishTalking(then how: ((String, [String]) -> Void)? = nil) {
+    private func finishTalking(then how: ((String, Enclosed) -> Void)? = nil) {
         talkCancelling = false
         talkHandsFree = false
         guard recorder.recording else { talk = .idle; return }
@@ -670,7 +699,7 @@ struct ComposerView<Above: View>: View {
     }
 
     /// Sends what is typed. Dictation still running stops first, and its last words go with the message.
-    private func send(_ how: @escaping (String, [String]) -> Void) {
+    private func send(_ how: @escaping (String, Enclosed) -> Void) {
         if talkHandsFree { return finishHandsFree(then: how) }
         guard !finishing else { return }
         guard focused else { return commit(how) }
@@ -703,22 +732,61 @@ struct ComposerView<Above: View>: View {
         }
     }
 
-    private func commit(_ how: (String, [String]) -> Void) {
+    private func add(_ image: UIImage) {
+        Task {
+            guard images.count < PickedImage.limit, let picked = await PickedImage.make(from: image, jpeg: model.state.lean) else { return }
+            images.append(picked)
+        }
+    }
+
+    /// A picture goes as one, which the engine sees; anything else goes as a file it can open.
+    private func load(_ urls: [URL]) {
+        Task {
+            for url in urls {
+                do {
+                    let data = try await Task.detached(priority: .userInitiated) { try PickedFile.read(url) }.value
+                    if images.count < PickedImage.limit, UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true, let image = await PickedImage.make(from: data, jpeg: model.state.lean) {
+                        images.append(image)
+                    } else if files.count < PickedFile.limit {
+                        files.append(PickedFile(name: url.lastPathComponent, data: data.base64EncodedString()))
+                    }
+                } catch {
+                    fileNote = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    /// Puts back what a send the computer turned down was carrying.
+    private func giveBack(_ enclosed: Enclosed) {
+        guard images.isEmpty, files.isEmpty, quotes.isEmpty else { return }
+        files = enclosed.files.map { PickedFile(name: $0.name, data: $0.data) }
+        for quote in enclosed.quotes { model.quote(quote, in: draftKey) }
+        for source in enclosed.pictures {
+            guard let comma = source.firstIndex(of: ","), let image = Data(base64Encoded: String(source[source.index(after: comma)...])).flatMap(UIImage.init(data:)) else { continue }
+            add(image)
+        }
+    }
+
+    private func commit(_ how: (String, Enclosed) -> Void) {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sources = images.map(\.source)
-        guard !text.isEmpty || !sources.isEmpty else { return }
+        let enclosed = Enclosed(pictures: images.map(\.source), files: files.map { OutgoingFile(name: $0.name, data: $0.data) }, quotes: quotes)
+        guard !text.isEmpty || !enclosed.isEmpty else { return }
+        let words = text.contains("@") ? Mentions.expand(text, mentions) : text
         draft = ""
         model.keepDraft("", for: draftKey)
         lastSent = text.isEmpty ? nil : (text, Date())
         images = []
+        files = []
+        for quote in quotes { model.unquote(quote.id, in: draftKey) }
         dictation.reset()
         sent += 1
-        how(text, sources)
+        how(words, enclosed)
     }
 }
 
 extension ComposerView where Above == EmptyView {
-    init(model: PhoneModel, draftKey: String, running: Bool, settings: MobileThreadSettings, question: PendingQuestion?, returned: ComposerReturned?, onSend: @escaping (String, [String]) -> Void, onSteer: ((String, [String]) -> Void)?, onStop: (() -> Void)?, onAnswer: ((PendingQuestion, String) -> Void)?, onDismiss: ((PendingQuestion) -> Void)?, quick: QuickSettings, commandScope: PhoneModel.CommandScope?) {
+    init(model: PhoneModel, draftKey: String, running: Bool, settings: MobileThreadSettings, question: PendingQuestion?, returned: ComposerReturned?, onSend: @escaping (String, Enclosed) -> Void, onSteer: ((String, Enclosed) -> Void)?, onStop: (() -> Void)?, onAnswer: ((PendingQuestion, String) -> Void)?, onDismiss: ((PendingQuestion) -> Void)?, quick: QuickSettings, commandScope: PhoneModel.CommandScope?) {
         self.init(model: model, draftKey: draftKey, running: running, settings: settings, question: question, returned: returned, onSend: onSend, onSteer: onSteer, onStop: onStop, onAnswer: onAnswer, onDismiss: onDismiss, quick: quick, commandScope: commandScope) { EmptyView() }
     }
 }
@@ -771,41 +839,6 @@ struct TrayFrame<Content: View>: View {
                     }
                 }
         )
-    }
-}
-
-/// Where pictures come from: the photo library, or the camera.
-struct AttachTray: View {
-    var canShoot: Bool
-    var onLibrary: () -> Void
-    var onCamera: () -> Void
-    var onClose: () -> Void
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        TrayFrame(onClose: onClose) {
-            VStack(spacing: 0) {
-                row("Photo Library", symbol: "photo.on.rectangle", action: onLibrary)
-                if canShoot {
-                    palette.line.frame(height: 0.5).padding(.leading, 48)
-                    row("Take Photo", symbol: "camera", action: onCamera)
-                }
-            }
-        }
-    }
-
-    private func row(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label {
-                Text(title).font(.body).foregroundStyle(palette.ink)
-            } icon: {
-                Image(systemName: symbol).foregroundStyle(palette.inkDim).frame(width: 22)
-            }
-            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-            .padding(.horizontal, 14)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.target)
     }
 }
 
@@ -1231,78 +1264,6 @@ struct QuestionPromptView: View {
                 submitting = false
                 dismissing = false
             }
-        }
-    }
-}
-
-/// A picture waiting to be sent: shrunk on the phone so a camera photo never crosses the line whole.
-struct PickedImage: Identifiable {
-    /// As many as the desktop's composer strip holds.
-    static let limit = 6
-    /// The longest side a sent picture keeps: the most a model reads.
-    static let longestSide: CGFloat = 1568
-    /// The computer's `MAX_PHONE_IMAGE_LENGTH`; a busier picture shrinks until it fits.
-    static let maxSourceLength = 8 * 1024 * 1024
-
-    let id = UUID()
-    let thumbnail: UIImage
-    /// A data URL.
-    let source: String
-
-    /// `jpeg` says the computer takes one, which it is sent when that is smaller than the PNG, as a photo's is many times over.
-    static func make(from data: Data, jpeg: Bool) async -> PickedImage? {
-        await Task.detached(priority: .userInitiated) {
-            guard let original = UIImage(data: data) else { return nil }
-            var side = min(longestSide, max(original.size.width, original.size.height))
-            while side >= 256 {
-                let scale = side / max(original.size.width, original.size.height)
-                let size = CGSize(width: (original.size.width * scale).rounded(), height: (original.size.height * scale).rounded())
-                let format = UIGraphicsImageRendererFormat()
-                format.scale = 1
-                format.opaque = true
-                let shrunk = UIGraphicsImageRenderer(size: size, format: format).image { _ in original.draw(in: CGRect(origin: .zero, size: size)) }
-                guard let png = shrunk.pngData() else { return nil }
-                let photo = jpeg ? shrunk.jpegData(compressionQuality: 0.8).flatMap { $0.count < png.count ? $0 : nil } : nil
-                let source = "data:image/\(photo == nil ? "png" : "jpeg");base64,\((photo ?? png).base64EncodedString())"
-                if source.utf8.count <= maxSourceLength {
-                    let thumbnail = shrunk.preparingThumbnail(of: CGSize(width: 168, height: 168 * size.height / max(size.width, 1))) ?? shrunk
-                    return PickedImage(thumbnail: thumbnail, source: source)
-                }
-                side *= 0.75
-            }
-            return nil
-        }.value
-    }
-}
-
-/// The camera, handing back one photo or nothing.
-struct CameraPicker: UIViewControllerRepresentable {
-    var onDone: (Data?) -> Void
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onDone: onDone) }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let onDone: (Data?) -> Void
-
-        init(onDone: @escaping (Data?) -> Void) {
-            self.onDone = onDone
-        }
-
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            onDone((info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.9))
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            onDone(nil)
         }
     }
 }

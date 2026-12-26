@@ -99,14 +99,12 @@ extension PhoneCommand {
     static func dismissUsageWarning(_ key: String) -> PhoneCommand { .usageDismissWarning(warning: key) }
     static let rereadEngines = PhoneCommand.engineRead(refresh: true)
     static func setPrompt(_ prompt: String) -> PhoneCommand { .viewSetPrompt(prompt: prompt) }
-    /// Pictures, as data URLs, with the words that go with them, into a thread or the draft when `taskId` is nil.
-    static func sendImages(_ taskId: String?, text: String, sources: [String], steer: Bool = false) -> PhoneCommand {
-        let attachments = sources.map { OutgoingAttachment(id: UUID().uuidString.lowercased(), source: $0, annotations: []) }
-        return .attachmentsSend(taskId: taskId, steer: steer ? true : nil, attachments: attachments, text: text.isEmpty ? nil : text)
-    }
-    /// A message with or without pictures: pictures go through the computer's attachment path, words alone as a plain send.
-    static func message(_ taskId: String?, text: String, sources: [String], steer: Bool = false) -> PhoneCommand {
-        sources.isEmpty ? .send(taskId, text: text, steer: steer ? true : nil) : .sendImages(taskId, text: text, sources: sources, steer: steer)
+    /// A message into a thread, or the draft when `taskId` is nil. What it carries goes through the
+    /// computer's attachment path; words alone are a plain send.
+    static func message(_ taskId: String?, text: String, _ enclosed: Enclosed, steer: Bool = false) -> PhoneCommand {
+        guard !enclosed.isEmpty else { return .send(taskId, text: text, steer: steer ? true : nil) }
+        let attachments = enclosed.pictures.map { OutgoingAttachment(id: UUID().uuidString.lowercased(), source: $0, annotations: []) }
+        return .attachmentsSend(taskId: taskId, steer: steer ? true : nil, attachments: attachments, files: enclosed.files.isEmpty ? nil : enclosed.files, annotations: enclosed.quotes.isEmpty ? nil : enclosed.quotes, text: text.isEmpty ? nil : text)
     }
     /// Makes a thread, or the draft when `taskId` is nil, a coordinator, or plain again.
     static func setCoordinator(_ taskId: String?, _ coordinating: Bool) -> PhoneCommand { setRole(taskId, role: coordinating ? "coordinator" : nil) }
@@ -125,6 +123,8 @@ extension MobileQuery {
         /// Codex starts a server to list its skills, which the computer gives twenty seconds.
         if case .commands = self { return .seconds(25) }
         if case .pullRequest = self { return .seconds(25) }
+        if case .attachment = self { return .seconds(30) }
+        if case .file = self { return .seconds(30) }
         return .seconds(10)
     }
 }

@@ -1,5 +1,6 @@
 import { mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEditsQueued, phoneReachesThread, projectMobileView, remoteMemberHolder, saysQueuedGone } from "../application/mobile-projection.js";
 import type { WorkspaceState } from "../application/workspace-state.js";
+import type { Thread } from "../domain/thread.js";
 import { reduce } from "../application/workspace-reducer.js";
 import { coordinatorOf } from "../domain/coordination.js";
 import { newestUnreadFinding } from "../domain/attention.js";
@@ -13,7 +14,7 @@ import { isMobileQuery, isMobileRequest, type MobileQuery, type MobileRequest, t
 import { commandTakesThread, isPhoneCommand, isWorkspaceViewInput } from "../contracts/workspace-view-input.js";
 import type { RuntimeDesktop } from "./runtime-desktop.js";
 import type { MobileServerState } from "../domain/mobile.js";
-import { threadWorkspaceId, threadWorkspaceRoot } from "../application/thread-location.js";
+import { threadFileRoots, threadWorkspaceId, threadWorkspaceRoot } from "../application/thread-location.js";
 import { messageImagePath } from "../domain/message-artifacts.js";
 import { drainingQueued, editableQueued, QUEUED_SENT } from "../application/state/runs.js";
 import { REMOTE_UNSUPPORTED } from "../contracts/computer-capabilities.js";
@@ -32,7 +33,7 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -75,6 +76,9 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
   if (query.kind === "listening") return reader.prepareDictation().then(() => ({}));
   if (query.kind === "transcribe") return { text: await reader.transcribeAudio(query.audio) };
   if (query.kind === "image") return linkedImage(host, reader, query);
+  if (query.kind === "attachment") return sentImage(host, reader, query);
+  if (query.kind === "file") return threadFile(host, reader, query);
+  if (query.kind === "tool-input") return toolInput(host, query);
   if (query.kind === "commands") return composerCommands(host, reader, query.taskId, phone);
   if (query.kind === "branches" && query.taskId === undefined) {
     const draft = phoneSight(host.state(), { open: null, draft: phone.draft });
@@ -119,16 +123,48 @@ let images: Promise<typeof import("../application/message-images.js")> | undefin
 
 /** An image in a reply of a thread on a paired computer is read there, from that computer's checkout. */
 async function linkedImage(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "image" }>) {
-  const remote = remoteMemberHolder(host.state(), query.taskId)?.state;
-  if (!remote && !host.state().threads.some((thread) => thread.id === query.taskId)) throw new Error(`No thread has the ID ${query.taskId}.`);
-  if (!remote) await host.hydrate?.(query.taskId);
-  const state = remote ?? host.state();
-  const thread = state.threads.find((item) => item.id === query.taskId);
-  const message = thread?.messages.find((item) => item.id === query.messageId);
+  const { state, thread } = await threadWithHistory(host, query.taskId);
+  const message = thread.messages.find((item) => item.id === query.messageId);
   const file = messageImagePath(query.href);
   const { messageImages } = await (images ??= import("../application/message-images.js"));
-  if (!thread || message?.kind !== "assistant" || !file || !messageImages(message.text).some((image) => image.path === file)) throw new Error("That reply links no such image.");
+  if (message?.kind !== "assistant" || !file || !messageImages(message.text).some((image) => image.path === file)) throw new Error("That reply links no such image.");
   return reader.readMessageImage(file, threadWorkspaceRoot(state, thread) ?? "", message.id, query.preview === true, thread.id);
+}
+
+/** A thread, here or on a paired computer, with its transcript read, and the state of the computer holding it. */
+async function threadWithHistory(host: MobileBridgeHost, taskId: string): Promise<{ state: WorkspaceState; thread: Thread; remote: boolean }> {
+  const holder = () => remoteMemberHolder(host.state(), taskId)?.state;
+  const remote = holder() !== undefined;
+  if (!remote && !host.state().threads.some((thread) => thread.id === taskId)) throw new Error(`No thread has the ID ${taskId}.`);
+  if (!remote) await host.hydrate?.(taskId);
+  const state = holder() ?? host.state();
+  const thread = state.threads.find((item) => item.id === taskId);
+  if (!thread) throw new Error(`No thread has the ID ${taskId}.`);
+  return { state, thread, remote };
+}
+
+async function sentImage(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "attachment" }>) {
+  const { thread } = await threadWithHistory(host, query.taskId);
+  const file = thread.messages.find((item) => item.id === query.messageId)?.attachments?.[query.index];
+  if (!file) throw new Error("That message carries no such image.");
+  return reader.readSentImage(file, query.preview === true, thread.id);
+}
+
+export const MOBILE_FILE_ELSEWHERE = "That file is on another computer. Open it there.";
+
+/** Only a file the thread's own messages name is read from outside its folders. */
+async function threadFile(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "file" }>) {
+  const { state, thread, remote } = await threadWithHistory(host, query.taskId);
+  if (remote) throw new Error(MOBILE_FILE_ELSEWHERE);
+  const named = thread.messages.some((message) => message.kind === "assistant" ? message.text.includes(query.path) : message.files?.some((file) => file.path === query.path));
+  return reader.readFile(threadFileRoots(state, thread), query.path, named);
+}
+
+async function toolInput(host: MobileBridgeHost, query: Extract<MobileQuery, { kind: "tool-input" }>) {
+  const { thread } = await threadWithHistory(host, query.taskId);
+  const message = thread.messages[query.index];
+  if (message?.kind !== "tool" || message.at !== query.at) throw new Error("That step is no longer in the thread.");
+  return { text: message.detail ?? "" };
 }
 
 /**
@@ -311,7 +347,7 @@ async function startThread(host: MobileBridgeHost, phone: PhoneView, request: Mo
   };
   const execution = host.execute(command.type === "task.send"
     ? { type: "task.send", text, typed: true, ...start, ...placeOf(command) }
-    : { type: "attachments.send", attachments: command.attachments, text, start });
+    : { type: "attachments.send", attachments: command.attachments, ...(command.files ? { files: command.files } : {}), ...(command.annotations ? { annotations: command.annotations } : {}), text, start });
   const accepted = await execution.accepted;
   if (!accepted.ok) return accepted;
   const following = phone.open === null;

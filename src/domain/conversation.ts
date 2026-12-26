@@ -107,6 +107,13 @@ export type OutgoingAttachment = {
   context?: ScreenshotContext;
 };
 
+/** A file sent from somewhere other than this computer's composer, before it is on this disk. */
+export type OutgoingFile = {
+  name: string;
+  /** Its bytes, as base64. */
+  data: string;
+};
+
 export function createConversationMessage(kind: ConversationMessage["kind"], text: string, detail?: string, attachments?: string[], annotations?: Annotation[], pastes?: PastedText[], files?: AttachedFile[]): ConversationMessage {
   return {
     id: crypto.randomUUID(),

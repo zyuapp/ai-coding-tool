@@ -32,6 +32,8 @@ function reader(answers: Partial<NonNullable<MobileBridgeHost["read"]>>): NonNul
     projectlessWorkspace: unread("a checkout"),
     branches: unread("branches"),
     pullRequest: unread("a pull request"),
+    readSentImage: unread("a sent image"),
+    readFile: unread("a file"),
     ...answers,
   };
 }
