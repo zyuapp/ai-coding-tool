@@ -78,6 +78,78 @@ enum DiffPatchResult: Decodable, Equatable, Sendable {
     }
 }
 
+/// What the thread's dock holds beside its conversation.
+struct MobileDock: Codable, Equatable, Sendable {
+    var terminals: [MobileTerminal]
+    /// Null for a thread on a paired computer, whose pages, device and side chats stay with that computer.
+    var pages: [MobilePage]?
+    var chats: [MobileSideChat]?
+    /// The device its simulator panel shows. Null until one is opened, and where the computer runs none.
+    var simulator: MobileSimulator?
+}
+
+/// A shell, which `terminal.input` types into and `terminal.close` ends.
+struct MobileTerminal: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    var running: Bool
+    var exitCode: Int?
+    var error: String?
+}
+
+/// A page in the browser panel, which `browser.gesture` touches. An empty `url` is a tab waiting for an address.
+struct MobilePage: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var url: String
+    var title: String
+    var loading: Bool
+    var canGoBack: Bool
+    var canGoForward: Bool
+    var error: String?
+}
+
+/// A conversation forked beside this one, which opens as a thread of its own and is gone once closed.
+struct MobileSideChat: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    var running: Bool
+}
+
+/// The thread a side chat was forked beside.
+struct MobileBeside: Codable, Equatable, Sendable {
+    var id: String
+    var title: String
+}
+
+struct MobileSimulator: Codable, Equatable, Sendable {
+    var udid: String
+    var name: String
+    var ready: Bool
+    var orientation: String
+    var error: String?
+}
+
+/// The picture a page or a device shows. `data` is a base64 image, left out when it is the one `seen` names.
+struct MobileShot: Codable, Equatable, Sendable {
+    var id: String
+    var data: String?
+    var width: Int
+    var height: Int
+}
+
+/// The simulators this computer has, or why it runs none.
+struct MobileSimulators: Codable, Equatable, Sendable {
+    var devices: [MobileDevice]
+    var refusal: String?
+}
+
+struct MobileDevice: Codable, Equatable, Sendable {
+    var udid: String
+    var name: String
+    var runtime: String
+    var running: Bool
+}
+
 /// How full the thread's context window is, as its engine last reported it.
 struct MobileContext: Codable, Equatable, Sendable {
     var tokens: Int
@@ -536,6 +608,10 @@ struct MobileThreadView: Codable, Equatable, Sendable {
     var pullRequest: PullRequestLink?
     /// Null when nothing is scheduled on it. Absent from older desktops.
     var automation: MobileAutomation?
+    /// Null on a side chat, which has no panels of its own. Absent from older desktops, which show theirs to the desktop alone.
+    var dock: MobileDock?
+    /// The thread it was forked beside, on a side chat, which is gone once `side-chat.close` closes it.
+    var beside: MobileBeside?
 }
 
 /// The thread the desktop is about to start: an empty composer pointed at a project. A thread exists
@@ -719,6 +795,10 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var pullRequest: PatchField<PullRequestLink?> = .absent
     /// Null when nothing is scheduled on it. Absent from older desktops.
     var automation: PatchField<MobileAutomation?> = .absent
+    /// Null on a side chat, which has no panels of its own. Absent from older desktops, which show theirs to the desktop alone.
+    var dock: PatchField<MobileDock?> = .absent
+    /// The thread it was forked beside, on a side chat, which is gone once `side-chat.close` closes it.
+    var beside: PatchField<MobileBeside?> = .absent
     /// The transcript's end, when only its end moved: `dropped` messages leave the front as the window
     /// slides, the first `kept` of the rest stay, and `messages` follow them. A message growing, a
     /// message arriving and the oldest falling out of the window all cost only what is new.
@@ -730,7 +810,7 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var tail: Tail?
 
     private enum CodingKeys: String, CodingKey {
-        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, role, background, branchRange, decisions, suggestions, requests, site, memoryStop, limit, computer, stoppable, activity, context, offers, goal, pullRequest, automation, spliced, messages, tail
+        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, role, background, branchRange, decisions, suggestions, requests, site, memoryStop, limit, computer, stoppable, activity, context, offers, goal, pullRequest, automation, dock, beside, spliced, messages, tail
     }
 
     init() {}
@@ -772,6 +852,8 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
         goal = try container.patchField(MobileGoal.self, forKey: .goal)
         pullRequest = try container.patchField(PullRequestLink.self, forKey: .pullRequest)
         automation = try container.patchField(MobileAutomation.self, forKey: .automation)
+        dock = try container.patchField(MobileDock.self, forKey: .dock)
+        beside = try container.patchField(MobileBeside.self, forKey: .beside)
         spliced = try container.decodeIfPresent(Spliced.self, forKey: .spliced)
         messages = try container.decodeIfPresent([MobileMessage].self, forKey: .messages)
         tail = try container.decodeIfPresent(Tail.self, forKey: .tail)
@@ -817,6 +899,8 @@ extension MobileThreadView {
         next.goal = delta.goal.applied(to: goal)
         next.pullRequest = delta.pullRequest.applied(to: pullRequest)
         next.automation = delta.automation.applied(to: automation)
+        next.dock = delta.dock.applied(to: dock)
+        next.beside = delta.beside.applied(to: beside)
         if let messages = delta.messages { next.messages = messages }
         return next
     }
@@ -928,6 +1012,10 @@ enum MobileQuery: Equatable, Sendable {
     case attachment(taskId: String, messageId: String, index: Int, preview: Bool?)
     case file(taskId: String, path: String)
     case toolInput(taskId: String, index: Int, at: Double)
+    case terminal(terminalId: String, seen: TerminalSeen?)
+    case page(tabId: String, seen: String?, fit: BrowserFit?)
+    case simulator(udid: String, seen: String?)
+    case simulators
     case diffSummary(taskId: String, range: DiffRange)
     case diffPatch(taskId: String, range: DiffRange, path: String, previousPath: String?)
     case directories(prefix: String)
@@ -946,6 +1034,10 @@ enum MobileQuery: Equatable, Sendable {
         case .attachment(let taskId, let messageId, let index, let preview): JSONValue.fields(["kind": .string("attachment"), "taskId": JSONValue.string(taskId), "messageId": JSONValue.string(messageId), "index": JSONValue.number(Double(index)), "preview": preview.map { JSONValue.bool($0) }])
         case .file(let taskId, let path): JSONValue.fields(["kind": .string("file"), "taskId": JSONValue.string(taskId), "path": JSONValue.string(path)])
         case .toolInput(let taskId, let index, let at): JSONValue.fields(["kind": .string("tool-input"), "taskId": JSONValue.string(taskId), "index": JSONValue.number(Double(index)), "at": JSONValue.number(at)])
+        case .terminal(let terminalId, let seen): JSONValue.fields(["kind": .string("terminal"), "terminalId": JSONValue.string(terminalId), "seen": seen.map { $0.json }])
+        case .page(let tabId, let seen, let fit): JSONValue.fields(["kind": .string("page"), "tabId": JSONValue.string(tabId), "seen": seen.map { JSONValue.string($0) }, "fit": fit.map { $0.json }])
+        case .simulator(let udid, let seen): JSONValue.fields(["kind": .string("simulator"), "udid": JSONValue.string(udid), "seen": seen.map { JSONValue.string($0) }])
+        case .simulators: JSONValue.fields(["kind": .string("simulators")])
         case .diffSummary(let taskId, let range): JSONValue.fields(["kind": .string("diff-summary"), "taskId": JSONValue.string(taskId), "range": range.json])
         case .diffPatch(let taskId, let range, let path, let previousPath): JSONValue.fields(["kind": .string("diff-patch"), "taskId": JSONValue.string(taskId), "range": range.json, "path": JSONValue.string(path), "previousPath": previousPath.map { JSONValue.string($0) }])
         case .directories(let prefix): JSONValue.fields(["kind": .string("directories"), "prefix": JSONValue.string(prefix)])
@@ -1115,6 +1207,63 @@ extension StartPlace {
     }
 }
 
+/// A stretch of a line drawn one way. A color is one of the terminal's 256, by number, or "#rrggbb",
+/// and is absent where the viewer's own ink or ground shows.
+struct TerminalRun: Codable, Equatable, Sendable {
+    var text: String
+    /// The columns it fills, on a character that fills two or is written as several. Absent when each character fills one.
+    var cells: Int?
+    var ink: String?
+    var ground: String?
+    var bold: Bool?
+    var dim: Bool?
+    var italic: Bool?
+    var underline: Bool?
+    var struck: Bool?
+    /// Ink and ground trade places.
+    var inverse: Bool?
+}
+
+/// What a viewer already holds of a terminal, by the page it read last.
+struct TerminalSeen: Codable, Equatable, Sendable {
+    var sequence: Int
+    var top: Int
+    var cols: Int
+    var alternate: Bool
+}
+
+extension TerminalSeen {
+    var json: JSONValue {
+        JSONValue.fields(["sequence": JSONValue.number(Double(sequence)), "top": JSONValue.number(Double(top)), "cols": JSONValue.number(Double(cols)), "alternate": JSONValue.bool(alternate)])
+    }
+}
+
+struct TerminalCursor: Codable, Equatable, Sendable {
+    var line: Int
+    var column: Int
+}
+
+/// A terminal's lines, drawn for a viewer that runs no terminal of its own.
+struct TerminalPage: Codable, Equatable, Sendable {
+    var sequence: Int
+    /// The line the screen starts at. Those before it have scrolled away and never change.
+    var top: Int
+    var cols: Int
+    var rows: Int
+    /// Whether a full-screen program is drawing, which keeps no history.
+    var alternate: Bool
+    /// The line `lines` starts at. The viewer keeps those it holds before it unless `reset` is set.
+    var from: Int
+    var lines: [[TerminalRun]]
+    /// Set when nothing the viewer held still stands.
+    var reset: Bool
+    /// Null while the program hides it.
+    var cursor: TerminalCursor?
+    /// Whether arrow keys go as the program asked for them, and a paste between brackets.
+    var applicationKeys: Bool
+    var bracketedPaste: Bool
+}
+
 struct QuestionOption: Codable, Equatable, Sendable {
     var label: String
     var description: String
@@ -1165,6 +1314,36 @@ struct AutomationPatch: Codable, Equatable, Sendable {
 extension AutomationPatch {
     var json: JSONValue {
         JSONValue.fields(["prompt": prompt.map { JSONValue.string($0) }, "schedule": schedule.map { JSONValue.string($0) }, "timezone": timezone.map { JSONValue.string($0) }, "policy": policy.map { JSONValue.string($0) }, "surfaceWhen": surfaceWhen.map { JSONValue.string($0) }, "endsWhen": endsWhen.map { JSONValue.string($0) }, "paused": paused.map { JSONValue.bool($0) }])
+    }
+}
+
+/// What a person watching the page from another screen does to it. Positions are fractions of what the
+/// page shows, from its top left. Text and keys go to whatever in the page has the keyboard.
+enum BrowserGesture: Equatable, Sendable {
+    case tap(x: Double, y: Double)
+    case scroll(x: Double, y: Double, byX: Double, byY: Double)
+    case insert(text: String)
+    case key(key: String)
+
+    var json: JSONValue {
+        switch self {
+        case .tap(let x, let y): JSONValue.fields(["kind": .string("tap"), "x": JSONValue.number(x), "y": JSONValue.number(y)])
+        case .scroll(let x, let y, let byX, let byY): JSONValue.fields(["kind": .string("scroll"), "x": JSONValue.number(x), "y": JSONValue.number(y), "byX": JSONValue.number(byX), "byY": JSONValue.number(byY)])
+        case .insert(let text): JSONValue.fields(["kind": .string("insert"), "text": JSONValue.string(text)])
+        case .key(let key): JSONValue.fields(["kind": .string("key"), "key": JSONValue.string(key)])
+        }
+    }
+}
+
+/// A size in CSS pixels, for a page watched on another screen.
+struct BrowserFit: Codable, Equatable, Sendable {
+    var width: Int
+    var height: Int
+}
+
+extension BrowserFit {
+    var json: JSONValue {
+        JSONValue.fields(["width": JSONValue.number(Double(width)), "height": JSONValue.number(Double(height))])
     }
 }
 
@@ -1412,6 +1591,37 @@ enum ReviewTarget: Equatable, Sendable {
         case .baseBranch(let branch): JSONValue.fields(["type": .string("baseBranch"), "branch": JSONValue.string(branch)])
         case .commit(let sha, let title): JSONValue.fields(["type": .string("commit"), "sha": JSONValue.string(sha), "title": title.map { JSONValue.string($0) } ?? .null])
         case .custom(let instructions): JSONValue.fields(["type": .string("custom"), "instructions": JSONValue.string(instructions)])
+        }
+    }
+}
+
+/// Positions are fractions of the screen from its top left, so they hold whatever the device's size.
+enum SimulatorInput: Equatable, Sendable {
+    case touch(phase: String, x: Double, y: Double, x2: Double?, y2: Double?)
+    case tap(x: Double, y: Double, points: Bool = false)
+    case tapElement(ref: String)
+    case swipe(x: Double, y: Double, toX: Double, toY: Double, durationMs: Double?, points: Bool = false)
+    case button(button: String)
+    case type(text: String)
+    case key(usage: Double, down: Bool)
+    case shortcut(usage: Double)
+    case paste(text: String)
+    case pasteboard(phase: String)
+    case rotate(orientation: String)
+
+    var json: JSONValue {
+        switch self {
+        case .touch(let phase, let x, let y, let x2, let y2): JSONValue.fields(["kind": .string("touch"), "phase": JSONValue.string(phase), "x": JSONValue.number(x), "y": JSONValue.number(y), "x2": x2.map { JSONValue.number($0) }, "y2": y2.map { JSONValue.number($0) }])
+        case .tap(let x, let y, let points): JSONValue.fields(["kind": .string("tap"), "x": JSONValue.number(x), "y": JSONValue.number(y), "points": points ? .bool(true) : nil])
+        case .tapElement(let ref): JSONValue.fields(["kind": .string("tap-element"), "ref": JSONValue.string(ref)])
+        case .swipe(let x, let y, let toX, let toY, let durationMs, let points): JSONValue.fields(["kind": .string("swipe"), "x": JSONValue.number(x), "y": JSONValue.number(y), "toX": JSONValue.number(toX), "toY": JSONValue.number(toY), "durationMs": durationMs.map { JSONValue.number($0) }, "points": points ? .bool(true) : nil])
+        case .button(let button): JSONValue.fields(["kind": .string("button"), "button": JSONValue.string(button)])
+        case .type(let text): JSONValue.fields(["kind": .string("type"), "text": JSONValue.string(text)])
+        case .key(let usage, let down): JSONValue.fields(["kind": .string("key"), "usage": JSONValue.number(usage), "down": JSONValue.bool(down)])
+        case .shortcut(let usage): JSONValue.fields(["kind": .string("shortcut"), "usage": JSONValue.number(usage)])
+        case .paste(let text): JSONValue.fields(["kind": .string("paste"), "text": JSONValue.string(text)])
+        case .pasteboard(let phase): JSONValue.fields(["kind": .string("pasteboard"), "phase": JSONValue.string(phase)])
+        case .rotate(let orientation): JSONValue.fields(["kind": .string("rotate"), "orientation": JSONValue.string(orientation)])
         }
     }
 }

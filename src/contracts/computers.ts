@@ -8,6 +8,7 @@ import { isAppCommandType, isWorkspaceViewInput } from "./workspace-view-input.j
 import type { ThreadNotice } from "./ipc.js";
 import type { MobileErrorCode } from "./mobile.js";
 import type { WorkspacePatch } from "./workspace-patch.js";
+import { isTerminalSeen, type TerminalSeen } from "./terminal.js";
 import type { ThreadListQuery } from "./threads.js";
 
 /** These reads stop at the receiving computer; they never follow its own paired links. */
@@ -32,6 +33,7 @@ export const COMPUTER_SEND_TOO_LARGE = "This message is too large to send to ano
 export type ComputerQuery =
   | ComputerThreadQuery
   | { kind: "terminal-output"; terminalId: string; after?: number }
+  | { kind: "terminal-page"; terminalId: string; seen?: TerminalSeen }
   | { kind: "directories"; prefix: string }
   | { kind: "attachment"; name: string }
   | { kind: "message-image"; path: string; root: string; message: string; thumbnail?: boolean }
@@ -96,6 +98,7 @@ const queryShapes = {
     limit: (v) => v === undefined || isCount(v) && v <= 200,
   },
   "terminal-output": { terminalId: isString, after: (v) => v === undefined || Number.isSafeInteger(v) && (v as number) >= 0 },
+  "terminal-page": { terminalId: isString, seen: (v) => v === undefined || isTerminalSeen(v) },
   directories: { prefix: (v) => typeof v === "string" && v.length <= MAX_PATH_LENGTH && !v.includes("\0") },
   attachment: { name: (v) => isString(v) && attachmentType(v) !== null },
   "message-image": { path: (v) => typeof v === "string", root: (v) => typeof v === "string", message: (v) => typeof v === "string", thumbnail: (v) => v === undefined || typeof v === "boolean" },

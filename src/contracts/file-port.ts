@@ -1,5 +1,6 @@
 import type { AttachedFileDraft } from "../domain/conversation.js";
 import type { ImageDesktopAPI } from "./images.js";
+import type { MobileShot } from "./mobile-panels.js";
 
 export type ImageBytes = { data: string; contentType: string };
 
@@ -16,6 +17,8 @@ export type FilePort = {
     saveFile(name: string, data: string): Promise<string>;
     /** An image sent with a message of `taskId`'s, from whichever computer holds that thread. A preview is cut small. */
     readSentImage(file: string, preview: boolean, taskId: string): Promise<ImageBytes>;
+    /** A picture this app took of a page or a device, made light for a phone. */
+    phoneShot(picture: { path: string; width: number; height: number }, seen?: string): Promise<MobileShot>;
     /**
      * A file on this machine, found under `roots` when its path is relative. One outside every root is
      * refused unless `anywhere`.

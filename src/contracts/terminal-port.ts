@@ -1,5 +1,5 @@
 import type { TerminalUpdate } from "../domain/terminal.js";
-import type { TerminalDataEvent, TerminalOutputRead, TerminalReadOptions, TerminalScreenSnapshot, TerminalStartOptions, TerminalText } from "./terminal.js";
+import type { TerminalDataEvent, TerminalOutputRead, TerminalPage, TerminalReadOptions, TerminalScreenSnapshot, TerminalSeen, TerminalStartOptions, TerminalText } from "./terminal.js";
 
 /** The terminal panel's shells live in main; the window owns the record of them. */
 export type TerminalPort = {
@@ -11,6 +11,8 @@ export type TerminalPort = {
     closeTerminal(terminalId: string): Promise<void>;
     /** The lines the terminal holds, cooked to plain text. Null when that terminal is gone. */
     readTerminal(terminalId: string, options: TerminalReadOptions): Promise<TerminalText | null>;
+    /** The lines a viewer has yet to see, on this computer or a paired one. Null when that terminal is gone. */
+    terminalPage(terminalId: string, seen?: TerminalSeen, computerId?: string): Promise<TerminalPage | null>;
     onTerminalEvent(listener: (update: TerminalUpdate) => void): () => void;
   };
   windowCalls: {

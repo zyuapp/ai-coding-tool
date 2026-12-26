@@ -163,7 +163,8 @@ export type TaskCommand =
  * travels on the task commands above with the chat id as the `taskId`.
  */
 export type SideChatCommand =
-  | { type: "side-chat.open"; chatId: string }
+  /** Naming a thread forks that one, beside whatever its dock shows. */
+  | { type: "side-chat.open"; taskId?: string; chatId: string }
   | { type: "side-chat.close"; chatId: string };
 
 const policy = literals(...EXECUTION_POLICIES);
@@ -372,7 +373,10 @@ export const taskCommands = {
   "task.edit-queued": { fields: { taskId: optionalText, messageId: text }, at: "own", phone: editsQueued },
 } satisfies Declarations<TaskCommand>;
 
+const namesSideChat: phone.PhoneRule = (command) => phone.isString(command.chatId);
+const opensSideChat: phone.PhoneRule = (command) => phone.namesThread(command) && namesSideChat(command);
+
 export const sideChatCommands = {
-  "side-chat.open": { fields: { chatId: text }, at: "thread" },
-  "side-chat.close": { fields: { chatId: text }, at: "thread" },
+  "side-chat.open": { fields: { taskId: optionalText, chatId: text }, at: "thread", phone: opensSideChat },
+  "side-chat.close": { fields: { chatId: text }, at: "thread", phone: namesSideChat },
 } satisfies Declarations<SideChatCommand>;

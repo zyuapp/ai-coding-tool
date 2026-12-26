@@ -13,19 +13,15 @@ import type { DiffPatchResult, DiffSummaryResult } from "./ipc.js";
 import type { ThreadRole } from "../domain/thread-role.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import { isPhoneCommand, type PhoneCommandType } from "./workspace-view-input.js";
-import { isMobilePanelQuery, type MobileAutomation, type MobileContext, type MobileGoal, type MobileOffers, type MobilePanelQuery, type MobilePullRequest } from "./mobile-panels.js";
+import { isMobilePanelQuery, type MobileAutomation, type MobileBeside, type MobileContext, type MobileDock, type MobileGoal, type MobileOffers, type MobilePanelQuery, type MobilePullRequest } from "./mobile-panels.js";
 
 /**
- * The commands a paired phone may dispatch. The phone is the user on a small screen, not an agent,
- * so it gets the whole conversation: starting, opening, sending, queueing, forking, renaming,
- * archiving and restoring threads, answering approvals, stopping work, changing what a thread runs
- * as, and where it runs: a checkout of its own, an existing one, or the project's. It updates the
- * computer's app and engines, which waits for running threads as it does on the desktop. It gets nothing
- * that only makes sense in front of the Mac — the terminal panel, the browser panel, handing a
- * checkout to another application, deleting a worktree, removing a project, window and shortcut
- * commands, and how the desktop is painted — because a phone cannot see the result and a mistyped
- * one would be felt on a machine nobody is watching. Changes are read through a query instead, so
- * a phone reviewing a diff moves nothing on the desktop.
+ * The commands a paired phone may dispatch. The phone is the user on a small screen, not an agent, so
+ * it gets the whole app: every thread and what it runs as, the terminals, pages and simulators beside
+ * it, and the computer's own upkeep. A command about a panel names the thread the phone has open, since
+ * what it opens moves nothing on the desktop. It gets nothing that only works in front of the computer:
+ * windows and shortcuts, handing a checkout to another application, macOS permissions, the Mac's
+ * clipboard, and a browser's cookies.
  */
 export type MobileCommand = Extract<AppCommand, { type: PhoneCommandType }>;
 
@@ -349,6 +345,10 @@ export type MobileThreadView = {
   pullRequest?: MobilePullRequest | null;
   /** Null when nothing is scheduled on it. Absent from older desktops. */
   automation?: MobileAutomation | null;
+  /** Null on a side chat, which has no panels of its own. Absent from older desktops, which show theirs to the desktop alone. */
+  dock?: MobileDock | null;
+  /** The thread it was forked beside, on a side chat, which is gone once `side-chat.close` closes it. */
+  beside?: MobileBeside | null;
 };
 
 /**

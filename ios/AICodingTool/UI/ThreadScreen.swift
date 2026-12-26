@@ -59,10 +59,10 @@ struct ThreadScreen: View {
                 if #unavailable(iOS 26) {
                     LegacyBarTitle(title: title, subtitle: subtitle)
                 }
-                if settled, let thread, hasPanels(thread) {
-                    ToolbarItem(placement: .topBarTrailing) { panelMenu(thread) }
+                if settled, let thread, PanelMenu.offered(thread) {
+                    ToolbarItem(placement: .topBarTrailing) { PanelMenu(model: model, thread: thread, onAutomation: { sheet = .automation }, onBackground: { sheet = .background }) }
                 }
-                if let thread, thread.computer == nil {
+                if let thread, thread.computer == nil, thread.beside == nil {
                     ToolbarItem(placement: .topBarTrailing) { newThreadButton(thread) }
                 }
             }
@@ -103,40 +103,16 @@ struct ThreadScreen: View {
         .disabled(thread.location == .creating || thread.location == .releasing)
     }
 
-    private func hasPanels(_ thread: MobileThreadView) -> Bool {
-        thread.reviewable || thread.background?.isEmpty == false || thread.offers != nil
-    }
-
-    /// What the desktop's dock holds beside the conversation, each a tap away.
-    private func panelMenu(_ thread: MobileThreadView) -> some View {
-        Menu {
-            if thread.reviewable {
-                Button { model.enterChanges() } label: {
-                    Label("Changes", systemImage: "plusminus")
-                    Text(Format.changesLabel(thread.changes) ?? "No changes")
-                }
-            }
-            if thread.offers != nil {
-                Button { sheet = .automation } label: {
-                    Label("Automation", systemImage: "alarm")
-                    if let automation = thread.automation { Text(automation.paused ? "Paused" : Schedule(automation.schedule).words) }
-                }
-            }
-            if let background = thread.background, !background.isEmpty {
-                let live = BackgroundWork.summary(background)
-                Button { sheet = .background } label: {
-                    Label("Background Work", systemImage: "square.stack.3d.up")
-                    Text(live.isEmpty ? "Nothing running" : live)
-                }
-            }
-        } label: {
-            Label("Panels", systemImage: "sidebar.right")
-        }
-        .tint(palette.ink)
-    }
-
     /// The thread as a document: what changes it as a whole, behind its title, as Apple's document menus hold them.
     @ViewBuilder private func titleMenu(_ thread: MobileThreadView) -> some View {
+        if thread.beside != nil {
+            Button(role: .destructive) { model.closeSideChat() } label: { Label("Close Side Chat", systemImage: "xmark") }
+        } else {
+            threadMenu(thread)
+        }
+    }
+
+    @ViewBuilder private func threadMenu(_ thread: MobileThreadView) -> some View {
         let inProject = thread.projectId != nil
         let moving = thread.location == .creating || thread.location == .releasing
         let busy = thread.status == "running" || thread.status == "awaiting-approval"
@@ -223,6 +199,9 @@ struct ThreadScreen: View {
     @ViewBuilder private var content: some View {
         if let thread {
             VStack(spacing: 0) {
+                if let source = thread.beside {
+                    BesideStrip(title: source.title) { model.openThread(source.id, title: source.title, project: thread.projectName) }
+                }
                 if thread.settings.coordinating == true, let members = thread.members {
                     CoordinatorStrip(members: members) { sheet = .members }
                 }

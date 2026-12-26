@@ -14,7 +14,7 @@ const CONFIG: Config = {
   /** Files whose own types the lists below may name too. */
   beside: ["src/contracts/mobile-panels.ts"],
   /** What the phone decodes as a whole: these and every type they reach are generated. */
-  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer", "MobileImage", "MobileFileContent", "MobileToolInput"],
+  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer", "MobileImage", "MobileFileContent", "MobileToolInput", "MobileTerminalPage", "MobileShot", "MobileSimulators"],
   /** What the phone sends: these and every type they reach carry `json`. */
   sent: ["MobileClientMessage"],
   /** Each member of this union is one `PhoneCommand` builder. */
@@ -51,7 +51,7 @@ const CONFIG: Config = {
   /** Fields the contract requires that the phone still reads as optional, since older computers leave them out. */
   optionalOnPhone: ["MobileView.upkeep", "MobileView.dictation", "MobileView.usage"],
   /** Plain numbers outside this contract that the phone reads as whole. */
-  integers: ["DiffFileSummary.additions", "DiffFileSummary.deletions", "DiffSummaryResult.available.additions", "DiffSummaryResult.available.deletions"],
+  integers: ["DiffFileSummary.additions", "DiffFileSummary.deletions", "DiffSummaryResult.available.additions", "DiffSummaryResult.available.deletions", ...["TerminalSeen", "TerminalPage"].flatMap((type) => ["sequence", "top", "cols"].map((field) => `${type}.${field}`)), "TerminalPage.rows", "TerminalPage.from", "TerminalCursor.line", "TerminalCursor.column", "MobileTerminal.exitCode", "TerminalRun.cells", "BrowserFit.width", "BrowserFit.height", "terminal.resize.cols", "terminal.resize.rows"],
   /** Fields the phone has no use for, which it neither reads nor requires. */
   ignored: ["DiffSummaryResult.available.ignoreWhitespace", "DiffSummaryResult.unknown.workspaceId", "DiffPatchResult.too-large.limit"],
   /** Fields a phone's command may never carry, which its rule on the computer refuses. */
@@ -77,8 +77,11 @@ const CONFORMANCES: Record<string, string[]> = {
   MobileDecision: ["Identifiable"],
   MobileMember: ["Identifiable"],
   MobileQueuedMessage: ["Identifiable"],
+  MobilePage: ["Identifiable"],
   MobileRoleTerm: ["Identifiable"],
+  MobileSideChat: ["Identifiable"],
   MobileSuggestion: ["Identifiable"],
+  MobileTerminal: ["Identifiable"],
   MobileThreadEntry: ["Identifiable"],
   MobileUsageWindow: ["Identifiable"],
   MobileWorktreeChoice: ["Identifiable"],

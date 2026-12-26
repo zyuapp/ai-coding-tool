@@ -54,13 +54,21 @@ test("a phone may drive the conversation and nothing outside it", () => {
     { type: "paste.remove", pasteId: "paste-1" },
     { type: "paste.recall", pastes: [{ id: "paste-1", text: "pasted" }] },
     { type: "view.set-prompt", prompt: "" },
+    { type: "terminal.open", taskId: "task-1" },
+    { type: "terminal.input", terminalId: "terminal-1", data: "ls" },
+    { type: "side-chat.open", taskId: "task-1", chatId: "chat-1" },
+    { type: "browser.open", taskId: "task-1", url: "https://example.com", byUser: true },
+    { type: "browser.gesture", taskId: "task-1", tabId: "tab-1", gesture: { kind: "tap", x: 0.5, y: 0.5 } },
+    { type: "simulator.input", taskId: "task-1", byUser: true, input: { kind: "tap", x: 0.5, y: 0.5 } },
   ];
   for (const command of allowed) assert.equal(isPhoneCommand(command), true, JSON.stringify(command));
 
   const refused: unknown[] = [
-    { type: "terminal.open" },
-    { type: "terminal.input", terminalId: "terminal-1", data: "ls" },
     { type: "browser.open", taskId: "task-1", url: "https://example.com" },
+    { type: "browser.open", url: "https://example.com", byUser: true },
+    { type: "browser.gesture", tabId: "tab-1", gesture: { kind: "tap", x: 0.5, y: 0.5 } },
+    { type: "simulator.input", taskId: "task-1", input: { kind: "tap", x: 0.5, y: 0.5 } },
+    { type: "simulator.input", taskId: "task-1", byUser: true, input: { kind: "paste", text: "from this Mac" } },
     { type: "browser.decide", allow: true },
     { type: "diff.toggle" },
     { type: "app.open-folder", appId: "com.apple.dt.Xcode" },
@@ -345,9 +353,12 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "coordination.stop-all": true, "task.edit-queued": true, "proposal.dismiss": true, "browser.decide": true,
     "run.compact": true, "review.start": true, "task.checkout-branch": true,
     "automation.save": true, "automation.update": true, "automation.delete": true, "automation.run-now": true,
+    "terminal.open": true, "terminal.close": true, "terminal.restart": true, "terminal.input": true, "terminal.resize": true,
+    "browser.open": true, "browser.go": true, "browser.reload": true, "browser.close-tab": true, "browser.gesture": true,
+    "simulator.open": true, "simulator.input": true, "side-chat.open": true, "side-chat.close": true,
   };
-  assert.equal(Object.keys(types).length, 60);
-  for (const type of ["terminal.input", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "automation.notify"]) {
+  assert.equal(Object.keys(types).length, 74);
+  for (const type of ["terminal.select", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "automation.notify"]) {
     assert.equal(isPhoneCommand({ type, taskId: "task-1" }), false, type);
   }
 });

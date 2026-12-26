@@ -42,6 +42,9 @@ struct RootView: View {
                         switch route {
                         case .thread: ThreadScreen(model: model)
                         case .changes: ChangesScreen(model: model)
+                        case .terminal: TerminalScreen(model: model)
+                        case .browser: BrowserScreen(model: model)
+                        case .simulator: SimulatorScreen(model: model)
                         case .archived: ArchivedScreen(model: model)
                         }
                     }

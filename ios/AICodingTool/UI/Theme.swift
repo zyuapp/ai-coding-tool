@@ -84,6 +84,26 @@ struct Palette: Equatable {
     var diffDeleteGutter: Color { raw("danger").mixed(0.18, raw("bg-1")).color }
     var hunkSurface: Color { raw("info").mixed(0.08, raw("bg-1")).color }
 
+    private static let ansiNames = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+
+    /// A terminal's color as it names them: one of its 256 by number, the first sixteen being the theme's own, or "#rrggbb".
+    func terminal(_ name: String) -> UIColor {
+        let rgb: RGB = if let number = Int(name) {
+            switch number {
+            case 0..<8: raw("ansi-\(Self.ansiNames[number])")
+            case 8..<16: raw("ansi-bright-\(Self.ansiNames[number - 8])")
+            case 16..<232: RGB(red: Self.cube((number - 16) / 36), green: Self.cube((number - 16) / 6 % 6), blue: Self.cube((number - 16) % 6))
+            default: RGB(red: Self.gray(number), green: Self.gray(number), blue: Self.gray(number))
+            }
+        } else {
+            RGB(hex: name) ?? raw("ansi-white")
+        }
+        return UIColor(rgb.color)
+    }
+
+    private static func cube(_ step: Int) -> Double { step == 0 ? 0 : Double(55 + step * 40) / 255 }
+    private static func gray(_ number: Int) -> Double { Double(8 + (min(number, 255) - 232) * 10) / 255 }
+
     var scheme: ColorScheme { dark ? .dark : .light }
 
     /// The custom properties a `visual` block is styled with, from the same primitives the desktop gives them.

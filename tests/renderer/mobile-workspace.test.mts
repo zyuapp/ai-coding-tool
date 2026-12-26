@@ -34,6 +34,12 @@ function reader(answers: Partial<NonNullable<MobileBridgeHost["read"]>>): NonNul
     pullRequest: unread("a pull request"),
     readSentImage: unread("a sent image"),
     readFile: unread("a file"),
+    terminalPage: unread("a terminal"),
+    captureBrowserPage: unread("a page"),
+    fitBrowserPage: unread("a page"),
+    captureSimulator: unread("a simulator"),
+    listSimulators: unread("the simulators"),
+    phoneShot: unread("a picture"),
     ...answers,
   };
 }

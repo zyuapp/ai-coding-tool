@@ -125,6 +125,10 @@ extension MobileQuery {
         if case .pullRequest = self { return .seconds(25) }
         if case .attachment = self { return .seconds(30) }
         if case .file = self { return .seconds(30) }
+        /// A page answers once it has drawn, and a device once its screen can be read.
+        if case .page = self { return .seconds(25) }
+        if case .simulator = self { return .seconds(25) }
+        if case .simulators = self { return .seconds(25) }
         return .seconds(10)
     }
 }

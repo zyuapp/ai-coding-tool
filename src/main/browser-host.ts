@@ -10,8 +10,11 @@ import type {
   BrowserBounds,
   BrowserConsoleEntry,
   BrowserConsoleLevel,
+  BrowserFit,
+  BrowserGesture,
   BrowserInspection,
   BrowserInspectionResult,
+  BrowserKey,
   BrowserNetworkEntry,
   BrowserShot,
   BrowserSnapshot,
@@ -55,6 +58,10 @@ type Tab = NavigationOwner & {
   view: WebContentsView;
   /** Whether the window is drawing this page. Only the page on screen is ever a child of it. */
   shown: boolean;
+  /** Settles once the Chromium commands sent to this page so far are done. */
+  commanded: Promise<void>;
+  /** The size a phone watching this page has it laid out at while the window is not drawing it. */
+  fitted: (BrowserFit & { timer: NodeJS.Timeout }) | null;
   epoch: number;
   consoleEntries: (BrowserConsoleEntry & { pageOrigin: string })[];
   networkEntries: (BrowserNetworkEntry & { pageOrigin: string })[];
@@ -310,7 +317,20 @@ function layout(tab: Tab) {
     tab.shown = shown;
   }
   tab.view.setVisible(shown);
-  tab.view.setBounds(shown && bounds ? inWindow(bounds) : parked);
+  tab.view.setBounds(shown && bounds ? inWindow(bounds) : tab.fitted ? { x: 0, y: 0, width: tab.fitted.width, height: tab.fitted.height } : parked);
+}
+
+/** How long a page keeps a phone's size after the phone last asked for it. */
+const FIT_MS = 10_000;
+
+/** Lays a page out at a phone's size for as long as the phone keeps asking, or back at its own with no size. */
+export function fitPage(tabId: string, fit?: BrowserFit) {
+  const tab = tabs.get(tabId);
+  if (!tab || (!fit && !tab.fitted)) return;
+  const before = tab.fitted;
+  if (before) clearTimeout(before.timer);
+  tab.fitted = fit ? { width: fit.width, height: fit.height, timer: setTimeout(() => fitPage(tabId), FIT_MS) } : null;
+  if (before?.width !== fit?.width || before?.height !== fit?.height) layout(tab);
 }
 
 /**
@@ -340,6 +360,8 @@ export function openTab(tabId: string, url?: string, taskId?: string) {
     epoch: 0,
     view,
     shown: false,
+    commanded: Promise.resolve(),
+    fitted: null,
     consoleEntries: [],
     networkEntries: [],
     consoleSequence: 0,
@@ -486,6 +508,7 @@ export function closeTab(tabId: string) {
   const tab = tabs.get(tabId);
   if (!tab) return;
   tabs.delete(tabId);
+  if (tab.fitted) clearTimeout(tab.fitted.timer);
   for (const [contentsId, popup] of popups) {
     if (popup.owner.id !== tabId) continue;
     popups.delete(contentsId);
@@ -676,27 +699,51 @@ function pngSize(bytes: Buffer) {
 }
 
 /**
- * Draws the page through Chromium's own capture command rather than reading what is on screen. A
- * page the window is not drawing measures zero by zero, so it is made visible where it is parked for
- * the length of the capture. The parking window is never shown, so this puts nothing on screen.
+ * Works on the page through Chromium's own commands. A page the window is not drawing measures zero by
+ * zero and takes no touches, so it is made visible where it is parked for as long as the work lasts.
+ * The parking window is never shown, so this puts nothing on screen. One piece of work ends before the
+ * next starts, since each lets go of the page as it ends.
  */
-async function drawPage(tab: Tab, fullPage: boolean) {
+function commanding<T>(tab: Tab, work: (debug: Electron.Debugger, metrics: LayoutMetrics) => Promise<T>): Promise<T> {
+  const turn = tab.commanded.then(() => command(tab, work));
+  tab.commanded = turn.then(() => {}, () => {});
+  return turn;
+}
+
+/** The longest one piece of work may hold a page, so one the page never answers cannot stop those behind it. */
+const COMMAND_LIMIT_MS = 15_000;
+
+async function command<T>(tab: Tab, work: (debug: Electron.Debugger, metrics: LayoutMetrics) => Promise<T>): Promise<T> {
   const debug = tab.view.webContents.debugger;
   /** The debugger takes one client at a time, so one already attached is left as it was found. */
   const borrowed = !debug.isAttached();
   if (borrowed) debug.attach("1.3");
   const woken = !tab.shown;
-  if (woken) tab.view.setVisible(true);
+  if (woken) {
+    tab.view.setVisible(true);
+    /** Chromium holds back every touch on a page it takes to be in the background. */
+    tab.view.webContents.setBackgroundThrottling(false);
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The page did not answer.")), COMMAND_LIMIT_MS); });
   try {
-    const clip = shotClip(await debug.sendCommand("Page.getLayoutMetrics") as LayoutMetrics, fullPage);
-    const drawn = await debug.sendCommand("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true, fromSurface: true }) as { data: string };
-    const bytes = Buffer.from(drawn.data, "base64");
-    return { bytes, ...pngSize(bytes) };
+    return await Promise.race([debug.sendCommand("Page.getLayoutMetrics").then((metrics) => work(debug, metrics as LayoutMetrics)), late]);
   } finally {
+    clearTimeout(timer);
+    if (woken && !tab.view.webContents.isDestroyed()) tab.view.webContents.setBackgroundThrottling(true);
     /** Laying the tab out again puts it back the way the window has it, whatever changed meanwhile. */
     if (woken) layout(tab);
     if (borrowed && debug.isAttached()) debug.detach();
   }
+}
+
+/** Draws the page as Chromium captures it rather than reading what is on screen. */
+function drawPage(tab: Tab, fullPage: boolean) {
+  return commanding(tab, async (debug, metrics) => {
+    const drawn = await debug.sendCommand("Page.captureScreenshot", { format: "png", clip: shotClip(metrics, fullPage), captureBeyondViewport: true, fromSurface: true }) as { data: string };
+    const bytes = Buffer.from(drawn.data, "base64");
+    return { bytes, ...pngSize(bytes) };
+  });
 }
 
 /** Waits for the page to settle, then writes a picture of it. Null when that tab is gone by then. */
@@ -719,6 +766,32 @@ export async function act(tabId: string, action: BrowserAction, taskId?: string)
   const result = await tab.view.webContents.executeJavaScript(guardedScript(actionScript(action), taskId), true) as string;
   requirePage(tab, taskId);
   return result;
+}
+
+/** Windows virtual key codes, which Chromium acts on, and the text a key types. */
+const KEYS: Record<BrowserKey, { code: number; text?: string }> = {
+  Enter: { code: 13, text: "\r" }, Backspace: { code: 8 }, Tab: { code: 9 }, Escape: { code: 27 },
+  ArrowUp: { code: 38 }, ArrowDown: { code: 40 }, ArrowLeft: { code: 37 }, ArrowRight: { code: 39 },
+};
+
+/** A person's touch on the page from another screen, sent as the mouse and keyboard would send it. */
+export async function gesture(tabId: string, touch: BrowserGesture): Promise<void> {
+  const tab = tabs.get(tabId);
+  if (!tab) throw new Error("That tab is no longer open.");
+  tab.taskId = undefined;
+  await commanding(tab, async (debug, { cssLayoutViewport: { clientWidth, clientHeight } }) => {
+    if (touch.kind === "insert") return debug.sendCommand("Input.insertText", { text: touch.text });
+    if (touch.kind === "key") {
+      const { code, text } = KEYS[touch.key];
+      const key = { key: touch.key, code: touch.key, windowsVirtualKeyCode: code };
+      await debug.sendCommand("Input.dispatchKeyEvent", { ...key, type: text ? "keyDown" : "rawKeyDown", ...(text ? { text } : {}) });
+      return debug.sendCommand("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
+    }
+    const at = { x: Math.round(touch.x * clientWidth), y: Math.round(touch.y * clientHeight) };
+    if (touch.kind === "scroll") return debug.sendCommand("Input.dispatchMouseEvent", { ...at, type: "mouseWheel", deltaX: -touch.byX * clientWidth, deltaY: -touch.byY * clientHeight });
+    await debug.sendCommand("Input.dispatchMouseEvent", { ...at, type: "mouseMoved" });
+    for (const type of ["mousePressed", "mouseReleased"]) await debug.sendCommand("Input.dispatchMouseEvent", { ...at, type, button: "left", clickCount: 1 });
+  });
 }
 
 /** Signs the whole app out of everything the panel has ever logged into. */

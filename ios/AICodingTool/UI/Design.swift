@@ -147,6 +147,7 @@ struct ActionLabel: View {
         }
         .font(.body.weight(.semibold))
         .foregroundStyle(lit ? palette.accentInk : enabled ? palette.ink : palette.muted)
+        .padding(.horizontal, Space.l)
         .frame(maxWidth: .infinity, minHeight: 50)
         .background(lit ? palette.accent : palette.raised, in: Capsule())
         .contentShape(Capsule())

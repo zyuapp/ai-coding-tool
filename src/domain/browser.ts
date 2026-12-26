@@ -110,6 +110,47 @@ export type BrowserAction =
   | { kind: "click"; ref: string }
   | { kind: "type"; ref: string; text: string; submit?: boolean };
 
+export const BROWSER_KEYS = ["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] as const;
+export type BrowserKey = (typeof BROWSER_KEYS)[number];
+
+/**
+ * What a person watching the page from another screen does to it. Positions are fractions of what the
+ * page shows, from its top left. Text and keys go to whatever in the page has the keyboard.
+ */
+export type BrowserGesture =
+  | { kind: "tap"; x: number; y: number }
+  /** How far the page moves under the finger, in fractions of what it shows. */
+  | { kind: "scroll"; x: number; y: number; byX: number; byY: number }
+  | { kind: "insert"; text: string }
+  | { kind: "key"; key: BrowserKey };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isFraction = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
+/** The most screens one scroll moves. */
+const MAX_SCROLL = 20;
+const isDistance = (value: unknown): value is number => typeof value === "number" && Math.abs(value) <= MAX_SCROLL;
+const MAX_INSERTED_TEXT = 100_000;
+
+export function isBrowserGesture(value: unknown): value is BrowserGesture {
+  if (!isRecord(value)) return false;
+  switch (value.kind) {
+    case "tap": return isFraction(value.x) && isFraction(value.y);
+    case "scroll": return isFraction(value.x) && isFraction(value.y) && isDistance(value.byX) && isDistance(value.byY);
+    case "insert": return typeof value.text === "string" && value.text.length > 0 && value.text.length <= MAX_INSERTED_TEXT;
+    case "key": return BROWSER_KEYS.includes(value.key as BrowserKey);
+    default: return false;
+  }
+}
+
+/** A size in CSS pixels, for a page watched on another screen. */
+export type BrowserFit = { width: number; height: number };
+
+const isLength = (value: unknown) => Number.isInteger(value) && (value as number) >= 200 && (value as number) <= 4_000;
+
+export function isBrowserFit(value: unknown): value is BrowserFit {
+  return isRecord(value) && isLength(value.width) && isLength(value.height);
+}
+
 export type BrowserBounds = { x: number; y: number; width: number; height: number };
 
 /** A navigation the user has to answer before a run may make it. */

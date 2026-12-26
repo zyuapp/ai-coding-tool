@@ -46,3 +46,24 @@ test("a run's page never takes the panel from the page the user is reading", () 
   assert.ok(read);
   assert.equal(read.url, "https://run.example/", "a read that names no tab still finds the page the run just opened");
 });
+
+test("a page the user opens from a phone loads in its thread's dock without a prompt, and leaves the window as it was", () => {
+  const state = { ...workspace(), threads: [task("task-1"), task("task-2")], currentId: "task-1" };
+  const mine = reduce(state, { type: "browser.open", url: "https://mine.example" });
+  const opened = reduce(mine.state, { type: "browser.open", taskId: "task-1", url: "https://phone.example", newTab: true, byUser: true });
+  assert.equal(opened.state.browserApproval, null, "the user is the one asking");
+  assert.equal(dock(opened.state).tab, dock(mine.state).tab, "the panel keeps the page it was drawing");
+  assert.ok(opened.effects.some((effect) => effect.type === "browser.open" && effect.taskId === undefined), "no run is behind the load");
+  assert.ok(!opened.effects.some((effect) => effect.type === "browser.show"));
+  assert.ok(opened.state.browserOrigins.includes("https://phone.example"), "a site the user opens is one a run may read");
+});
+
+test("a shell or a side chat opened for a named thread joins that thread's dock, and the window stays where it was", () => {
+  const state = { ...workspace(), threads: [task("task-1"), task("task-2")], currentId: "task-1", lastFolder: "/code/app" };
+  const shell = reduce(state, { type: "terminal.open", taskId: "task-2" });
+  assert.equal(dock(shell.state, "task-2").terminals.length, 1);
+  assert.deepEqual([dock(shell.state, "task-2").open, dock(shell.state).terminals.length], [false, 0]);
+  const chat = reduce(shell.state, { type: "side-chat.open", taskId: "task-2", chatId: "chat-1" });
+  assert.deepEqual(chat.state.sideChats.map((item) => [item.id, item.sourceThreadId]), [["chat-1", "task-2"]]);
+  assert.deepEqual([chat.state.currentId, dock(chat.state, "task-2").open], ["task-1", false]);
+});

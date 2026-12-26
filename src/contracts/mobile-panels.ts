@@ -6,6 +6,43 @@ import type { BranchesResult } from "./git.js";
 import type { Count } from "./mobile.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import type { FileContent } from "./file-port.js";
+import { isTerminalSeen, type TerminalPage, type TerminalSeen } from "./terminal.js";
+import type { SimulatorOrientation } from "../domain/simulator.js";
+import { isBrowserFit, type BrowserFit } from "../domain/browser.js";
+
+/** What the thread's dock holds beside its conversation. */
+export type MobileDock = {
+  terminals: MobileTerminal[];
+  /** Null for a thread on a paired computer, whose pages, device and side chats stay with that computer. */
+  pages: MobilePage[] | null;
+  chats: MobileSideChat[] | null;
+  /** The device its simulator panel shows. Null until one is opened, and where the computer runs none. */
+  simulator: MobileSimulator | null;
+};
+
+/** A shell, which `terminal.input` types into and `terminal.close` ends. */
+export type MobileTerminal = { id: string; title: string; running: boolean; exitCode?: number; error?: string };
+
+/** A page in the browser panel, which `browser.gesture` touches. An empty `url` is a tab waiting for an address. */
+export type MobilePage = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error?: string };
+
+/** A conversation forked beside this one, which opens as a thread of its own and is gone once closed. */
+export type MobileSideChat = { id: string; title: string; running: boolean };
+
+/** The thread a side chat was forked beside. */
+export type MobileBeside = { id: string; title: string };
+
+export type MobileSimulator = { udid: string; name: string; ready: boolean; orientation: SimulatorOrientation; error?: string };
+
+/** What a {@link MobilePanelQuery} of kind "terminal" answers, or null once the terminal is gone. */
+export type MobileTerminalPage = TerminalPage;
+
+/** The picture a page or a device shows. `data` is a base64 image, left out when it is the one `seen` names. */
+export type MobileShot = { id: string; data?: string; width: Count; height: Count };
+
+/** The simulators this computer has, or why it runs none. */
+export type MobileSimulators = { devices: MobileDevice[]; refusal?: string };
+export type MobileDevice = { udid: string; name: string; runtime: string; running: boolean };
 
 /** How full the thread's context window is, as its engine last reported it. */
 export type MobileContext = { tokens: Count; limit: Count };
@@ -68,7 +105,19 @@ export type MobilePanelQuery =
   /** A file in the thread's folders, or one a message of the thread names. Answers {@link MobileFileContent}. */
   | { kind: "file"; taskId: string; path: string }
   /** The whole input of a tool call, by its place in the thread and when it was made. Answers {@link MobileToolInput}. */
-  | { kind: "tool-input"; taskId: string; index: Count; at: number };
+  | { kind: "tool-input"; taskId: string; index: Count; at: number }
+  /** A terminal's lines since those `seen`, answered once there are some or a moment has passed. Answers {@link MobileTerminalPage} or null. */
+  | { kind: "terminal"; terminalId: string; seen?: TerminalSeen }
+  /**
+   * What a browser tab shows. Answers {@link MobileShot}, or null for a tab with no page loaded.
+   * `fit` has the page laid out at the phone's own size, unless a run is under way in its thread or the
+   * window is showing it.
+   */
+  | { kind: "page"; tabId: string; seen?: string; fit?: BrowserFit }
+  /** What a simulator shows. Answers {@link MobileShot}. */
+  | { kind: "simulator"; udid: string; seen?: string }
+  /** Answers {@link MobileSimulators}. */
+  | { kind: "simulators" };
 
 const PANEL_QUERIES: { [Kind in MobilePanelQuery["kind"]]: (query: Record<string, unknown>) => boolean } = {
   branches: (query) => query.taskId === undefined || isString(query.taskId),
@@ -76,6 +125,10 @@ const PANEL_QUERIES: { [Kind in MobilePanelQuery["kind"]]: (query: Record<string
   attachment: (query) => isString(query.taskId) && isString(query.messageId) && isCount(query.index) && (query.preview === undefined || typeof query.preview === "boolean"),
   file: (query) => isString(query.taskId) && isString(query.path, MAX_PATH_LENGTH),
   "tool-input": (query) => isString(query.taskId) && isCount(query.index) && typeof query.at === "number",
+  terminal: (query) => isString(query.terminalId) && (query.seen === undefined || isTerminalSeen(query.seen)),
+  page: (query) => isString(query.tabId) && (query.seen === undefined || isString(query.seen)) && (query.fit === undefined || isBrowserFit(query.fit)),
+  simulator: (query) => isString(query.udid) && (query.seen === undefined || isString(query.seen)),
+  simulators: () => true,
 };
 
 export function isMobilePanelQuery(value: unknown): value is MobilePanelQuery {

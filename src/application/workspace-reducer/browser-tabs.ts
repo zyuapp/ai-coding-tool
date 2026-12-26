@@ -38,13 +38,19 @@ export function patchBrowserTab(docks: DocksEdit, owner: string, tabId: string, 
   return editDock(docks, owner, { browserTabs: dockFor(docks.view, owner).browserTabs.map((tab) => tab.id === tabId ? { ...tab, ...patch } : tab) });
 }
 
+/** Whose load it is: a run's, or the user's own in the window or from a phone. */
+type PageAsker = { run: string } | { user: "window" | "phone" };
+
 /**
  * Loads the page, in the tab named or a new one. The origin is remembered when the user is the one
  * asking, which is what lets a run reach a site the user has already signed into. Only the user's
- * own load takes the panel: a run leaves the dock on whatever tab it was showing, open or closed,
- * and its page loads parked out of sight.
+ * own load in the window takes the panel: a run, or the user on a phone, leaves the dock on whatever
+ * tab it was showing, open or closed, and the page loads parked out of sight.
  */
-export function loadBrowserPage(state: WorkspaceState, own: Pages["patch"], owner: string, url: string, tabId: string | undefined, newTab: boolean, byUser: boolean, taskId?: string): Pages {
+export function loadBrowserPage(state: WorkspaceState, own: Pages["patch"], owner: string, url: string, tabId: string | undefined, newTab: boolean, asker: PageAsker): Pages {
+  const byUser = "user" in asker;
+  const surfaces = byUser && asker.user === "window";
+  const taskId = byUser ? undefined : asker.run;
   const origin = browserOrigin(url);
   const before = current(state, own);
   const allowing = byUser && origin && !before.browserOrigins.includes(origin);
@@ -56,9 +62,9 @@ export function loadBrowserPage(state: WorkspaceState, own: Pages["patch"], owne
     patch, clearsError: true, edits: [changed], effects: effects(afterward(state, { patch, clearsError: true, edits: [changed] })),
   });
   if (target) {
-    const surfaced = byUser ? showDockTabIn(docks, owner, target.id) : docks;
+    const surfaced = surfaces ? showDockTabIn(docks, owner, target.id) : docks;
     const shown = editDock(patchBrowserTab(surfaced, owner, target.id, { url, loading: true, error: undefined }), owner, { browserTabId: target.id });
-    const navigating = byUser ? focusDockTabIn(shown, owner, target.id) : { docks: shown, effects: [] };
+    const navigating = surfaces ? focusDockTabIn(shown, owner, target.id) : { docks: shown, effects: [] };
     return settledWith(navigating.docks, (after) => [
       { type: "browser.navigate", tabId: target.id, url, ...(taskId ? { taskId } : {}) },
       ...persistView(after),
@@ -66,13 +72,13 @@ export function loadBrowserPage(state: WorkspaceState, own: Pages["patch"], owne
     ]);
   }
   const tab: BrowserTab = { id: crypto.randomUUID(), url, title: "", loading: true, canGoBack: false, canGoForward: false };
-  const surfaced = byUser ? showDockTabIn(docks, owner, tab.id) : docks;
+  const surfaced = surfaces ? showDockTabIn(docks, owner, tab.id) : docks;
   const shown = editDock(surfaced, owner, { browserTabs: [...dockFor(docks.view, owner).browserTabs, tab], browserTabId: tab.id });
-  const opened = byUser ? focusDockTabIn(shown, owner, tab.id) : { docks: shown, effects: [] };
+  const opened = surfaces ? focusDockTabIn(shown, owner, tab.id) : { docks: shown, effects: [] };
   return settledWith(opened.docks, (after) => [
     { type: "browser.open", tabId: tab.id, url, ...(taskId ? { taskId } : {}) },
     /** The panel draws one page, so a tab nobody is looking at never claims it. */
-    ...(byUser ? [{ type: "browser.show" as const, tabId: tab.id }] : []),
+    ...(surfaces ? [{ type: "browser.show" as const, tabId: tab.id }] : []),
     ...persistView(after),
     ...opened.effects,
   ]);

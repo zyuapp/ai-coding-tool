@@ -289,6 +289,12 @@ export function queueHolder(state: WorkspaceState, taskId: string | undefined): 
   return computer ? { computer, taskId: taskId ?? computer.state?.currentId ?? undefined } : null;
 }
 
+/** The paired computer whose shell this is, or undefined for one here. */
+export function terminalHolder(state: WorkspaceState, terminalId: string): PairedComputer | undefined {
+  if (holdsTerminal(state, terminalId)) return undefined;
+  return state.computers.paired.find((computer) => computer.state && holdsTerminal(computer.state, terminalId));
+}
+
 const PLACED: { [At in Exclude<CommandPlacement, "own">]: Route<PlacedCommand<At>> } = {
   local: () => LOCAL,
   thread: (state, input, active) => toward(threadHolder(state, input, active), (holder) => forwarded(holder, asHolderTakes(holder, input))),
@@ -297,7 +303,7 @@ const PLACED: { [At in Exclude<CommandPlacement, "own">]: Route<PlacedCommand<At
   /** A delayed resize or keystroke follows its shell, even after another thread is selected. */
   terminal: (state, input) => {
     if (holdsTerminal(state, input.terminalId)) return LOCAL;
-    const holder = state.computers.paired.find((computer) => computer.state && holdsTerminal(computer.state, input.terminalId));
+    const holder = terminalHolder(state, input.terminalId);
     return holder ? toward(holder, (computer) => forwarded(computer, [input])) : { kind: "refuse", message: "That terminal is no longer available." };
   },
   select: (state, input) => toward(computerOfThread(state, input.taskId), (holder) => selecting(state, holder, [{ type: "task.select", taskId: input.taskId }])),

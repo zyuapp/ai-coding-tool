@@ -20,7 +20,12 @@ extension PhoneCommand {
         case automationRunNow = "automation.run-now"
         case automationSave = "automation.save"
         case automationUpdate = "automation.update"
+        case browserCloseTab = "browser.close-tab"
         case browserDecide = "browser.decide"
+        case browserGesture = "browser.gesture"
+        case browserGo = "browser.go"
+        case browserOpen = "browser.open"
+        case browserReload = "browser.reload"
         case coordinationStopAll = "coordination.stop-all"
         case decisionAnswer = "decision.answer"
         case engineRead = "engine.read"
@@ -41,6 +46,10 @@ extension PhoneCommand {
         case runCompact = "run.compact"
         case runDecide = "run.decide"
         case runStopProcess = "run.stop-process"
+        case sideChatClose = "side-chat.close"
+        case sideChatOpen = "side-chat.open"
+        case simulatorInput = "simulator.input"
+        case simulatorOpen = "simulator.open"
         case taskArchive = "task.archive"
         case taskCheckoutBranch = "task.checkout-branch"
         case taskDismiss = "task.dismiss"
@@ -64,6 +73,11 @@ extension PhoneCommand {
         case taskSnooze = "task.snooze"
         case taskSteerQueued = "task.steer-queued"
         case taskUnsnooze = "task.unsnooze"
+        case terminalClose = "terminal.close"
+        case terminalInput = "terminal.input"
+        case terminalOpen = "terminal.open"
+        case terminalResize = "terminal.resize"
+        case terminalRestart = "terminal.restart"
         case usageDismissWarning = "usage.dismiss-warning"
         case usageRead = "usage.read"
         case viewSetAppendedSkill = "view.set-appended-skill"
@@ -82,7 +96,12 @@ extension PhoneCommand {
     static func automationRunNow(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.automationRunNow, ["taskId": taskId.map { JSONValue.string($0) }]) }
     static func automationSave(taskId: String? = nil, draft: AutomationPlan) -> PhoneCommand { PhoneCommand(.automationSave, ["taskId": taskId.map { JSONValue.string($0) }, "draft": draft.json]) }
     static func automationUpdate(taskId: String? = nil, patch: AutomationPatch) -> PhoneCommand { PhoneCommand(.automationUpdate, ["taskId": taskId.map { JSONValue.string($0) }, "patch": patch.json]) }
+    static func browserCloseTab(taskId: String? = nil, tabId: String) -> PhoneCommand { PhoneCommand(.browserCloseTab, ["taskId": taskId.map { JSONValue.string($0) }, "tabId": JSONValue.string(tabId)]) }
     static func browserDecide(taskId: String? = nil, allow: Bool, approvalId: String) -> PhoneCommand { PhoneCommand(.browserDecide, ["taskId": taskId.map { JSONValue.string($0) }, "allow": JSONValue.bool(allow), "approvalId": JSONValue.string(approvalId)]) }
+    static func browserGesture(taskId: String, tabId: String, gesture: BrowserGesture) -> PhoneCommand { PhoneCommand(.browserGesture, ["taskId": JSONValue.string(taskId), "tabId": JSONValue.string(tabId), "gesture": gesture.json]) }
+    static func browserGo(taskId: String? = nil, tabId: String? = nil, delta: Int, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.browserGo, ["taskId": taskId.map { JSONValue.string($0) }, "tabId": tabId.map { JSONValue.string($0) }, "delta": JSONValue.number(Double(delta)), "byUser": byUser.map { JSONValue.bool($0) }]) }
+    static func browserOpen(taskId: String? = nil, url: String, tabId: String? = nil, newTab: Bool? = nil, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.browserOpen, ["taskId": taskId.map { JSONValue.string($0) }, "url": JSONValue.string(url), "tabId": tabId.map { JSONValue.string($0) }, "newTab": newTab.map { JSONValue.bool($0) }, "byUser": byUser.map { JSONValue.bool($0) }]) }
+    static func browserReload(taskId: String? = nil, tabId: String? = nil, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.browserReload, ["taskId": taskId.map { JSONValue.string($0) }, "tabId": tabId.map { JSONValue.string($0) }, "byUser": byUser.map { JSONValue.bool($0) }]) }
     static func coordinationStopAll(taskId: String) -> PhoneCommand { PhoneCommand(.coordinationStopAll, ["taskId": JSONValue.string(taskId)]) }
     static func decisionAnswer(taskId: String, decisionId: String, answer: String) -> PhoneCommand { PhoneCommand(.decisionAnswer, ["taskId": JSONValue.string(taskId), "decisionId": JSONValue.string(decisionId), "answer": JSONValue.string(answer)]) }
     static func engineRead(refresh: Bool? = nil) -> PhoneCommand { PhoneCommand(.engineRead, ["refresh": refresh.map { JSONValue.bool($0) }]) }
@@ -103,6 +122,10 @@ extension PhoneCommand {
     static func runCompact(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.runCompact, ["taskId": taskId.map { JSONValue.string($0) }]) }
     static func runDecide(allow: Bool, taskId: String, runId: String, approvalId: String) -> PhoneCommand { PhoneCommand(.runDecide, ["allow": JSONValue.bool(allow), "taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "approvalId": JSONValue.string(approvalId)]) }
     static func runStopProcess(taskId: String? = nil, processId: String) -> PhoneCommand { PhoneCommand(.runStopProcess, ["taskId": taskId.map { JSONValue.string($0) }, "processId": JSONValue.string(processId)]) }
+    static func sideChatClose(chatId: String) -> PhoneCommand { PhoneCommand(.sideChatClose, ["chatId": JSONValue.string(chatId)]) }
+    static func sideChatOpen(taskId: String? = nil, chatId: String) -> PhoneCommand { PhoneCommand(.sideChatOpen, ["taskId": taskId.map { JSONValue.string($0) }, "chatId": JSONValue.string(chatId)]) }
+    static func simulatorInput(taskId: String? = nil, udid: String? = nil, input: SimulatorInput, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.simulatorInput, ["taskId": taskId.map { JSONValue.string($0) }, "udid": udid.map { JSONValue.string($0) }, "input": input.json, "byUser": byUser.map { JSONValue.bool($0) }]) }
+    static func simulatorOpen(taskId: String? = nil, device: String? = nil, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.simulatorOpen, ["taskId": taskId.map { JSONValue.string($0) }, "device": device.map { JSONValue.string($0) }, "byUser": byUser.map { JSONValue.bool($0) }]) }
     static func taskArchive(taskId: String) -> PhoneCommand { PhoneCommand(.taskArchive, ["taskId": JSONValue.string(taskId)]) }
     static func taskCheckoutBranch(taskId: String? = nil, branch: String, create: Bool? = nil) -> PhoneCommand { PhoneCommand(.taskCheckoutBranch, ["taskId": taskId.map { JSONValue.string($0) }, "branch": JSONValue.string(branch), "create": create.map { JSONValue.bool($0) }]) }
     static func taskDismiss(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.taskDismiss, ["taskId": taskId.map { JSONValue.string($0) }]) }
@@ -126,6 +149,11 @@ extension PhoneCommand {
     static func taskSnooze(taskId: String, hours: Int) -> PhoneCommand { PhoneCommand(.taskSnooze, ["taskId": JSONValue.string(taskId), "hours": JSONValue.number(Double(hours))]) }
     static func taskSteerQueued(taskId: String? = nil, messageId: String) -> PhoneCommand { PhoneCommand(.taskSteerQueued, ["taskId": taskId.map { JSONValue.string($0) }, "messageId": JSONValue.string(messageId)]) }
     static func taskUnsnooze(taskId: String) -> PhoneCommand { PhoneCommand(.taskUnsnooze, ["taskId": JSONValue.string(taskId)]) }
+    static func terminalClose(terminalId: String) -> PhoneCommand { PhoneCommand(.terminalClose, ["terminalId": JSONValue.string(terminalId)]) }
+    static func terminalInput(terminalId: String, data: String) -> PhoneCommand { PhoneCommand(.terminalInput, ["terminalId": JSONValue.string(terminalId), "data": JSONValue.string(data)]) }
+    static func terminalOpen(taskId: String? = nil, cwd: String? = nil) -> PhoneCommand { PhoneCommand(.terminalOpen, ["taskId": taskId.map { JSONValue.string($0) }, "cwd": cwd.map { JSONValue.string($0) }]) }
+    static func terminalResize(terminalId: String, cols: Int, rows: Int) -> PhoneCommand { PhoneCommand(.terminalResize, ["terminalId": JSONValue.string(terminalId), "cols": JSONValue.number(Double(cols)), "rows": JSONValue.number(Double(rows))]) }
+    static func terminalRestart(terminalId: String) -> PhoneCommand { PhoneCommand(.terminalRestart, ["terminalId": JSONValue.string(terminalId)]) }
     static func usageDismissWarning(warning: String) -> PhoneCommand { PhoneCommand(.usageDismissWarning, ["warning": JSONValue.string(warning)]) }
     static func usageRead() -> PhoneCommand { PhoneCommand(.usageRead) }
     static func viewSetAppendedSkill(engine: String, name: String, on: Bool) -> PhoneCommand { PhoneCommand(.viewSetAppendedSkill, ["engine": JSONValue.string(engine), "name": JSONValue.string(name), "on": JSONValue.bool(on)]) }

@@ -193,6 +193,7 @@ const fileStub: Stub<FilePort> = {
   downloadImage: async () => undefined,
   saveFile: async (name) => `/tmp/aicodingtool-attachments/files/${name}`,
   readSentImage: async () => ({ data: "iVBORw0KGgo=", contentType: "image/png" }),
+  phoneShot: async ({ width, height }) => ({ id: "shot", data: "iVBORw0KGgo=", width, height }),
   readFile: async (_roots, file) => ({ status: "text", path: file, text: "", truncated: false }),
   pathForFile: () => "",
   describeFiles: async () => [],
@@ -241,6 +242,8 @@ const browserStub = ({ browserCalls, heard }: Recorded): Stub<BrowserPort> => ({
     browserCalls.push(["read", tabId, textLimit, timeoutMs]);
     return { tabId, url: "https://example.com/", title: "Example", loading: false, text: "Hello", elements: [{ ref: "1", role: "button", name: "Go" }] };
   },
+  fitBrowserPage: async () => {},
+  gestureInBrowser: async (tabId, gesture) => { browserCalls.push(["gesture", tabId, gesture]); },
   inspectBrowserPage: engineDesktopStub.inspectBrowserPage,
   captureBrowserPage: async (tabId, fullPage, timeoutMs) => { browserCalls.push(["capture", tabId, fullPage, timeoutMs]); return { tabId, url: "https://example.com/", title: "Example", path: "/tmp/shot.png", width: 1_200, height: 800 }; },
   clearBrowserData: async () => { browserCalls.push(["clear"]); },
@@ -283,6 +286,7 @@ const terminalStub = ({ terminalCalls, heard }: Recorded): Stub<TerminalPort> =>
   writeTerminal: async (terminalId, data) => { terminalCalls.push(["write", terminalId, data]); },
   resizeTerminal: async (terminalId, cols, rows) => { terminalCalls.push(["resize", terminalId, cols, rows]); },
   closeTerminal: async (terminalId) => { terminalCalls.push(["close", terminalId]); },
+  terminalPage: async () => null,
   readTerminal: async (terminalId, options) => {
     terminalCalls.push(["read", terminalId, options]);
     return { lines: ["ready in 412 ms"], omitted: 0 };

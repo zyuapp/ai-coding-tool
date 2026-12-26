@@ -30,6 +30,8 @@ export const browserHost = {
 
     "browser.act": (effect, host) => reportFailure(host, host.desktop.actInBrowser(effect.tabId, effect.action, effect.taskId)),
 
+    "browser.gesture": (effect, host) => reportFailure(host, host.desktop.gestureInBrowser(effect.tabId, effect.gesture)),
+
     "browser.clear-data": (_effect, host) => reportFailure(host, host.desktop.clearBrowserData()),
 
     "focus-browser": (effect, host) => reportFailure(host, host.desktop.focusBrowserTab(effect.tabId)),

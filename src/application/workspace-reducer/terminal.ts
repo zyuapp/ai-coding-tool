@@ -4,6 +4,7 @@ import { TERMINAL_FOLDER_ERROR } from "./errors.js";
 import type { SliceTransition } from "./slice.js";
 import type { WorkspaceInput } from "./types.js";
 import { currentFolder, dockFor, dockOwner, dockTabAfterClosing, ownerOfTerminal, type WorkspaceState } from "../workspace-state.js";
+import { threadWorkspaceRoot } from "../thread-location.js";
 import { terminalTitle, type TerminalSession, type TerminalUpdate } from "../../domain/terminal.js";
 
 export const TERMINAL_INPUTS = [
@@ -27,17 +28,21 @@ type Own = Record<never, never>;
 export function reduceTerminal(state: WorkspaceState, input: TerminalInput): SliceTransition<Own> {
   switch (input.type) {
     case "terminal.open": {
-      const owner = dockOwner(state);
-      const cwd = input.cwd ?? currentFolder(state);
+      const owner = dockOwner(state, input.taskId);
+      const cwd = input.cwd ?? (input.taskId === undefined ? currentFolder(state) : threadWorkspaceRoot(state, state.threads.find((thread) => thread.id === input.taskId)) ?? state.lastFolder);
       if (!cwd) return { refusal: TERMINAL_FOLDER_ERROR };
       const terminal: TerminalSession = {
         id: crypto.randomUUID(),
         title: terminalTitle(cwd),
         cwd,
-        taskId: state.currentId,
+        taskId: input.taskId ?? state.currentId,
         status: "running",
       };
       const dock = dockFor(state, owner);
+      if (input.taskId !== undefined) {
+        const added = editDock(docksOf(state), owner, { terminals: [...dock.terminals, terminal], terminalId: dock.terminalId ?? terminal.id });
+        return { clearsError: true, edits: [added], effects: [{ type: "terminal.start", terminalId: terminal.id, cwd }] };
+      }
       const opened = editDock(docksOf(state), owner, {
         open: true,
         tab: terminal.id,

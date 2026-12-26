@@ -7,10 +7,10 @@ import type { WorkspaceEffect, WorkspaceInput } from "./types.js";
 import { browserTarget, dockFor, dockOwner, ownerOfBrowserTab, type WorkspaceState } from "../workspace-state.js";
 import { browserOrigin, browserUrl } from "../../domain/browser.js";
 import type { BrowserPageEvent } from "../../contracts/ipc.js";
-import type { BrowserAction, BrowserPermissions } from "../../domain/browser.js";
+import type { BrowserAction, BrowserGesture, BrowserPermissions } from "../../domain/browser.js";
 
 export const BROWSER_INPUTS = [
-  "browser.open", "browser.new-tab", "browser.decide", "browser.select-tab", "browser.close-tab", "browser.go", "browser.reload", "browser.act",
+  "browser.open", "browser.new-tab", "browser.decide", "browser.select-tab", "browser.close-tab", "browser.go", "browser.reload", "browser.act", "browser.gesture",
   "browser.forget-origin", "browser.clear-data", "browser.updated"
 ] as const;
 type BrowserInput = Extract<WorkspaceInput, { type: (typeof BROWSER_INPUTS)[number] }>;
@@ -26,6 +26,7 @@ export type BrowserEffect =
   | { type: "browser.history"; taskId?: string; tabId: string; delta: -1 | 1 }
   | { type: "browser.reload"; taskId?: string; tabId: string }
   | { type: "browser.act"; taskId?: string; tabId: string; action: BrowserAction }
+  | { type: "browser.gesture"; tabId: string; gesture: BrowserGesture }
   | { type: "browser.close"; tabId: string }
   /** Which tab the panel shows. Where it shows is the panel's own to report. */
   | { type: "browser.show"; tabId: string | null }
@@ -46,9 +47,9 @@ export function reduceBrowser(state: WorkspaceState, input: BrowserInput): Slice
       const owner = dockOwner(state, input.taskId);
       const url = browserUrl(input.url);
       if (!url) return { refusal: BROWSER_URL_ERROR };
-      const byUser = input.taskId === undefined;
-      if (!byUser && !browserAllowed(state, input.taskId!, url)) return askToBrowse(state, owner, url, input.taskId!, input.tabId, input.newTab === true);
-      return loadBrowserPage(state, undefined, owner, url, input.tabId, input.newTab === true, byUser, input.taskId);
+      const run = input.byUser ? undefined : input.taskId;
+      if (run !== undefined && !browserAllowed(state, run, url)) return askToBrowse(state, owner, url, run, input.tabId, input.newTab === true);
+      return loadBrowserPage(state, undefined, owner, url, input.tabId, input.newTab === true, run !== undefined ? { run } : { user: input.taskId === undefined ? "window" : "phone" });
     }
 
     case "browser.new-tab":
@@ -62,7 +63,7 @@ export function reduceBrowser(state: WorkspaceState, input: BrowserInput): Slice
       if (!input.allow) return closeBrowserTab(state, { browserApproval: null }, owner, approval.tabId, { onlyIfBlank: true });
       const origin = browserOrigin(approval.url);
       const allowed = origin ? { browserOrigins: [...state.browserOrigins, origin] } : undefined;
-      return loadBrowserPage(state, allowed, owner, approval.url, approval.tabId, approval.tabId === undefined, false, approval.taskId);
+      return loadBrowserPage(state, allowed, owner, approval.url, approval.tabId, approval.tabId === undefined, { run: approval.taskId });
     }
 
     case "browser.select-tab": {
@@ -77,14 +78,17 @@ export function reduceBrowser(state: WorkspaceState, input: BrowserInput): Slice
 
     case "browser.go":
     case "browser.reload":
-    case "browser.act": {
+    case "browser.act":
+    case "browser.gesture": {
       const owner = (input.tabId ? ownerOfBrowserTab(state, input.tabId) : undefined) ?? dockOwner(state, input.taskId);
       const target = browserTarget(dockFor(state, owner), input.tabId);
       if (!target) return { refusal: BROWSER_TAB_ERROR };
-      if (input.type === "browser.act") return { effects: [{ type: "browser.act", tabId: target.id, action: input.action, taskId: input.taskId }] };
+      if (input.type === "browser.gesture") return { effects: [{ type: "browser.gesture", tabId: target.id, gesture: input.gesture }] };
+      const taskId = input.type !== "browser.act" && input.byUser ? undefined : input.taskId;
+      if (input.type === "browser.act") return { effects: [{ type: "browser.act", tabId: target.id, action: input.action, taskId }] };
       const effect: WorkspaceEffect = input.type === "browser.go"
-        ? { type: "browser.history", tabId: target.id, delta: input.delta, taskId: input.taskId }
-        : { type: "browser.reload", tabId: target.id, taskId: input.taskId };
+        ? { type: "browser.history", tabId: target.id, delta: input.delta, taskId }
+        : { type: "browser.reload", tabId: target.id, taskId };
       return { edits: [patchBrowserTab(docksOf(state), owner, target.id, { loading: true, error: undefined })], effects: [effect] };
     }
 

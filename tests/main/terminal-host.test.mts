@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test, afterAll, beforeAll } from "vitest";
-import { closeTerminal, readTerminal, startTerminal, startTerminalHost, stopTerminalHost, terminalSnapshot, readTerminalOutput, resizeTerminal, writeTerminal } from "../../src/main/terminal-host.ts";
+import { closeTerminal, readTerminal, readTerminalPage, startTerminal, startTerminalHost, stopTerminalHost, terminalSnapshot, readTerminalOutput, resizeTerminal, writeTerminal } from "../../src/main/terminal-host.ts";
 import type { TerminalDataEvent, TerminalText } from "../../src/contracts/ipc.ts";
+import type { TerminalPage } from "../../src/contracts/terminal.ts";
 import type { TerminalUpdate } from "../../src/domain/terminal.ts";
 import { Terminal } from "@xterm/headless";
 
@@ -224,4 +225,30 @@ test("remote reads wait for output, recover resized screens, and settle when a s
   assert.equal(await closing, null);
   assert.throws(() => resizeTerminal("remote", Infinity, -1), /Invalid terminal size/);
   assert.throws(() => writeTerminal("remote", "x".repeat(65_537)), /Invalid terminal input/);
+});
+
+test("a viewer that keeps what it read and adds each page holds the lines the screen does", async (t) => {
+  host();
+  t.onTestFinished(() => stopTerminalHost());
+  startTerminal("paged", process.cwd());
+  let seen: TerminalPage | undefined;
+  let held: string[] = [];
+  const read = async () => {
+    const page = await readTerminalPage("paged", seen);
+    assert.ok(page);
+    held = [...(page.reset ? Array.from({ length: page.from }, () => "") : held.slice(0, page.from)), ...page.lines.map((line) => line.map((run) => run.text).join(""))];
+    seen = page;
+    return page;
+  };
+  const shows = (text: string) => until(async () => { await read(); return held.some((line) => line.trim() === text); }, text);
+  writeTerminal("paged", "printf '\\033[31mred-%s\\033[0m\\n' one\r");
+  await shows("red-one");
+  assert.ok(seen?.lines.some((line) => line.some((run) => run.ink === "1" && run.text === "red-one")));
+  writeTerminal("paged", "i=0; while [ $i -lt 60 ]; do echo row-$i; i=$((i+1)); done; echo row-end\r");
+  await shows("row-end");
+  assert.ok(held.includes("row-0") && held.includes("red-one"), "lines that scrolled away between two reads still arrive");
+  assert.equal((await read()).reset, false);
+  writeTerminal("paged", "printf '\\033[3J\\033[2J\\033[H'; i=0; while [ $i -lt 90 ]; do echo new-$i; i=$((i+1)); done; echo new-end\r");
+  await shows("new-end");
+  assert.ok(!held.includes("row-0") && held.includes("new-0"), "a wiped history takes the lines a viewer held with it");
 });

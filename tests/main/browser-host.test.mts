@@ -158,6 +158,26 @@ test("screenshot capture discards changed documents and preserves authorized cap
   await assert.rejects(browser.capturePage(id, false, 0, "task"), /approval/);
 });
 
+test("a touch and a capture take turns, so neither lets go of the page under the other", async () => {
+  const { id, view } = page();
+  let attached = false;
+  const sent: string[] = [];
+  const bytes = Buffer.alloc(24);
+  Reflect.set(view.webContents, "debugger", {
+    isAttached: () => attached,
+    attach: () => { attached = true; },
+    detach: () => { attached = false; },
+    sendCommand: async (name: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      assert.equal(attached, true, `${name} reached a page nobody holds`);
+      sent.push(name);
+      return name === "Page.getLayoutMetrics" ? { cssContentSize: { width: 100, height: 50 }, cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: 100, clientHeight: 50 } } : { data: bytes.toString("base64") };
+    },
+  });
+  await Promise.all([browser.capturePage(id, false, 0), browser.gesture(id, { kind: "insert", text: "hi" })]);
+  assert.deepEqual(sent, ["Page.getLayoutMetrics", "Input.insertText", "Page.getLayoutMetrics", "Page.captureScreenshot"]);
+  assert.equal(attached, false);
+});
 
 test("approved agent popups retain navigation enforcement and autonomous popups remain usable", () => {
   const { id, view } = page("https://allowed.example/", "task");

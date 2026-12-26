@@ -178,8 +178,8 @@ export function reduceSimulator(state: WorkspaceState, input: SimulatorInput): S
       if (!udid) return refused(SIMULATOR_NOT_OPEN);
       const target = device(sim, udid);
       /** A person's pointer over a device still starting goes nowhere; a run is told why. */
-      if (target && target.state !== "booted") return input.taskId ? refused(SIMULATOR_STARTING) : {};
-      if (input.taskId === undefined) return { effects: [{ type: "simulator.input", udid, input: input.input }] };
+      if (target && target.state !== "booted") return input.taskId !== undefined ? refused(SIMULATOR_STARTING) : {};
+      if (input.taskId === undefined || input.byUser) return { effects: [{ type: "simulator.input", udid, input: input.input }] };
       const seq = (sim.simulator.driver?.seq ?? 0) + 1;
       const driver = { taskId: input.taskId, udid, seq };
       return { patch: withSimulator(sim, { driver }), effects: [{ type: "simulator.input", udid, input: input.input, taskId: input.taskId, seq }] };

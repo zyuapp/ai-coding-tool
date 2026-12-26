@@ -1,11 +1,16 @@
 import Foundation
 import Observation
 
-/// Where the phone is past the thread list: the thread it has open, or that thread's changes.
+/// Where the phone is past the thread list: the thread it has open, or one of that thread's panels.
 enum Route: Hashable {
     case thread
     case changes
+    case terminal
+    case browser
+    case simulator
     case archived
+
+    var panel: Bool { self != .thread && self != .archived }
 }
 
 /// A thread the phone has asked the computer to open: what to show meanwhile, what it waits for, and the commands that asked.
@@ -56,8 +61,8 @@ final class PhoneModel {
     private(set) var refilled: (id: UUID, key: String, focus: Bool)?
 
     @ObservationIgnored private let storage: PhoneStorage
-    /// The thread whose changes the changes screen shows.
-    @ObservationIgnored private var changesOf: String?
+    /// The thread whose panel is on screen.
+    @ObservationIgnored private var panelOf: String?
     @ObservationIgnored private var updatesChecked: (origin: URL?, at: Date)?
     @ObservationIgnored private var usageRead: (origin: URL?, at: Date)?
     /// Each "/" menu read, by computer, checkout and engine: empty when the computer had none to give.
@@ -110,6 +115,7 @@ final class PhoneModel {
         thread.goal = nil
         thread.members = nil
         thread.background = nil
+        thread.dock = nil
         thread.queued = []
         if let row = view.groups.lazy.flatMap(\.threads).first(where: { $0.id == want }) { thread.status = row.status }
         return thread
@@ -222,14 +228,30 @@ final class PhoneModel {
         reasked = nil
     }
 
-    func enterChanges() {
-        changesOf = view.thread?.id
-        if path.last != .changes { path.append(.changes) }
+    func enter(_ panel: Route) {
+        panelOf = view.thread?.id
+        if path.last != panel { path.append(panel) }
     }
 
-    /// The changes screen belongs to one thread; when the computer moves on, so does the phone.
+    /// A panel belongs to one thread; when the computer moves on, so does the phone.
     func threadMoved() {
-        if path.last == .changes, view.thread?.id != changesOf { path.removeLast() }
+        if path.last?.panel == true, view.thread?.id != panelOf { path.removeLast() }
+    }
+
+    // MARK: Side chats
+
+    /// Forks a conversation beside the open thread and opens it.
+    func startSideChat() {
+        guard let thread = view.thread else { return }
+        let chatId = UUID().uuidString.lowercased()
+        request(Opening(title: "Side chat", project: thread.projectName, want: chatId, was: current, commands: [.sideChatOpen(taskId: thread.id, chatId: chatId), .select(chatId)]))
+    }
+
+    /// Ends the side chat on screen, which goes for good, and returns to the thread it was forked beside.
+    func closeSideChat() {
+        guard let chat = view.thread, let source = chat.beside else { return }
+        openThread(source.id, title: source.title, project: chat.projectName)
+        send(.sideChatClose(chatId: chat.id))
     }
 
     // MARK: Updates

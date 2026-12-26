@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { MAX_MESSAGE_IMAGES, isMessageImageReference } from "../domain/message-artifacts.js";
+import type { MobileShot } from "../contracts/mobile-panels.js";
 import { MAX_IMAGE_BYTES, readImageFile } from "./image-files.js";
 
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
@@ -13,6 +14,7 @@ type MessageImageStore = {
   directory: string;
   thumbnail: (bytes: Buffer) => Buffer | null;
   lighten?: (thumbnail: Buffer) => Buffer | null;
+  shot?: (picture: Buffer) => Buffer;
 };
 
 let store: MessageImageStore | null = null;
@@ -96,6 +98,13 @@ export function messageThumbnail(image: { bytes: Buffer; contentType: string }):
 export function phonePreview(image: { bytes: Buffer; contentType: string }): { bytes: Buffer; contentType: string } {
   const light = configured().lighten?.(image.bytes);
   return light ? { bytes: light, contentType: "image/jpeg" } : image;
+}
+
+/** A picture this app took of a page or a device, as a phone is sent it. Its bytes are left out when it is the one `seen` names. */
+export async function phoneShot(picture: { path: string; width: number; height: number }, seen?: string): Promise<MobileShot> {
+  const bytes = await readFile(picture.path);
+  const id = createHash("sha256").update(bytes).digest("base64url");
+  return { id, width: picture.width, height: picture.height, ...(id === seen ? {} : { data: (configured().shot?.(bytes) ?? bytes).toString("base64") }) };
 }
 
 /** Validate transferred originals before retaining them under the same snapshot key. */

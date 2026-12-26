@@ -15,11 +15,12 @@ export const SIDE_CHAT_INPUTS = ["side-chat.open", "side-chat.close"] as const;
 
 export function reduceSideChats(state: WorkspaceState, input: Extract<WorkspaceInput, { type: (typeof SIDE_CHAT_INPUTS)[number] }>): SliceTransition<SideChatsState> {
   if (input.type === "side-chat.close") return sideChatClosed(state, input.chatId);
-  const source = state.threads.find((thread) => thread.id === state.currentId);
-  if (!source) return {};
+  const source = state.threads.find((thread) => thread.id === (input.taskId ?? state.currentId));
+  if (!source || state.threads.some((thread) => thread.id === input.chatId)) return {};
   const sequence = state.sideChatSequence + 1;
   const thread = sideChatThread(source, input.chatId, `Chat ${sequence}`, now());
-  const shown = focusDockTabIn(showDockTabIn(docksOf(state), source.id, input.chatId), source.id, input.chatId);
+  const docks = docksOf(state);
+  const shown = input.taskId !== undefined ? { docks, effects: [] } : focusDockTabIn(showDockTabIn(docks, source.id, input.chatId), source.id, input.chatId);
   return {
     patch: { sideChats: [...state.sideChats, { id: input.chatId, sourceThreadId: source.id, error: null }], sideChatSequence: sequence },
     edits: [addedIn(threadsOf(state), thread), shown.docks],

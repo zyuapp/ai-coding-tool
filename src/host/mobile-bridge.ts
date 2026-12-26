@@ -20,6 +20,9 @@ import { drainingQueued, editableQueued, QUEUED_SENT } from "../application/stat
 import { REMOTE_UNSUPPORTED } from "../contracts/computer-capabilities.js";
 import { errorMessage } from "../contracts/errors.js";
 import type { EffectHandlers, EffectHost } from "./effect-host.js";
+import { terminalHolder } from "../application/computers.js";
+import { ownerOfBrowserTab } from "../application/workspace-dock.js";
+import type { MobileSimulators } from "../contracts/mobile-panels.js";
 import type { HostModule } from "./host-module.js";
 import type { RuntimeSubscriptionHost } from "./runtime-subscriptions.js";
 
@@ -33,7 +36,7 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "captureBrowserPage" | "fitBrowserPage" | "captureSimulator" | "listSimulators" | "phoneShot">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -79,6 +82,10 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
   if (query.kind === "attachment") return sentImage(host, reader, query);
   if (query.kind === "file") return threadFile(host, reader, query);
   if (query.kind === "tool-input") return toolInput(host, query);
+  if (query.kind === "terminal") return reader.terminalPage(query.terminalId, query.seen, terminalHolder(host.state(), query.terminalId)?.id);
+  if (query.kind === "page") return pageShot(host, reader, query);
+  if (query.kind === "simulator") return reader.phoneShot(await reader.captureSimulator(query.udid), query.seen);
+  if (query.kind === "simulators") return simulators(reader);
   if (query.kind === "commands") return composerCommands(host, reader, query.taskId, phone);
   if (query.kind === "branches" && query.taskId === undefined) {
     const draft = phoneSight(host.state(), { open: null, draft: phone.draft });
@@ -165,6 +172,25 @@ async function toolInput(host: MobileBridgeHost, query: Extract<MobileQuery, { k
   const message = thread.messages[query.index];
   if (message?.kind !== "tool" || message.at !== query.at) throw new Error("That step is no longer in the thread.");
   return { text: message.detail ?? "" };
+}
+
+/** How long a page still loading may take before it is drawn as it stands. */
+const PAGE_SETTLE_MS = 400;
+
+async function pageShot(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "page" }>) {
+  const owner = ownerOfBrowserTab(host.state(), query.tabId);
+  if (!owner) return null;
+  await reader.fitBrowserPage(query.tabId, host.state().activeRuns[owner] ? undefined : query.fit);
+  const shot = await reader.captureBrowserPage(query.tabId, false, PAGE_SETTLE_MS);
+  return shot && reader.phoneShot(shot, query.seen);
+}
+
+async function simulators(reader: MobileBridgeReader): Promise<MobileSimulators> {
+  const { availability, devices } = await reader.listSimulators();
+  return {
+    devices: devices.map(({ udid, name, runtime, state }) => ({ udid, name, runtime, running: state === "booted" })),
+    ...(availability.status === "unsupported" ? { refusal: availability.reason } : {}),
+  };
 }
 
 /**
@@ -383,10 +409,8 @@ function placeOf(command: Extract<AppCommand, { type: "task.send" }>): ThreadSta
   };
 }
 
-/** The thread a phone lands on when it asks for one: a side chat's own thread, or the coordinator a thread here works under. */
+/** The thread a phone lands on when it asks for one: a side chat itself, or the coordinator a thread here works under. */
 function landing(state: WorkspaceState, taskId: string): string {
-  const chat = state.sideChats.find((item) => item.id === taskId);
-  if (chat) return chat.sourceThreadId;
   return coordinatorOf(state.threads, state.threads.find((thread) => thread.id === taskId))?.id ?? taskId;
 }
 

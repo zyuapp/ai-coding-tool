@@ -4,9 +4,11 @@ import type { Terminal } from "@xterm/headless";
 import type { TerminalDataEvent, TerminalReadOptions, TerminalScreenSnapshot, TerminalText } from "../contracts/ipc.js";
 import { serializeTerminal } from "./terminal-snapshot.js";
 import { terminalLineLimit, terminalTitle, withinReadBudget, type TerminalUpdate } from "../domain/terminal.js";
-import { isTerminalDimension, MAX_TERMINAL_INPUT, type TerminalOutputRead } from "../contracts/terminal.js";
+import { isTerminalDimension, MAX_TERMINAL_INPUT, type TerminalOutputRead, type TerminalPage, type TerminalSeen } from "../contracts/terminal.js";
+import { terminalPage } from "./terminal-page.js";
 import { TerminalOutputBuffer } from "./terminal-output-buffer.js";
 import type { TerminalPort } from "../contracts/terminal-port.js";
+import type { ComputerReads } from "./computer-queries.js";
 import type { DesktopEvents } from "./desktop-events.js";
 import type { WindowCapability } from "./window-capability.js";
 
@@ -25,6 +27,10 @@ const MAX_FLUSH_BYTES = 512 * 1024;
 const SCROLLBACK_LINES = 5_000;
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;
+/** The private mode a program shows and hides its cursor by. */
+const CURSOR_MODE = 25;
+/** The erase a program asks for to drop what has scrolled away. */
+const WIPE_HISTORY = 3;
 
 type Session = {
   id: string;
@@ -36,7 +42,11 @@ type Session = {
   timer: NodeJS.Timeout | null;
   sequence: number;
   output: TerminalOutputBuffer | null;
-  snapshotReaders: Set<(snapshot: TerminalScreenSnapshot | null) => void>;
+  /** Reads waiting for the screen to catch up, each told when the terminal closes first. */
+  readers: Set<() => void>;
+  cursorHidden: boolean;
+  /** The sequence by which the program last wiped the history, which numbers its lines anew. */
+  wipedAt: number;
 };
 
 const sessions = new Map<string, Session>();
@@ -113,8 +123,17 @@ export function startTerminal(terminalId: string, cwd: string) {
     return;
   }
   const screen = new loaded.xterm.Terminal({ cols: DEFAULT_COLS, rows: DEFAULT_ROWS, scrollback: SCROLLBACK_LINES, allowProposedApi: true });
-  const session: Session = { id: terminalId, cwd, pty: null, screen, pending: "", timer: null, sequence: 0, output: null, snapshotReaders: new Set() };
+  const session: Session = { id: terminalId, cwd, pty: null, screen, pending: "", timer: null, sequence: 0, output: null, readers: new Set(), cursorHidden: false, wipedAt: 0 };
   sessions.set(terminalId, session);
+  for (const final of ["h", "l"]) {
+    screen.parser.registerCsiHandler({ prefix: "?", final }, (params) => {
+      if (params.includes(CURSOR_MODE)) session.cursorHidden = final === "l";
+      return false;
+    });
+  }
+  const wiped = () => { session.wipedAt = session.sequence; return false; };
+  screen.parser.registerCsiHandler({ final: "J" }, (params) => params[0] === WIPE_HISTORY && wiped());
+  screen.parser.registerEscHandler({ final: "c" }, wiped);
   screen.onTitleChange((title) => publishUpdate({ terminalId, title: title || terminalTitle(cwd) }));
   const { file, args } = shellCommand();
   try {
@@ -161,26 +180,41 @@ export function closeTerminal(terminalId: string) {
   if (!session) return;
   sessions.delete(terminalId);
   session.output?.wake();
-  for (const resolve of session.snapshotReaders) resolve(null);
-  session.snapshotReaders.clear();
+  for (const gone of session.readers) gone();
+  session.readers.clear();
   if (session.timer) clearTimeout(session.timer);
   session.pty?.kill();
   session.screen.dispose();
 }
 
-export function terminalSnapshot(terminalId: string): Promise<TerminalScreenSnapshot | null> {
-  const session = sessions.get(terminalId);
-  if (!session) return Promise.resolve(null);
+/** Reads the screen as soon as it holds everything printed so far. Null when the terminal closes first. */
+function drawn<T>(session: Session, read: (sequence: number) => T): Promise<T | null> {
   flush(session);
   const sequence = session.sequence;
   return new Promise((resolve) => {
-    session.snapshotReaders.add(resolve);
+    const gone = () => resolve(null);
+    session.readers.add(gone);
     session.screen.write("", () => {
-      session.snapshotReaders.delete(resolve);
-      if (sessions.get(terminalId) !== session) { resolve(null); return; }
-      resolve({ sequence, cols: session.screen.cols, rows: session.screen.rows, data: serializeTerminal(session.screen) });
+      session.readers.delete(gone);
+      resolve(sessions.get(session.id) === session ? read(sequence) : null);
     });
   });
+}
+
+export async function terminalSnapshot(terminalId: string): Promise<TerminalScreenSnapshot | null> {
+  const session = sessions.get(terminalId);
+  if (!session) return null;
+  return drawn(session, (sequence) => ({ sequence, cols: session.screen.cols, rows: session.screen.rows, data: serializeTerminal(session.screen) }));
+}
+
+/** The lines a viewer has yet to see, waiting a moment for some when it has seen them all. */
+export async function readTerminalPage(terminalId: string, seen?: TerminalSeen): Promise<TerminalPage | null> {
+  const session = sessions.get(terminalId);
+  if (!session) return null;
+  session.output ??= new TerminalOutputBuffer();
+  if (seen?.sequence === session.sequence) await session.output.wait();
+  if (sessions.get(terminalId) !== session) return null;
+  return drawn(session, (sequence) => terminalPage(session.screen, sequence, session.cursorHidden, seen && seen.sequence >= session.wipedAt && seen.sequence <= sequence ? seen : undefined));
 }
 
 /** Only new bytes cross the paired connection. Missed output is recovered from the host's screen. */
@@ -242,13 +276,14 @@ export async function readTerminal(terminalId: string, options: TerminalReadOpti
 }
 
 /** The terminal panel's shells, which run wherever the runtime does. */
-export function terminalDesktop(events: DesktopEvents): TerminalPort["runtime"] {
+export function terminalDesktop(events: DesktopEvents, reads: ComputerReads): TerminalPort["runtime"] {
   return {
     startTerminal: async (terminalId, options) => startTerminal(terminalId, options.cwd),
     writeTerminal: async (terminalId, data) => writeTerminal(terminalId, data),
     resizeTerminal: async (terminalId, cols, rows) => resizeTerminal(terminalId, cols, rows),
     closeTerminal: async (terminalId) => closeTerminal(terminalId),
     readTerminal: (terminalId, options) => readTerminal(terminalId, { lines: terminalLineLimit(options.lines), ...(options.match ? { match: options.match } : {}) }),
+    terminalPage: (terminalId, seen, computerId) => reads.read({ kind: "terminal-page", terminalId, ...(seen ? { seen } : {}) }, { computer: computerId }),
     onTerminalEvent: (listener) => events.on("terminal:event", listener),
   };
 }

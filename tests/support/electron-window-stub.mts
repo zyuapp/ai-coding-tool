@@ -36,6 +36,7 @@ export class FakeWebContentsView {
     navigationHistory: { canGoBack: () => false, canGoForward: () => false, goBack() {}, goForward() {} },
     async loadURL() {},
     executeJavaScript: async (_script: string): Promise<unknown> => "",
+    setBackgroundThrottling() {},
   };
   constructor(options: unknown) { this.options = options; }
   setBounds(bounds: BrowserBounds) { this.bounds = bounds; }

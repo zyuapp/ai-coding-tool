@@ -15,7 +15,7 @@ import { readAttachmentContext, savedAttachmentPath, writeAttachment } from "./a
 import { cliStatus, installCli, uninstallCli } from "./cli-install.js";
 import type { ComputerReads } from "./computer-queries.js";
 import type { DesktopEvents } from "./desktop-events.js";
-import { messageThumbnail, phonePreview, preserveMessageImages } from "./message-image-store.js";
+import { messageThumbnail, phonePreview, phoneShot, preserveMessageImages } from "./message-image-store.js";
 import type { RunBridge } from "./run-host.js";
 import { readThreadFile, saveSentFile } from "./thread-files.js";
 import { terminalDesktop } from "./terminal-host.js";
@@ -148,6 +148,7 @@ function storeDesktop(host: ServiceDesktopHost) {
       const { bytes, contentType: sent } = preview ? phonePreview(messageThumbnail(original)) : original;
       return { data: bytes.toString("base64"), contentType: sent };
     },
+    phoneShot: (picture, seen) => phoneShot(picture, seen),
     readFile: (roots, file, anywhere) => readThreadFile(roots, file, anywhere),
     suggestTaskTitle: async (text, attachments, engine, model) => {
       const images = attachments.map((item) => savedAttachmentPath(item)).filter((file): file is string => file !== null);
@@ -179,5 +180,5 @@ function storeDesktop(host: ServiceDesktopHost) {
 
 /** What every host answers the runtime with, in the process that owns the services. */
 export function serviceDesktop(host: ServiceDesktopHost) {
-  return { ...workspaceDesktop(host), ...storeDesktop(host), ...terminalDesktop(host.events), ...automationDesktop(host) };
+  return { ...workspaceDesktop(host), ...storeDesktop(host), ...terminalDesktop(host.events, host.reads), ...automationDesktop(host) };
 }

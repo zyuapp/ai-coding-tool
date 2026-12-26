@@ -6,12 +6,12 @@ import type { WorkspaceState } from "../application/workspace-state.js";
 import { isComputerQuery, type ComputerQuery, type ComputerThreadQuery } from "../contracts/computers.js";
 import type { BranchesResult } from "../contracts/git.js";
 import type { CommandDiscoveryResult, DiffPatchResult } from "../contracts/ipc.js";
-import { isTerminalOutputRead, type TerminalOutputRead } from "../contracts/terminal.js";
+import { isTerminalOutputRead, isTerminalPage, type TerminalOutputRead, type TerminalPage } from "../contracts/terminal.js";
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_ENCODED_BYTES } from "../domain/conversation.js";
 import { errorMessage } from "../contracts/errors.js";
 import { readSavedAttachment } from "./attachment-store.js";
 import { messageImageBytes, preserveMessageImage, readMessageImage } from "./message-image-store.js";
-import { readTerminalOutput } from "./terminal-host.js";
+import { readTerminalOutput, readTerminalPage } from "./terminal-host.js";
 import type { WorkspaceService } from "./workspace/workspace-service.mjs" with { "resolution-mode": "import" };
 
 /** What a read is answered from on this computer: the threads here, and the checkouts here. */
@@ -34,6 +34,7 @@ type Answers = {
   "thread-read": unknown;
   "thread-list": unknown;
   "terminal-output": TerminalOutputRead | null;
+  "terminal-page": TerminalPage | null;
   directories: string[];
   attachment: Buffer<ArrayBuffer>;
   "message-image": { bytes: Buffer<ArrayBuffer>; contentType: string };
@@ -99,6 +100,10 @@ const reads: { [K in Kind]: Read<K> } = {
   "terminal-output": {
     here: (query) => readTerminalOutput(query.terminalId, query.after),
     received: (value) => isTerminalOutputRead(value) ? value : refuse("terminal output"),
+  },
+  "terminal-page": {
+    here: (query) => readTerminalPage(query.terminalId, query.seen),
+    received: (value) => isTerminalPage(value) ? value : refuse("terminal"),
   },
   directories: {
     here: (query) => listDirectories(query.prefix),

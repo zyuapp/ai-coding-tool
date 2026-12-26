@@ -64,7 +64,7 @@ struct ConversationView: View {
                     ForEach(blocks) { block in
                         switch block {
                         case .message(let key, let message, let answer):
-                            MessageView(message: message, answer: answer && key == latest, changes: thread.reviewable ? thread.changes : nil, onChanges: { model.enterChanges() }, onQuote: model.state.panels ? { quoting = Quoting(text: $0) } : nil)
+                            MessageView(message: message, answer: answer && key == latest, changes: thread.reviewable ? thread.changes : nil, onChanges: { model.enter(.changes) }, onQuote: model.state.panels ? { quoting = Quoting(text: $0) } : nil)
                                 .transition(message.kind == "user" ? .rise : .identity)
                         case .tools(_, let calls):
                             ToolRunView(engine: thread.settings.engine, calls: calls).transition(.opacity)

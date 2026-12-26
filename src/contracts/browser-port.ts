@@ -1,4 +1,4 @@
-import type { BrowserAction, BrowserBounds, BrowserInspection, BrowserInspectionResult, BrowserPermissions, BrowserShot, BrowserSnapshot } from "../domain/browser.js";
+import type { BrowserAction, BrowserBounds, BrowserFit, BrowserGesture, BrowserInspection, BrowserInspectionResult, BrowserPermissions, BrowserShot, BrowserSnapshot } from "../domain/browser.js";
 import type { BrowserImportResult, BrowserImportSite, BrowserImportSource } from "../domain/browser-import.js";
 import type { BrowserFindEvent, BrowserPageEvent } from "./ipc.js";
 
@@ -13,6 +13,10 @@ type BrowserRuntime = {
   /** Which tab the panel is showing. */
   showBrowserTab(tabId: string | null): Promise<void>;
   actInBrowser(tabId: string, action: BrowserAction, taskId?: string): Promise<string>;
+  /** A person's touch on the page from another screen. */
+  gestureInBrowser(tabId: string, gesture: BrowserGesture): Promise<void>;
+  /** Lays a page out for another screen for a few seconds, while the window is not drawing it. */
+  fitBrowserPage(tabId: string, fit?: BrowserFit): Promise<void>;
   /** Waits for the tab to stop loading, then reads the page. Null when that tab is gone. */
   readBrowserPage(tabId: string, textLimit: number, timeoutMs: number, taskId?: string): Promise<BrowserSnapshot | null>;
   /** Reads recent diagnostics or waits for a condition in one page. */

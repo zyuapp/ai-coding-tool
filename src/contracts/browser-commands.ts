@@ -1,4 +1,4 @@
-import type { BrowserAction } from "../domain/browser.js";
+import { isBrowserGesture, type BrowserAction, type BrowserGesture } from "../domain/browser.js";
 import { isImportSite, isImportSourceId } from "../domain/browser-import.js";
 import { agentId, boolean, nullable, optionalBoolean, optionalText, step, text, type Declarations } from "./command-declaration.js";
 import { isBrowserAction, isString, MAX_URL_LENGTH } from "./ipc.js";
@@ -7,17 +7,20 @@ import * as phone from "./phone-commands.js";
 /**
  * The browser panel, which holds one session for the whole app rather than one per project or thread.
  * A command carrying a `taskId` is a run asking; the user's own commands carry none, and visiting a
- * site is the consent that lets a run reach that origin afterwards.
+ * site is the consent that lets a run reach that origin afterwards. The user's own command from a phone
+ * names the thread the phone has open and says so in `byUser`, which no run may.
  */
 export type BrowserCommand =
-  | { type: "browser.open"; taskId?: string; url: string; tabId?: string; newTab?: boolean }
+  | { type: "browser.open"; taskId?: string; url: string; tabId?: string; newTab?: boolean; byUser?: boolean }
   /** An empty tab, waiting for an address. Only the user opens one; a run always names a page. */
   | { type: "browser.new-tab" }
   | { type: "browser.close-tab"; taskId?: string; tabId: string }
   | { type: "browser.select-tab"; taskId?: string; tabId: string }
-  | { type: "browser.go"; taskId?: string; tabId?: string; delta: -1 | 1 }
-  | { type: "browser.reload"; taskId?: string; tabId?: string }
+  | { type: "browser.go"; taskId?: string; tabId?: string; delta: -1 | 1; byUser?: boolean }
+  | { type: "browser.reload"; taskId?: string; tabId?: string; byUser?: boolean }
   | { type: "browser.act"; taskId?: string; tabId?: string; action: BrowserAction }
+  /** The user's own touch on a page they see from another screen. */
+  | { type: "browser.gesture"; taskId: string; tabId: string; gesture: BrowserGesture }
   /** Answers the navigation a run is waiting on. Allowing it also allows that origin from now on. */
   | { type: "browser.decide"; taskId?: string; allow: boolean; approvalId: string }
   /** Takes back one allowed site, so a run asks before it opens it again. */
@@ -41,21 +44,25 @@ export type BrowserImportCommand =
   | { type: "browser-import.again" };
 
 /** A run drives the browser as itself, so every browser command names the thread that asked. */
-function drivesBrowser(command: { taskId?: string; tabId?: string; url?: string }): boolean {
-  return isString(command.taskId) && agentId(command.tabId) && (command.url === undefined || isString(command.url, MAX_URL_LENGTH));
+function drivesBrowser(command: { taskId?: string; tabId?: string; url?: string; byUser?: boolean }): boolean {
+  return command.byUser === undefined && isString(command.taskId) && agentId(command.tabId) && (command.url === undefined || isString(command.url, MAX_URL_LENGTH));
 }
 
 /** A phone answers for the thread that asked, whatever the window has open. */
 const decidesSite: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.approvalId) && typeof command.allow === "boolean";
 
+const usesBrowser: phone.PhoneRule = (command) => phone.isString(command.taskId) && command.byUser === true;
+const touchesPage: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.tabId);
+
 export const browserCommands = {
-  "browser.open": { fields: { taskId: optionalText, url: text, tabId: optionalText, newTab: optionalBoolean }, at: "panel", agent: drivesBrowser },
+  "browser.open": { fields: { taskId: optionalText, url: text, tabId: optionalText, newTab: optionalBoolean, byUser: optionalBoolean }, at: "panel", agent: drivesBrowser, phone: usesBrowser },
   "browser.new-tab": { fields: {}, at: "panel" },
-  "browser.close-tab": { fields: { taskId: optionalText, tabId: text }, at: "panel", agent: drivesBrowser },
+  "browser.close-tab": { fields: { taskId: optionalText, tabId: text }, at: "panel", agent: drivesBrowser, phone: touchesPage },
   "browser.select-tab": { fields: { taskId: optionalText, tabId: text }, at: "panel", agent: drivesBrowser },
-  "browser.go": { fields: { taskId: optionalText, tabId: optionalText, delta: step }, at: "panel", agent: drivesBrowser },
-  "browser.reload": { fields: { taskId: optionalText, tabId: optionalText }, at: "panel", agent: drivesBrowser },
+  "browser.go": { fields: { taskId: optionalText, tabId: optionalText, delta: step, byUser: optionalBoolean }, at: "panel", agent: drivesBrowser, phone: usesBrowser },
+  "browser.reload": { fields: { taskId: optionalText, tabId: optionalText, byUser: optionalBoolean }, at: "panel", agent: drivesBrowser, phone: usesBrowser },
   "browser.act": { fields: { taskId: optionalText, tabId: optionalText, action: isBrowserAction }, at: "panel", agent: drivesBrowser },
+  "browser.gesture": { fields: { taskId: text, tabId: text, gesture: isBrowserGesture }, at: "panel", phone: touchesPage },
   "browser.decide": { fields: { taskId: optionalText, allow: boolean, approvalId: text }, at: "panel", phone: decidesSite },
   "browser.forget-origin": { fields: { origin: text }, at: "panel" },
   "browser.clear-data": { fields: {}, at: "panel" },
