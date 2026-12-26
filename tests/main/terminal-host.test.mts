@@ -251,6 +251,16 @@ test("a viewer that keeps what it read and adds each page holds the lines the sc
   writeTerminal("paged", "printf '\\033[3J\\033[2J\\033[H'; i=0; while [ $i -lt 90 ]; do echo new-$i; i=$((i+1)); done; echo new-end\r");
   await shows("new-end");
   assert.ok(!held.includes("row-0") && held.includes("new-0"), "a wiped history takes the lines a viewer held with it");
+  writeTerminal("paged", "i=0; while [ $i -lt 5200 ]; do echo fill-$i; i=$((i+1)); done; echo fill-end\r");
+  await shows("fill-end");
+  await read();
+  assert.deepEqual((await read()).lines, [], "nothing printed is nothing to send");
+  writeTerminal("paged", "i=0; while [ $i -lt 60 ]; do echo late-$i; i=$((i+1)); done; echo late-end\r");
+  let sent = 0;
+  await until(async () => { const page = await read(); sent += page.reset ? Infinity : page.lines.length; return held.some((line) => line.trim() === "late-end"); }, "late-end");
+  assert.ok(sent < 400, "a full history sends only what changed");
+  assert.deepEqual(held.slice(held.lastIndexOf("late-0"), held.lastIndexOf("late-end") + 1), [...Array.from({ length: 60 }, (_, index) => `late-${index}`), "late-end"]);
+  assert.equal(held.filter((line) => line === "fill-5199").length, 1, "lines keep their place as the oldest are dropped");
 });
 
 test("a shell takes a phone's size while the phone reads it, then the one its window last asked for", async (t) => {

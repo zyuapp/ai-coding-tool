@@ -1,4 +1,4 @@
-import type { IBufferCell, IBufferLine, Terminal } from "@xterm/headless";
+import type { IBufferCell, IBufferLine, IMarker, Terminal } from "@xterm/headless";
 import type { TerminalPage, TerminalRun, TerminalSeen } from "../contracts/terminal.js";
 
 /** How many lines a viewer that holds none starts from. */
@@ -50,27 +50,50 @@ function runsOf(line: IBufferLine, cols: number, cell: IBufferCell): TerminalRun
 }
 
 /**
- * The lines a viewer has yet to see. A terminal only ever changes the lines on its screen, so a viewer
- * that says where the screen started when it last read is sent those from there on. A screen that was
- * resized or has dropped lines from its history counts its lines anew, which starts the viewer over.
+ * Counts the lines a full history has dropped, so every line keeps its number. A marker on the last line
+ * to scroll away tells how far the lines have moved up since the count was last read.
  */
-export function terminalPage(screen: Terminal, sequence: number, cursorHidden: boolean, seen?: TerminalSeen): TerminalPage {
+export class DroppedLines {
+  private count = 0;
+  private mark: { line: IMarker; number: number } | null = null;
+
+  constructor(private readonly screen: Terminal) {}
+
+  read(): number {
+    const { baseY, cursorY, type } = this.screen.buffer.active;
+    if (type === "alternate") return 0;
+    /** With the marked line dropped too, or none marked, the count is past every line a viewer has read to. */
+    if (this.mark) this.count = this.mark.line.isDisposed ? this.mark.number + 1 : Math.max(this.count, this.mark.number - this.mark.line.line);
+    else if (baseY >= (this.screen.options.scrollback ?? 0)) this.count += 1;
+    this.mark?.line.dispose();
+    const line = baseY > 0 ? this.screen.registerMarker(-cursorY - 1) : undefined;
+    this.mark = line ? { line, number: this.count + baseY - 1 } : null;
+    return this.count;
+  }
+}
+
+/**
+ * The lines a viewer has yet to see, `dropped` being how many the history no longer holds. A terminal
+ * only ever changes the lines on its screen, so a viewer that says where the screen started when it last
+ * read is sent those from there on, and none when nothing was printed since. A resized screen starts the
+ * viewer over.
+ */
+export function terminalPage(screen: Terminal, dropped: number, sequence: number, cursorHidden: boolean, seen?: TerminalSeen): TerminalPage {
   const buffer = screen.buffer.active;
   const alternate = buffer.type === "alternate";
-  const top = buffer.baseY;
+  const top = dropped + buffer.baseY;
   const end = top + screen.rows;
-  const full = !alternate && top >= (screen.options.scrollback ?? 0);
-  const reset = !seen || full || seen.cols !== screen.cols || seen.alternate !== alternate || seen.top > top;
-  const from = reset ? Math.max(0, end - PAGE_LINES) : Math.max(seen.top, end - PAGE_LINES);
+  const reset = !seen || seen.cols !== screen.cols || seen.alternate !== alternate || seen.top > top;
+  const from = !reset && seen.sequence === sequence ? end : Math.max(reset ? dropped : seen.top, end - PAGE_LINES);
   const lines: TerminalRun[][] = [];
   const cell = buffer.getNullCell();
-  for (let row = from; row < end; row += 1) {
+  for (let row = from - dropped; row < end - dropped; row += 1) {
     const line = buffer.getLine(row);
     lines.push(line ? runsOf(line, screen.cols, cell) : []);
   }
   return {
     sequence, top, alternate, cols: screen.cols, rows: screen.rows, from, lines,
-    reset: reset || from > seen.top,
+    reset: reset || end - PAGE_LINES > seen.top,
     cursor: cursorHidden ? null : { line: top + buffer.cursorY, column: Math.min(buffer.cursorX, screen.cols - 1) },
     applicationKeys: screen.modes.applicationCursorKeysMode,
     bracketedPaste: screen.modes.bracketedPasteMode,

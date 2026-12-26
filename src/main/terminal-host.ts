@@ -5,7 +5,7 @@ import type { TerminalDataEvent, TerminalReadOptions, TerminalScreenSnapshot, Te
 import { serializeTerminal } from "./terminal-snapshot.js";
 import { terminalLineLimit, terminalTitle, withinReadBudget, type TerminalUpdate } from "../domain/terminal.js";
 import { isTerminalDimension, MAX_TERMINAL_INPUT, type TerminalFit, type TerminalOutputRead, type TerminalPage, type TerminalSeen } from "../contracts/terminal.js";
-import { terminalPage } from "./terminal-page.js";
+import { DroppedLines, terminalPage } from "./terminal-page.js";
 import { TerminalOutputBuffer } from "./terminal-output-buffer.js";
 import type { TerminalPort } from "../contracts/terminal-port.js";
 import type { ComputerReads } from "./computer-queries.js";
@@ -49,6 +49,7 @@ type Session = {
   cursorHidden: boolean;
   /** The sequence by which the program last wiped the history, which numbers its lines anew. */
   wipedAt: number;
+  dropped: DroppedLines;
   /** The phone view it is sized for, and the size it goes back to once that stops reading. */
   fitted: { by: string; cols: number; rows: number; timer: NodeJS.Timeout } | null;
 };
@@ -127,7 +128,7 @@ export function startTerminal(terminalId: string, cwd: string) {
     return;
   }
   const screen = new loaded.xterm.Terminal({ cols: DEFAULT_COLS, rows: DEFAULT_ROWS, scrollback: SCROLLBACK_LINES, allowProposedApi: true });
-  const session: Session = { id: terminalId, cwd, pty: null, screen, pending: "", timer: null, sequence: 0, output: null, readers: new Set(), cursorHidden: false, wipedAt: 0, fitted: null };
+  const session: Session = { id: terminalId, cwd, pty: null, screen, pending: "", timer: null, sequence: 0, output: null, readers: new Set(), cursorHidden: false, wipedAt: 0, dropped: new DroppedLines(screen), fitted: null };
   sessions.set(terminalId, session);
   for (const final of ["h", "l"]) {
     screen.parser.registerCsiHandler({ prefix: "?", final }, (params) => {
@@ -247,7 +248,7 @@ export async function readTerminalPage(terminalId: string, seen?: TerminalSeen, 
   session.output ??= new TerminalOutputBuffer();
   if (seen?.sequence === session.sequence) await session.output.wait();
   if (sessions.get(terminalId) !== session) return null;
-  return drawn(session, (sequence) => terminalPage(session.screen, sequence, session.cursorHidden, seen && seen.sequence >= session.wipedAt && seen.sequence <= sequence ? seen : undefined));
+  return drawn(session, (sequence) => terminalPage(session.screen, session.dropped.read(), sequence, session.cursorHidden, seen && seen.sequence >= session.wipedAt && seen.sequence <= sequence ? seen : undefined));
 }
 
 /** Only new bytes cross the paired connection. Missed output is recovered from the host's screen. */
