@@ -43,7 +43,7 @@ export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 export const MOBILE_NO_TERMINAL = "That terminal is no longer available.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "commits" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "captureBrowserPage" | "fitBrowserPage" | "captureSimulator" | "listSimulators" | "phoneShot" | "loadSubagentActivity">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "commits" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "browserPicture" | "fitBrowserPage" | "simulatorPicture" | "listSimulators" | "phoneShot" | "loadSubagentActivity">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -95,7 +95,7 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
   if (query.kind === "workflow") return workflowSteps(host, query);
   if (query.kind === "terminal") return terminalLines(host, reader, query);
   if (query.kind === "page") return pageShot(host, reader, query);
-  if (query.kind === "simulator") return reader.phoneShot(await reader.captureSimulator(query.udid, true), query.seen);
+  if (query.kind === "simulator") return reader.phoneShot(await reader.simulatorPicture(query.udid), query.seen);
   if (query.kind === "simulators") return simulators(reader);
   if (query.kind === "commands") return composerCommands(host, reader, query.taskId, phone);
   if (query.kind === "branches" && query.taskId === undefined) {
@@ -238,8 +238,8 @@ async function pageShot(host: MobileBridgeHost, reader: MobileBridgeReader, quer
   const { activeRuns, sideChats } = host.state();
   const running = activeRuns[owner] !== undefined || sideChats.some((chat) => chat.sourceThreadId === owner && activeRuns[chat.id] !== undefined);
   await reader.fitBrowserPage(query.tabId, running ? undefined : query.fit);
-  const shot = await reader.captureBrowserPage(query.tabId, false, PAGE_SETTLE_MS, undefined, true);
-  return shot && reader.phoneShot(shot, query.seen);
+  const picture = await reader.browserPicture(query.tabId, PAGE_SETTLE_MS);
+  return picture && reader.phoneShot(picture, query.seen);
 }
 
 async function simulators(reader: MobileBridgeReader): Promise<MobileSimulators> {

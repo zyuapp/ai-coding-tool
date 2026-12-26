@@ -40,7 +40,7 @@ export type MobileSimulator = { udid: string; name: string; ready: boolean; orie
 export type MobileTerminalPage = TerminalPage;
 
 /** The picture a page or a device shows. `data` is a base64 image, left out when it is the one `seen` names. */
-export type MobileShot = { id: string; data?: string; width: Count; height: Count };
+export type MobileShot = { id: string; data?: string };
 
 /** The simulators this computer has, or why it runs none. */
 export type MobileSimulators = { devices: MobileDevice[]; refusal?: string };

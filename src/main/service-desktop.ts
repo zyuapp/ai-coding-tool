@@ -149,7 +149,7 @@ function storeDesktop(host: ServiceDesktopHost) {
       const { bytes, contentType: sent } = preview ? phonePreview(messageThumbnail(original)) : original;
       return { data: bytes.toString("base64"), contentType: sent };
     },
-    phoneShot: (picture, seen) => phoneShot(picture, seen),
+    phoneShot: async (picture, seen) => phoneShot(picture, seen),
     readFile: (roots, file, anywhere) => readThreadFile(roots, file, anywhere),
     suggestTaskTitle: async (text, attachments, engine, model) => {
       const images = attachments.map((item) => savedAttachmentPath(item)).filter((file): file is string => file !== null);

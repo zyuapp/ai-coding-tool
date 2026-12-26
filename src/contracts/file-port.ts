@@ -18,7 +18,7 @@ export type FilePort = {
     /** An image sent with a message of `taskId`'s, from whichever computer holds that thread. A preview is cut small. */
     readSentImage(file: string, preview: boolean, taskId: string): Promise<ImageBytes>;
     /** A picture this app took of a page or a device, made light for a phone. */
-    phoneShot(picture: { path: string; width: number; height: number }, seen?: string): Promise<MobileShot>;
+    phoneShot(picture: Uint8Array, seen?: string): Promise<MobileShot>;
     /**
      * A file on this machine, found under `roots` when its path is relative. One outside every root is
      * refused unless `anywhere`.

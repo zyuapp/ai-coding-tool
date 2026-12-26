@@ -153,10 +153,27 @@ test("screenshot capture discards changed documents and preserves authorized cap
   assert.ok(shot);
   assert.equal(shot.width, 100);
   const { readFile } = await import("node:fs/promises");
-  for (let polled = 0; polled < 25; polled += 1) await browser.capturePage(id, false, 0, undefined, true);
-  assert.deepEqual(await readFile(shot.path), bytes, "a phone watching the page leaves a run's picture alone");
+  assert.deepEqual(await readFile(shot.path), bytes);
   change = true;
   await assert.rejects(browser.capturePage(id, false, 0, "task"), /approval/);
+});
+
+test("a phone's picture of a dense page is made smaller only while the window is not drawing it", async () => {
+  const { id, view } = page();
+  const scales: number[] = [];
+  Reflect.set(view.webContents, "debugger", {
+    isAttached: () => true,
+    sendCommand: async (name: string, params?: { clip: { scale: number } }) => {
+      if (name === "Page.getLayoutMetrics") return { layoutViewport: { clientWidth: 2_400 }, cssContentSize: { width: 1_200, height: 800 }, cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: 1_200, clientHeight: 800 } };
+      scales.push(params!.clip.scale);
+      return { data: "" };
+    },
+  });
+  await browser.pagePicture(id, 0);
+  browser.showTab(id);
+  browser.setBounds({ x: 0, y: 0, width: 1_200, height: 800 });
+  await browser.pagePicture(id, 0);
+  assert.deepEqual(scales, [0.5, 1]);
 });
 
 test("a touch and a capture take turns, so neither lets go of the page under the other", async () => {

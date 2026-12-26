@@ -10,7 +10,8 @@ export function simulatorDesktop(simulator: typeof SimulatorHost): SimulatorPort
     shutdownSimulator: (udid) => simulator.shutdownSimulator(udid),
     simulatorInput: (udid, input) => simulator.simulatorInput(udid, input),
     describeSimulator: (udid, device) => simulator.describeSimulator(udid, device),
-    captureSimulator: (udid, passing) => simulator.captureSimulator(udid, passing),
+    captureSimulator: (udid) => simulator.captureSimulator(udid),
+    simulatorPicture: (udid) => simulator.simulatorPicture(udid),
   };
 }
 
@@ -21,4 +22,5 @@ export const headlessSimulatorDesktop: SimulatorPort["runtime"] = {
   simulatorInput: needsDesktop("The simulator"),
   describeSimulator: needsDesktop("The simulator"),
   captureSimulator: needsDesktop("The simulator"),
+  simulatorPicture: needsDesktop("The simulator"),
 };

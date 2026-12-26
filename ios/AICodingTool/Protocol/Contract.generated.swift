@@ -327,8 +327,6 @@ struct MobileSimulator: Codable, Equatable, Sendable {
 struct MobileShot: Codable, Equatable, Sendable {
     var id: String
     var data: String?
-    var width: Int
-    var height: Int
 }
 
 /// The simulators this computer has, or why it runs none.

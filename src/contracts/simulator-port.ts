@@ -11,8 +11,10 @@ export type SimulatorPort = {
     simulatorInput(udid: string, input: SimulatorInput): Promise<void>;
     /** The app on screen as its accessibility tree, each element given a ref only this read's taps accept. */
     describeSimulator(udid: string, device: string): Promise<SimulatorSnapshot>;
-    /** Writes a picture of the screen to a file. A `passing` one is read at once and soon deleted. */
-    captureSimulator(udid: string, passing?: boolean): Promise<SimulatorShot>;
+    /** Writes a picture of the screen to a file. */
+    captureSimulator(udid: string): Promise<SimulatorShot>;
+    /** What the screen shows, as a JPEG small enough for a phone. */
+    simulatorPicture(udid: string): Promise<Uint8Array>;
   };
   windowCalls: {
     /** Streams a device's screen to this window while at least one view watches it. */

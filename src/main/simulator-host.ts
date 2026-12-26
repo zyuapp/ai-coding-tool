@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -513,12 +514,24 @@ export async function describeSimulator(udid: string, device: string): Promise<S
   };
 }
 
-export async function captureSimulator(udid: string, passing?: boolean): Promise<SimulatorShot> {
+export async function captureSimulator(udid: string): Promise<SimulatorShot> {
   await upright(udid);
   const file = await shots.next();
   const result = await request({ op: "screenshot", udid, path: file });
-  await shots.took(file, passing);
+  await shots.took(file);
   return { path: file, width: Number(result.width), height: Number(result.height) };
+}
+
+/** What a device shows, as a JPEG small enough for a phone. The helper encodes it, so this process never holds up for it. */
+export async function simulatorPicture(udid: string): Promise<Buffer> {
+  await upright(udid);
+  const file = await shots.next("jpg");
+  try {
+    await request({ op: "screenshot", udid, path: file, light: true });
+    return await readFile(file);
+  } finally {
+    await rm(file, { force: true });
+  }
 }
 
 export async function watchSimulator(udid: string) {

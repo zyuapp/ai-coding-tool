@@ -11,13 +11,6 @@ export function messageThumbnail(bytes: Buffer): Buffer {
   return decoded.resize({ width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) }).toPNG();
 }
 
-/** A picture of a page or a device, drawn no wider than a phone's screen has dots. */
-export function lightShot(bytes: Buffer): Buffer {
-  const decoded = nativeImage.createFromBuffer(bytes);
-  const { width } = decoded.getSize();
-  return (width > 1_200 ? decoded.resize({ width: 1_200 }) : decoded).toJPEG(65);
-}
-
 /** The same preview in fewer bytes where JPEG manages it. JPEG has no transparency, so a preview with any is left as it is. */
 export function lightPreview(bytes: Buffer): Buffer | null {
   const decoded = nativeImage.createFromBuffer(bytes);

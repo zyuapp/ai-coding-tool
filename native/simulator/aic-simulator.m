@@ -495,7 +495,11 @@ static NSDictionary *quietAudio(AICDevice *entry, NSString **error) {
 
 #pragma mark - Screenshot
 
-static NSDictionary *screenshot(id<AICSimDevice> device, NSString *path, NSString **error) {
+// A light picture is a JPEG no wider than a phone's screen has dots.
+static const CGFloat kLightWidth = 1200;
+static const CGFloat kLightQuality = 0.38;
+
+static NSDictionary *screenshot(id<AICSimDevice> device, NSString *path, BOOL light, NSString **error) {
   id<AICSimScreen> screen = mainScreen(device);
   IOSurfaceRef surface = (__bridge IOSurfaceRef)[screen framebufferSurface];
   if (!surface) {
@@ -506,15 +510,22 @@ static NSDictionary *screenshot(id<AICSimDevice> device, NSString *path, NSStrin
   static dispatch_once_t once;
   dispatch_once(&once, ^{ context = [CIContext contextWithOptions:nil]; });
   CIImage *image = [CIImage imageWithIOSurface:surface];
-  CGImageRef cgImage = [context createCGImage:image fromRect:image.extent];
+  CGRect extent = image.extent;
+  if (light && extent.size.width > kLightWidth) {
+    CGFloat scale = kLightWidth / extent.size.width;
+    image = [image imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale) highQualityDownsample:YES];
+    extent = CGRectMake(0, 0, kLightWidth, floor(extent.size.height * scale));
+  }
+  CGImageRef cgImage = [context createCGImage:image fromRect:extent];
   if (!cgImage) {
     *error = @"Could not read the simulator's screen.";
     return nil;
   }
-  CGImageDestinationRef destination = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], CFSTR("public.png"), 1, NULL);
+  CGImageDestinationRef destination = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], light ? CFSTR("public.jpeg") : CFSTR("public.png"), 1, NULL);
   BOOL written = NO;
   if (destination) {
-    CGImageDestinationAddImage(destination, cgImage, NULL);
+    NSDictionary *options = light ? @{ (__bridge NSString *)kCGImageDestinationLossyCompressionQuality: @(kLightQuality) } : nil;
+    CGImageDestinationAddImage(destination, cgImage, (__bridge CFDictionaryRef)options);
     written = CGImageDestinationFinalize(destination);
     CFRelease(destination);
   }
@@ -845,7 +856,7 @@ static void handle(NSDictionary *request) {
     }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       NSString *failure = nil;
-      NSDictionary *result = screenshot(device, path, &failure);
+      NSDictionary *result = screenshot(device, path, [request[@"light"] isEqual:@YES], &failure);
       if (result) respond(requestId, result);
       else fail(requestId, failure);
     });

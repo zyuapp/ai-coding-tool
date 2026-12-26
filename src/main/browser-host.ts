@@ -646,14 +646,16 @@ async function waitForPage(tab: Tab, inspection: Extract<BrowserInspection, { op
 /** Pictures only serve who asked for them, so none outlives the window they were taken in. */
 const shots = shotFolder("aicodingtool-shots-");
 
-async function writeShot(bytes: Buffer, passing?: boolean) {
+async function writeShot(bytes: Buffer) {
   const file = await shots.next();
   await writeFile(file, bytes);
-  await shots.took(file, passing);
+  await shots.took(file);
   return file;
 }
 
 type LayoutMetrics = {
+  /** The same viewport in the screen's own dots. */
+  layoutViewport: { clientWidth: number };
   cssContentSize: { width: number; height: number };
   cssLayoutViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number };
 };
@@ -725,7 +727,7 @@ function drawPage(tab: Tab, fullPage: boolean) {
 }
 
 /** Waits for the page to settle, then writes a picture of it. Null when that tab is gone by then. */
-export async function capturePage(tabId: string, fullPage: boolean, timeoutMs: number, taskId?: string, passing?: boolean): Promise<BrowserShot | null> {
+export async function capturePage(tabId: string, fullPage: boolean, timeoutMs: number, taskId?: string): Promise<BrowserShot | null> {
   const tab = await settled(tabId, timeoutMs);
   if (!tab) return null;
   const contents = tab.view.webContents;
@@ -733,7 +735,27 @@ export async function capturePage(tabId: string, fullPage: boolean, timeoutMs: n
   const epoch = tab.epoch;
   const drawn = await drawPage(tab, fullPage);
   samePage(tab, epoch, taskId);
-  return { tabId, url: contents.getURL(), title: contents.getTitle(), path: await writeShot(drawn.bytes, passing), width: drawn.width, height: drawn.height };
+  return { tabId, url: contents.getURL(), title: contents.getTitle(), path: await writeShot(drawn.bytes), width: drawn.width, height: drawn.height };
+}
+
+/** A phone's screen has no more dots across than this. */
+const PICTURE_WIDTH = 1_200;
+
+/**
+ * What a page shows, as a JPEG small enough for a phone, or null when that tab is gone. Chromium encodes
+ * it, so this process never holds up for it. A page the window is drawing keeps its size, since drawing
+ * it smaller would show there.
+ */
+export async function pagePicture(tabId: string, timeoutMs: number): Promise<Buffer | null> {
+  const tab = await settled(tabId, timeoutMs);
+  if (!tab) return null;
+  return commanding(tab, async (debug, metrics) => {
+    const clip = shotClip(metrics, false);
+    const dots = clip.width * metrics.layoutViewport.clientWidth / metrics.cssLayoutViewport.clientWidth;
+    const scale = tab.shown ? 1 : Math.min(1, PICTURE_WIDTH / dots);
+    const drawn = await debug.sendCommand("Page.captureScreenshot", { format: "jpeg", quality: 65, clip: { ...clip, scale }, captureBeyondViewport: true, fromSurface: true }) as { data: string };
+    return Buffer.from(drawn.data, "base64");
+  });
 }
 
 export async function act(tabId: string, action: BrowserAction, taskId?: string): Promise<string> {

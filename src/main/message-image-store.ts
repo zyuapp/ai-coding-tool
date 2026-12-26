@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { MAX_MESSAGE_IMAGES, isMessageImageReference } from "../domain/message-artifacts.js";
 import type { MobileShot } from "../contracts/mobile-panels.js";
@@ -14,7 +14,6 @@ type MessageImageStore = {
   directory: string;
   thumbnail: (bytes: Buffer) => Buffer | null;
   lighten?: (thumbnail: Buffer) => Buffer | null;
-  shot?: (picture: Buffer) => Buffer;
 };
 
 let store: MessageImageStore | null = null;
@@ -100,11 +99,10 @@ export function phonePreview(image: { bytes: Buffer; contentType: string }): { b
   return light ? { bytes: light, contentType: "image/jpeg" } : image;
 }
 
-/** A picture this app took of a page or a device, as a phone is sent it. Its bytes are left out when it is the one `seen` names. */
-export async function phoneShot(picture: { path: string; width: number; height: number }, seen?: string): Promise<MobileShot> {
-  const bytes = await readFile(picture.path);
-  const id = createHash("sha256").update(bytes).digest("base64url");
-  return { id, width: picture.width, height: picture.height, ...(id === seen ? {} : { data: (configured().shot?.(bytes) ?? bytes).toString("base64") }) };
+/** A picture of a page or a device, as a phone is sent it. Its bytes are left out when it is the one `seen` names. */
+export function phoneShot(picture: Uint8Array, seen?: string): MobileShot {
+  const id = createHash("sha256").update(picture).digest("base64url");
+  return { id, ...(id === seen ? {} : { data: Buffer.from(picture.buffer, picture.byteOffset, picture.byteLength).toString("base64") }) };
 }
 
 /** Validate transferred originals before retaining them under the same snapshot key. */
