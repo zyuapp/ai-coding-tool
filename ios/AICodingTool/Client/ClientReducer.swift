@@ -419,6 +419,8 @@ enum MobileClient {
             seen.outbox.removeAll { $0.requestId == requestId }
             if ok {
                 seen.answered = requestId
+                /// What was turned down before went through this time, so there is nothing left to say about it.
+                if let asked, let returned = seen.returned, seen.notice == returned.message, returned.command.kind == asked.command.kind, returned.command.taskId == asked.command.taskId { seen.notice = nil }
                 if let asked, let words = asked.words, let taskId = asked.command.taskId { seen.refill = Refill(requestId: requestId, taskId: taskId, words: words) }
                 return settled(seen)
             }

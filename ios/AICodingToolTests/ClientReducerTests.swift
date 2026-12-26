@@ -143,6 +143,10 @@ final class ClientReducerTests: XCTestCase {
         let (refused, _) = run(state, [.received(.ack(sequence: 2, requestId: "r1", ok: false, message: "No."))])
         XCTAssertEqual(refused.returned?.command.text, "hello")
         XCTAssertEqual(refused.notice, "No.")
+        let elsewhere = run(refused, [.dispatch(requestId: "r2", command: .send("t2", text: "hello"), at: 2), .received(.ack(sequence: 3, requestId: "r2", ok: true, message: ""))]).0
+        XCTAssertEqual(elsewhere.notice, "No.")
+        let again = run(elsewhere, [.dispatch(requestId: "r3", command: .send("t1", text: "hello"), at: 3), .received(.ack(sequence: 4, requestId: "r3", ok: true, message: ""))]).0
+        XCTAssertNil(again.notice, "a second try that goes through takes the refusal away")
     }
 
     func testOnlyAnEditTheComputerTookRefillsTheDraft() {
