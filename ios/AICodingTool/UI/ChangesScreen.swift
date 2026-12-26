@@ -6,14 +6,32 @@ struct ChangesScreen: View {
     var model: PhoneModel
     @Environment(\.palette) private var palette
     @Environment(\.displayScale) private var displayScale
-    @State private var mode: Mode = .uncommitted
     @State private var summary: Summary = .reading
     @State private var open: Set<String> = []
     @State private var patches: [String: Patch] = [:]
     @State private var reads = 0
+    /// The comparison on screen, whose open files stay open when it is read again.
+    @State private var read: String?
+    @State private var pick: DiffPick?
+    @State private var note = ""
+    /// The comment being rewritten, whose lines are the ones picked.
+    @State private var editing: String?
+    @State private var side: Side?
+    @State private var file: FileReference?
+    @State private var tops = Tops()
     @AppStorage(WrapLines.key) private var wrap = true
+    @AppStorage("review.spacing") private var spacing = false
 
     enum Mode: Hashable { case uncommitted, branch }
+
+    /// An end of a branch comparison, being picked.
+    private enum Side: String, Identifiable {
+        case compare, base
+        var id: String { rawValue }
+    }
+
+    /// Where each open file's lines start on screen, as last seen.
+    private final class Tops { var y: [String: CGFloat] = [:] }
 
     enum Summary: Equatable {
         case reading
@@ -30,9 +48,21 @@ struct ChangesScreen: View {
 
     private var thread: MobileThreadView? { model.view.thread }
 
-    private var range: DiffRange {
-        guard let thread else { return .uncommitted }
-        return mode == .branch ? thread.branchRange : .uncommitted
+    private var review: Review { thread.flatMap { model.reviews[$0.id] } ?? Review() }
+    private var range: DiffRange { review.range }
+    private var branches: DiffRange { review.branches ?? thread?.branchRange ?? .branches(base: "HEAD", compare: nil) }
+    private var comments: [Annotation] {
+        guard let thread else { return [] }
+        return (model.quotes[thread.id] ?? []).filter { if case .diff = $0.anchor { true } else { false } }
+    }
+
+    private func change(_ change: (inout Review) -> Void) {
+        if let thread { model.review(thread.id, change) }
+    }
+
+    /// The comments made in this comparison, by file.
+    private var placed: [String: [Annotation]] {
+        Dictionary(grouping: comments.filter { if case .diff(range.key, _, _, _, _) = $0.anchor { true } else { false } }) { DiffPick($0)?.path ?? "" }
     }
 
     var body: some View {
@@ -57,6 +87,7 @@ struct ChangesScreen: View {
                     Toggle(isOn: Binding(get: { wrap }, set: { value in withAnimation(.glide) { wrap = value } })) {
                         Label("Wrap Lines", systemImage: "text.word.spacing")
                     }
+                    Toggle(isOn: Binding(get: { !spacing }, set: { spacing = !$0 })) { Label("Hide Spacing Changes", systemImage: "paragraphsign") }
                     Button { refresh() } label: { Label("Reload", systemImage: "arrow.clockwise") }
                 } label: {
                     Label("View Options", systemImage: "ellipsis")
@@ -64,62 +95,218 @@ struct ChangesScreen: View {
                 .tint(palette.ink)
             }
         }
-        .task(id: "\(thread?.id ?? ""):\(range.key):\(reads):\(model.live)") { await readSummary() }
+        .task(id: "\(thread?.id ?? ""):\(range.key):\(spacing):\(reads):\(model.live)") { await readSummary() }
+        .onChange(of: "\(range.key):\(spacing)") { clear() }
+        .sheet(item: $side) { side in branchSheet(side).environment(\.palette, palette) }
+        .sheet(item: $file) { file in FileViewer(file: file, connection: model.connection).environment(\.palette, palette) }
     }
 
     private func content(_ thread: MobileThreadView) -> some View {
-        let base: String = { if case .branches(let base, _) = thread.branchRange { return base } else { return "base" } }()
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                Picker("Comparison", selection: $mode) {
+        let placed = placed
+        return ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                    comparison
+                    if case .read(.available(_, let files, let additions, let deletions)) = summary, !files.isEmpty {
+                        progress(files, additions: additions, deletions: deletions) { next in reader.scrollTo(next, anchor: .top) }
+                    }
+                    if let words = words { emptiness(words).padding(.top, 24) }
+                    ForEach(files) { file in
+                        Color.clear.frame(height: 1 / displayScale).id(file.path)
+                        section(file, comments: placed[file.path] ?? [], reader: reader)
+                    }
+                }
+            }
+            .coordinateSpace(.named("review"))
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable {
+                patches = [:]
+                await readSummary()
+            }
+            .hardTopEdge()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bar(thread) }
+        .animation(.glide, value: pick == nil)
+        .animation(.glide, value: comments.isEmpty)
+    }
+
+    @ViewBuilder private func section(_ file: DiffFileSummary, comments: [Annotation], reader: ScrollViewProxy) -> some View {
+        let shown = open.contains(file.path)
+        Section {
+            if shown {
+                DiffFileBody(file: file, patch: patches[patchKey(file)], comments: comments, pick: pick?.path == file.path ? pick : nil, onTap: { row, rows in tap(row, in: rows, of: file) }, onComment: edit, onRetry: { read(file, force: true) })
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("review")).minY } action: { tops.y[file.path] = $0 }
+            }
+        } header: {
+            DiffFileHeader(file: file, open: shown, viewed: review.isViewed(file), comments: comments.count,
+                           onToggle: { toggle(file, reader: reader) },
+                           onViewed: { done in
+                               change { $0.setViewed(file, done) }
+                               if done == shown { toggle(file, reader: reader) }
+                           },
+                           onView: file.status == "deleted" || file.binary ? nil : { if let thread { self.file = FileReference(taskId: thread.id, path: file.path, line: nil) } })
+        }
+    }
+
+    // MARK: What is compared
+
+    @ViewBuilder private var comparison: some View {
+        VStack(spacing: Space.s) {
+            if case .commit(let hash) = range {
+                CommitStrip(hash: hash) { change { $0.range = .uncommitted } }
+            } else {
+                Picker("Comparison", selection: Binding(get: { range == .uncommitted ? Mode.uncommitted : .branch }, set: { mode in change { $0.range = mode == .branch ? branches : .uncommitted } })) {
                     Text("Uncommitted").tag(Mode.uncommitted)
-                    Text("Against \(base)").tag(Mode.branch)
+                    Text("Branch").tag(Mode.branch)
                 }
                 .pickerStyle(.segmented)
-                .padding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                if case .read(.available(_, let files, let additions, let deletions)) = summary, !files.isEmpty {
-                    HStack {
-                        Text("\(files.count) \(files.count == 1 ? "file" : "files") changed").font(.footnote.weight(.semibold)).foregroundStyle(palette.muted)
-                        Spacer()
-                        Counts(additions: additions, deletions: deletions)
-                    }
-                    .padding(EdgeInsets(top: 12, leading: 16, bottom: 8, trailing: 16))
-                }
-                if let note = note {
-                    Group {
-                        if model.live, summary == .reading {
-                            HStack(spacing: Space.s) {
-                                Spinner(size: 13, color: palette.muted)
-                                Text("Reading the comparison").font(.subheadline).foregroundStyle(palette.muted).shimmer(palette.ink)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 40)
-                        } else {
-                            ContentUnavailableView {
-                                Label(noteTitle, systemImage: isFailure ? "exclamationmark.triangle" : model.live ? "plus.forwardslash.minus" : "icloud.slash")
-                            } description: {
-                                Text(note)
-                            } actions: {
-                                if model.live, isFailure { Button("Try Again") { refresh() }.foregroundStyle(palette.accent) }
-                            }
-                        }
-                    }
-                    .padding(.top, 24)
-                }
-                ForEach(files) { file in
-                    FileSection(file: file, open: open.contains(file.path), patch: patches[patchKey(file)], onToggle: { toggle(file) }, onRetry: { read(file, force: true) })
-                        .background(palette.canvas)
-                    if file.id != files.last?.id {
-                        palette.lineSoft.frame(height: 1 / displayScale).padding(.leading, 46)
+                if case .branches(let base, let compare) = range {
+                    HStack(spacing: Space.s) {
+                        end("Compare", compare ?? "Working tree") { side = .compare }
+                        Image(systemName: "arrow.right").font(.footnote.weight(.semibold)).foregroundStyle(palette.quiet).accessibilityHidden(true)
+                        end("With", base) { side = .base }
                     }
                 }
             }
         }
-        .refreshable {
-            patches = [:]
-            await readSummary()
+        .padding(EdgeInsets(top: Space.s, leading: Space.page, bottom: Space.s, trailing: Space.page))
+    }
+
+    private func end(_ label: String, _ name: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(name).font(.footnote.weight(.medium)).foregroundStyle(palette.ink).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(palette.quiet)
+            }
+            .padding(.horizontal, Space.m)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(palette.raised, in: Capsule())
         }
-        .hardTopEdge()
+        .buttonStyle(.press)
+        .accessibilityLabel("\(label): \(name)")
+    }
+
+    @ViewBuilder private func branchSheet(_ side: Side) -> some View {
+        if let thread, case .branches(let base, let compare) = branches {
+            switch side {
+            case .compare:
+                BranchSheet(model: model, taskId: thread.id, title: "Compare", chosen: compare ?? "", remotes: true, creates: false, other: .init(label: "Working tree", detail: "The files as they are now", symbol: "folder")) { name, _ in
+                    compareBranches(.branches(base: base, compare: name.isEmpty ? nil : name))
+                }
+            case .base:
+                BranchSheet(model: model, taskId: thread.id, title: "Compare With", chosen: base == "HEAD" ? "" : base, remotes: true, creates: false, other: .init(label: "HEAD", detail: "The last commit", symbol: "smallcircle.filled.circle")) { name, _ in
+                    compareBranches(.branches(base: name.isEmpty ? "HEAD" : name, compare: compare))
+                }
+            }
+        }
+    }
+
+    private func compareBranches(_ picked: DiffRange) {
+        change {
+            $0.branches = picked
+            $0.range = picked
+        }
+    }
+
+    /// How much is ticked off, which leads to the next file that is not.
+    private func progress(_ files: [DiffFileSummary], additions: Int, deletions: Int, onNext: @escaping (String) -> Void) -> some View {
+        let done = files.count(where: review.isViewed)
+        return HStack(spacing: Space.s) {
+            if done == 0 {
+                Text("\(files.count) \(files.count == 1 ? "file" : "files") changed")
+            } else if let next = files.first(where: { !review.isViewed($0) }) {
+                Button { withAnimation(.glide) { onNext(next.path) } } label: {
+                    HStack(spacing: 5) {
+                        Text("\(done) of \(files.count) viewed")
+                        Image(systemName: "arrow.down").font(.caption2.weight(.bold))
+                    }
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(.target)
+                .accessibilityHint("Goes to the next file not viewed")
+            } else {
+                Label(files.count == 1 ? "Viewed" : "All \(files.count) viewed", systemImage: "checkmark").foregroundStyle(palette.success)
+            }
+            Spacer()
+            Counts(additions: additions, deletions: deletions)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(palette.muted)
+        .frame(minHeight: 44)
+        .padding(.horizontal, Space.page)
+    }
+
+    private func emptiness(_ words: String) -> some View {
+        Group {
+            if model.live, summary == .reading {
+                HStack(spacing: Space.s) {
+                    Spinner(size: 13, color: palette.muted)
+                    Text("Reading the comparison").font(.subheadline).foregroundStyle(palette.muted).shimmer(palette.ink)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+            } else {
+                ContentUnavailableView {
+                    Label(noteTitle, systemImage: isFailure ? "exclamationmark.triangle" : model.live ? "plus.forwardslash.minus" : "icloud.slash")
+                } description: {
+                    Text(words)
+                } actions: {
+                    if model.live, isFailure {
+                        Button("Try Again") { refresh() }.foregroundStyle(palette.accent)
+                    } else if model.live, !spacing {
+                        Button("Show Spacing Changes") { spacing = true }.foregroundStyle(palette.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Comments
+
+    @ViewBuilder private func bar(_ thread: MobileThreadView) -> some View {
+        if let pick, let rows = rows(pick.path), let span = pick.span(in: rows) {
+            DiffCommentBar(place: "\(Diff.split(pick.path).name) \(Diff.lines(rows[span]))", single: span.count == 1, note: $note, editing: editing != nil, onRemove: {
+                if let editing { model.unquote(editing, in: thread.id) }
+                clear()
+            }, onClear: clear) {
+                model.quote(Diff.comment(on: pick, rows: rows[span], range: range, note: note.trimmingCharacters(in: .whitespacesAndNewlines), id: editing ?? UUID().uuidString.lowercased()), in: thread.id)
+                clear()
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if !comments.isEmpty {
+            Button { model.path.removeAll { $0.panel } } label: {
+                ActionLabel(title: "\(comments.count) \(comments.count == 1 ? "Comment" : "Comments") · Go to Message", symbol: "text.bubble")
+            }
+            .buttonStyle(.press)
+            .padding(.horizontal, Space.page)
+            .padding(.vertical, Space.s)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private func rows(_ path: String) -> [DiffRow]? {
+        guard let file = files.first(where: { $0.path == path }), case .rows(let rows) = patches[patchKey(file)] else { return nil }
+        return rows
+    }
+
+    private func tap(_ row: DiffRow, in rows: [DiffRow], of file: DiffFileSummary) {
+        guard model.state.panels, row.kind != .hunk else { return }
+        if editing != nil { clear() }
+        pick = pick.map { $0.tapping(row, path: file.path, in: rows) } ?? DiffPick(path: file.path, row: row.id)
+        if pick == nil { note = "" }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func edit(_ comment: Annotation) {
+        pick = DiffPick(comment)
+        note = comment.note
+        editing = comment.id
+    }
+
+    private func clear() {
+        pick = nil
+        note = ""
+        editing = nil
     }
 
     private var files: [DiffFileSummary] {
@@ -140,7 +327,7 @@ struct ChangesScreen: View {
         return "No Changes"
     }
 
-    private var note: String? {
+    private var words: String? {
         guard model.live else { return "Waiting for the line to come back." }
         switch summary {
         case .reading: return "Reading the comparison…"
@@ -151,7 +338,7 @@ struct ChangesScreen: View {
         }
     }
 
-    private func patchKey(_ file: DiffFileSummary) -> String { "\(range.key)|\(file.path)|\(file.fingerprint)" }
+    private func patchKey(_ file: DiffFileSummary) -> String { "\(range.key)|\(spacing)|\(file.path)|\(file.fingerprint)" }
 
     private func refresh() {
         patches = [:]
@@ -160,23 +347,32 @@ struct ChangesScreen: View {
 
     private func readSummary() async {
         guard model.live, let thread else { return }
-        summary = .reading
-        open = []
+        let range = range, spacing = spacing
+        if read != "\(range.key):\(spacing)" {
+            summary = .reading
+            open = []
+        }
         do {
-            let result = try await model.connection.query(.diffSummary(taskId: thread.id, range: range))
+            let result = try await model.connection.query(.diffSummary(taskId: thread.id, range: range, spacing: spacing ? true : nil))
             guard !Task.isCancelled else { return }
             summary = .read(try result.decode(DiffSummaryResult.self))
+            read = "\(range.key):\(spacing)"
+            for file in files where open.contains(file.path) { read(file, force: false) }
         } catch {
             guard !Task.isCancelled else { return }
             summary = .failed(error.localizedDescription)
         }
     }
 
-    private func toggle(_ file: DiffFileSummary) {
+    /// A file folded while its lines run past the top keeps its own row in view.
+    private func toggle(_ file: DiffFileSummary, reader: ScrollViewProxy) {
         if open.remove(file.path) == nil {
             open.insert(file.path)
             read(file, force: false)
+            return
         }
+        if pick?.path == file.path { clear() }
+        if let top = tops.y.removeValue(forKey: file.path), top < 0 { reader.scrollTo(file.path, anchor: .top) }
     }
 
     /// A file is read when it is opened, and again only when its counts say it has changed underneath.
@@ -187,10 +383,10 @@ struct ChangesScreen: View {
             if case .failed = held {} else { return }
         }
         patches[key] = .reading
-        let range = range
+        let range = range, spacing = spacing
         Task {
             do {
-                let result = try await model.connection.query(.diffPatch(taskId: thread.id, range: range, path: file.path, previousPath: file.previousPath))
+                let result = try await model.connection.query(.diffPatch(taskId: thread.id, range: range, path: file.path, previousPath: file.previousPath, spacing: spacing ? true : nil))
                 switch try result.decode(DiffPatchResult.self) {
                 case .available(let patch): patches[key] = .rows(Diff.rows(patch))
                 case .tooLarge: patches[key] = .tooLarge
@@ -217,240 +413,3 @@ struct Counts: View {
     }
 }
 
-/// One file of the comparison: its row, and its patch once opened.
-private struct FileSection: View {
-    var file: DiffFileSummary
-    var open: Bool
-    var patch: ChangesScreen.Patch?
-    var onToggle: () -> Void
-    var onRetry: () -> Void
-    @Environment(\.palette) private var palette
-    @State private var whole = false
-    @State private var viewport: CGFloat = 0
-    @AppStorage(WrapLines.key) private var wrap = true
-
-    /// A patch drawn whole would take a phone with it, so a long one is cut here until asked for.
-    private static let rowCap = 1_500
-
-    private var statusLetter: String {
-        switch file.status {
-        case "added", "untracked": "A"
-        case "deleted": "D"
-        case "renamed": "R"
-        default: "M"
-        }
-    }
-
-    private var statusColor: Color {
-        switch file.status {
-        case "added", "untracked": palette.success
-        case "deleted": palette.danger
-        case "renamed": palette.info
-        default: palette.warning
-        }
-    }
-
-    private var statusName: String {
-        switch file.status {
-        case "added", "untracked": "Added"
-        case "deleted": "Deleted"
-        case "renamed": "Renamed"
-        default: "Modified"
-        }
-    }
-
-    var body: some View {
-        let (folder, name) = Diff.split(file.path)
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: onToggle) {
-                HStack(spacing: 8) {
-                    Text(statusLetter)
-                        .font(.caption2.weight(.heavy).monospaced())
-                        .foregroundStyle(statusColor)
-                        .frame(width: 20, height: 20)
-                        .background(statusColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(name).font(.subheadline.weight(.medium)).foregroundStyle(palette.ink).lineLimit(1)
-                        if !folder.isEmpty {
-                            Text(folder).font(.caption).foregroundStyle(palette.muted).lineLimit(1).truncationMode(.head)
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    if file.binary {
-                        Text("Binary").font(.caption.weight(.medium)).foregroundStyle(palette.muted)
-                    } else {
-                        Counts(additions: file.additions, deletions: file.deletions)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(palette.quiet)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.target)
-            .accessibilityLabel("\(file.path), \(statusName)")
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-            if open { patchView(for: patch) }
-        }
-    }
-
-    @ViewBuilder private func patchView(for patch: ChangesScreen.Patch?) -> some View {
-        if file.binary {
-            note("Binary file")
-        } else {
-            switch patch {
-            case nil, .reading?: note("Reading the file…")
-            case .tooLarge?: note("This file's patch is too large to read here.")
-            case .failed(let message)?:
-                VStack(spacing: 8) {
-                    Text(message).font(.footnote).foregroundStyle(palette.danger)
-                    Button("Try again", action: onRetry).buttonStyle(.bordered).controlSize(.small)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(12)
-            case .rows(let rows)?:
-                let drawn = whole ? rows : Array(rows.prefix(Self.rowCap))
-                let measure = DiffLine.Measure(rows: drawn)
-                Group {
-                    if wrap {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(drawn) { row in DiffLine(row: row, gutter: measure.gutter, viewport: viewport, wrap: true) }
-                        }
-                    } else {
-                        ScrollView(.horizontal) {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(drawn) { row in DiffLine(row: row, gutter: measure.gutter, viewport: viewport, wrap: false) }
-                            }
-                            .frame(width: max(viewport, measure.width + 30), alignment: .leading)
-                        }
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
-                .background(palette.sunken)
-                if rows.count > drawn.count {
-                    let hidden = rows.count - drawn.count
-                    Button("Show \(hidden) more \(hidden == 1 ? "line" : "lines")") { whole = true }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(palette.accent)
-                        .frame(maxWidth: .infinity)
-                        .padding(10)
-                }
-            }
-        }
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.footnote).foregroundStyle(palette.muted).frame(maxWidth: .infinity).padding(12)
-    }
-}
-
-private struct DiffLine: View {
-    var row: DiffRow
-    var gutter: CGFloat
-    var viewport: CGFloat
-    var wrap: Bool
-    @Environment(\.palette) private var palette
-
-    /// The widths a patch draws at: each line-number column fits its longest number, and the rows run as wide as the longest line.
-    struct Measure {
-        var gutter: CGFloat
-        var width: CGFloat
-
-        init(rows: [DiffRow]) {
-            let font = UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
-            let advance = ("0" as NSString).size(withAttributes: [.font: font]).width
-            var widest: CGFloat = 0
-            var highest = 0
-            for row in rows where row.kind != .hunk {
-                widest = max(widest, (row.text as NSString).size(withAttributes: [.font: font]).width)
-                highest = max(highest, row.oldLine ?? 0, row.newLine ?? 0)
-            }
-            gutter = CGFloat(max(2, String(highest).count)) * advance + 12
-            width = ceil(widest) + 2 * gutter + 14 + 16
-        }
-    }
-
-    var body: some View {
-        if row.kind == .hunk {
-            HStack(spacing: 0) {
-                WrappedLine(text: row.text, color: UIColor(palette.mutedStrong))
-                    .frame(width: max(0, viewport - 26))
-                    .padding(.leading, 10)
-                    .padding(.trailing, 16)
-                    .padding(.vertical, 6)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.hunkSurface)
-        } else {
-            HStack(alignment: .top, spacing: 0) {
-                if wrap {
-                    number(row.kind == .delete ? row.oldLine : row.newLine)
-                } else {
-                    number(row.oldLine)
-                    number(row.newLine)
-                }
-                Text(row.kind == .add ? "+" : row.kind == .delete ? "−" : " ")
-                    .foregroundStyle(row.kind == .add ? palette.success : row.kind == .delete ? palette.danger : palette.quiet)
-                    .frame(width: 14)
-                    .padding(.vertical, 2)
-                if wrap {
-                    WrappedLine(text: row.text.isEmpty ? " " : row.text, color: UIColor(palette.ink))
-                        .padding(.trailing, 16)
-                        .padding(.vertical, 2)
-                } else {
-                    Text(row.text.isEmpty ? " " : row.text)
-                        .foregroundStyle(palette.ink)
-                        .fixedSize()
-                        .padding(.trailing, 12)
-                        .padding(.vertical, 2)
-                    Spacer(minLength: 0)
-                }
-            }
-            .font(.caption.monospaced())
-            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-            .background(row.kind == .add ? palette.diffAddSurface : row.kind == .delete ? palette.diffDeleteSurface : Color.clear)
-        }
-    }
-
-    private func number(_ line: Int?) -> some View {
-        Text(line.map(String.init) ?? "")
-            .foregroundStyle(palette.quiet)
-            .frame(width: gutter - 6, alignment: .trailing)
-            .padding(.trailing, 6)
-            .padding(.vertical, 2)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .background(row.kind == .add ? palette.diffAddGutter : row.kind == .delete ? palette.diffDeleteGutter : palette.sunken)
-            .accessibilityHidden(true)
-    }
-}
-
-/// One diff line wrapped under its own indent, as `WrappedCode` wraps a block.
-private struct WrappedLine: UIViewRepresentable {
-    var text: String
-    var color: UIColor
-
-    static var font: UIFont {
-        UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
-    }
-
-    func makeUIView(context: Context) -> UILabel {
-        let label = UILabel()
-        label.numberOfLines = 0
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return label
-    }
-
-    func updateUIView(_ label: UILabel, context: Context) {
-        label.attributedText = WrappedCode.styled(text, font: Self.font, color: color)
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
-        let width = proposal.width ?? 320
-        return CGSize(width: width, height: ceil(uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height))
-    }
-}

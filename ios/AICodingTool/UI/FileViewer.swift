@@ -115,7 +115,7 @@ private struct FileText: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = text.codeLines
         let shown = lines.last?.isEmpty == true ? lines.dropLast() : lines[...]
         let gutter = CGFloat(String(max(shown.count, 1)).count) * 8 + 8
         ScrollViewReader { reader in

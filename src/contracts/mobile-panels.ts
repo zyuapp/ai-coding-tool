@@ -5,6 +5,7 @@ import type { PullRequestAnswer, PullRequestLink } from "../domain/pull-request.
 import type { BranchesResult } from "./git.js";
 import type { Count } from "./mobile.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
+import { isCommitHashes } from "../domain/message-artifacts.js";
 import type { FileContent } from "./file-port.js";
 import { isTerminalSeen, type TerminalPage, type TerminalSeen } from "./terminal.js";
 import type { SimulatorOrientation } from "../domain/simulator.js";
@@ -98,6 +99,8 @@ export type MobileToolInput = { text: string };
 export type MobilePanelQuery =
   /** The branches of the thread's checkout, or of the draft's project when `taskId` is absent. Answers {@link MobileBranches}. */
   | { kind: "branches"; taskId?: string }
+  /** Which of these hashes are commits the thread's checkout holds. Answers those that are. */
+  | { kind: "commits"; taskId: string; hashes: string[] }
   /** The pull request the thread's branch belongs to, asked of GitHub. Answers {@link MobilePullRequestAnswer}. */
   | { kind: "pull-request"; taskId: string }
   /** One of the images a message carried, by its place among them. Answers {@link MobileImage}. */
@@ -121,6 +124,7 @@ export type MobilePanelQuery =
 
 const PANEL_QUERIES: { [Kind in MobilePanelQuery["kind"]]: (query: Record<string, unknown>) => boolean } = {
   branches: (query) => query.taskId === undefined || isString(query.taskId),
+  commits: (query) => isString(query.taskId) && isCommitHashes(query.hashes),
   "pull-request": (query) => isString(query.taskId),
   attachment: (query) => isString(query.taskId) && isString(query.messageId) && isCount(query.index) && (query.preview === undefined || typeof query.preview === "boolean"),
   file: (query) => isString(query.taskId) && isString(query.path, MAX_PATH_LENGTH),

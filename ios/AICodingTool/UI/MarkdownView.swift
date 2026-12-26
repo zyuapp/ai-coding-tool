@@ -41,6 +41,18 @@ private extension EnvironmentValues {
     }
 }
 
+private struct KnownCommitsKey: EnvironmentKey {
+    static let defaultValue: Set<String> = []
+}
+
+extension EnvironmentValues {
+    /// The hashes in a thread's messages that open as commits.
+    var knownCommits: Set<String> {
+        get { self[KnownCommitsKey.self] }
+        set { self[KnownCommitsKey.self] = newValue }
+    }
+}
+
 private struct BlockList: View {
     var blocks: [any Markup]
 
@@ -57,18 +69,19 @@ private struct BlockView: View {
     var block: any Markup
     @Environment(\.palette) private var palette
     @Environment(\.openFenceLine) private var openFenceLine
+    @Environment(\.knownCommits) private var commits
 
     var body: some View {
         switch block {
         case let heading as Heading:
-            SwiftUI.Text(Inline.render(heading, palette: palette))
+            SwiftUI.Text(Inline.render(heading, palette: palette, commits: commits))
                 .font(heading.level <= 1 ? .title3.weight(.bold) : heading.level == 2 ? .headline : .subheadline.weight(.semibold))
                 .foregroundStyle(palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, heading.level <= 2 ? 10 : 6)
                 .padding(.bottom, -4)
         case let paragraph as Paragraph:
-            SwiftUI.Text(Inline.render(paragraph, palette: palette))
+            SwiftUI.Text(Inline.render(paragraph, palette: palette, commits: commits))
                 .foregroundStyle(palette.ink)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -132,6 +145,7 @@ private struct ListView: View {
 private struct TableView: View {
     var table: Markdown.Table
     @Environment(\.palette) private var palette
+    @Environment(\.knownCommits) private var commits
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -149,7 +163,7 @@ private struct TableView: View {
         return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(head.enumerated()), id: \.offset) { _, cell in
-                    SwiftUI.Text(Inline.render(cell, palette: palette))
+                    SwiftUI.Text(Inline.render(cell, palette: palette, commits: commits))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(palette.muted)
                         .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
@@ -160,7 +174,7 @@ private struct TableView: View {
                 palette.lineSoft.frame(height: 1).gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        SwiftUI.Text(Inline.render(cell, palette: palette))
+                        SwiftUI.Text(Inline.render(cell, palette: palette, commits: commits))
                             .font(.subheadline)
                             .foregroundStyle(palette.ink)
                             .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
@@ -257,35 +271,39 @@ struct WrapLinesButton: View {
 
 /// A block's inline children as one attributed string.
 enum Inline {
-    static func render(_ markup: any Markup, palette: Palette) -> AttributedString {
+    static func render(_ markup: any Markup, palette: Palette, commits: Set<String> = []) -> AttributedString {
         var result = AttributedString()
-        for child in markup.children { result += inline(child, palette: palette) }
+        for child in markup.children { result += inline(child, palette: palette, commits: commits) }
         return result
     }
 
-    private static func inline(_ markup: any Markup, palette: Palette) -> AttributedString {
+    private static func inline(_ markup: any Markup, palette: Palette, commits: Set<String>) -> AttributedString {
         switch markup {
         case let text as Markdown.Text:
             return AttributedString(text.string)
         case let emphasis as Emphasis:
-            var inner = render(emphasis, palette: palette)
+            var inner = render(emphasis, palette: palette, commits: commits)
             inner.inlinePresentationIntent = (inner.inlinePresentationIntent ?? []).union(.emphasized)
             return inner
         case let strong as Strong:
-            var inner = render(strong, palette: palette)
+            var inner = render(strong, palette: palette, commits: commits)
             inner.inlinePresentationIntent = (inner.inlinePresentationIntent ?? []).union(.stronglyEmphasized)
             return inner
         case let strike as Strikethrough:
-            var inner = render(strike, palette: palette)
+            var inner = render(strike, palette: palette, commits: commits)
             inner.strikethroughStyle = .single
             return inner
         case let code as InlineCode:
             var inner = AttributedString(code.code)
             inner.font = .system(.subheadline, design: .monospaced)
             inner.backgroundColor = palette.codeSurface
+            if commits.contains(code.code) {
+                inner.link = MessageLink.commit(code.code).url
+                inner.foregroundColor = palette.accent
+            }
             return inner
         case let link as Markdown.Link:
-            var inner = render(link, palette: palette)
+            var inner = render(link, palette: palette, commits: commits)
             if let url = link.destination.flatMap(MessageLink.init)?.url {
                 inner.link = url
                 inner.foregroundColor = palette.accent
@@ -301,7 +319,7 @@ enum Inline {
         case let html as InlineHTML:
             return AttributedString(html.rawHTML)
         default:
-            return render(markup, palette: palette)
+            return render(markup, palette: palette, commits: commits)
         }
     }
 }
@@ -319,7 +337,7 @@ struct WrappedCode: UIViewRepresentable {
     static func styled(_ text: String, font: UIFont, color: UIColor) -> NSAttributedString {
         let column = ("0" as NSString).size(withAttributes: [.font: font]).width
         let result = NSMutableAttributedString()
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = text.codeLines
         for (index, line) in lines.enumerated() {
             let indent = line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
             let style = NSMutableParagraphStyle()

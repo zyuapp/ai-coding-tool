@@ -4,11 +4,13 @@ import Foundation
 enum MessageLink: Equatable {
     case thread(String)
     case file(path: String, line: Int?)
+    case commit(String)
     case web(URL)
 
     private static let scheme = "aicodingtool"
     private static let threadPrefix = "aicodingtool://thread/"
     private static let fileScheme = "aicodingtool-file"
+    private static let commitScheme = "aicodingtool-commit"
 
     /// Reads a destination as the desktop reads it: anything with no scheme of its own names a file, with
     /// an optional line after it.
@@ -42,6 +44,7 @@ enum MessageLink: Equatable {
         switch self {
         case .thread(let id): return URL(string: Self.threadPrefix + id)
         case .web(let url): return url
+        case .commit(let hash): return URL(string: "\(Self.commitScheme)://\(hash)")
         case .file(let path, let line):
             var parts = URLComponents()
             parts.scheme = Self.fileScheme
@@ -52,6 +55,11 @@ enum MessageLink: Equatable {
     }
 
     init?(url: URL) {
+        if url.scheme == Self.commitScheme {
+            guard let hash = url.host() else { return nil }
+            self = .commit(hash)
+            return
+        }
         guard url.scheme == Self.fileScheme else {
             self.init(url.absoluteString)
             return

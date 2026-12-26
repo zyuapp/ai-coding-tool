@@ -31,6 +31,7 @@ function reader(answers: Partial<NonNullable<MobileBridgeHost["read"]>>): NonNul
     commands: unread("commands"),
     projectlessWorkspace: unread("a checkout"),
     branches: unread("branches"),
+    commits: unread("commits"),
     pullRequest: unread("a pull request"),
     readSentImage: unread("a sent image"),
     readFile: unread("a file"),
@@ -669,12 +670,12 @@ test("a phone's review is read from the thread's own checkout, and refused for a
   reads.length = 0;
   const summary = await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "q1", sessionId: "s1", op: "query", query: { kind: "diff-summary", taskId: "task-1", range: { kind: "uncommitted" } } }));
   assert.equal(summary.ok, true);
-  const patch = await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "q2", sessionId: "s1", op: "query", query: { kind: "diff-patch", taskId: "task-1", range: { kind: "branches", base: "main", compare: null }, path: "a.ts" } }));
+  const patch = await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "q2", sessionId: "s1", op: "query", query: { kind: "diff-patch", taskId: "task-1", range: { kind: "branches", base: "main", compare: null }, path: "a.ts", spacing: true } }));
   assert.deepEqual(patch, { type: "mobile.response", requestId: "q2", ok: true, result: { status: "available", patch: "@@ -1 +1 @@\n-a\n+b\n" } });
   assert.deepEqual(reads, [
     ["ws-wt", { kind: "uncommitted" }, true],
-    ["ws-wt", { kind: "branches", base: "main", compare: null }, "a.ts", undefined, true],
-  ], "the worktree is read, not the project, and whitespace-only changes are left out");
+    ["ws-wt", { kind: "branches", base: "main", compare: null }, "a.ts", undefined, false],
+  ], "the worktree is read, not the project, and changes in spacing alone are left out unless asked for");
   reads.length = 0;
   for (const taskId of ["task-1", undefined]) assert.equal((await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "qb", sessionId: "s1", op: "query", query: { kind: "branches", ...(taskId ? { taskId } : {}) } }))).ok, true);
   assert.deepEqual(reads, [["ws-wt"], ["ws-app"]], "a thread's branches are its worktree's, and a new thread's are its project's");

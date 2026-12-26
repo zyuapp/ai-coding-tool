@@ -85,6 +85,7 @@ function workspaceDesktop(host: ServiceDesktopHost) {
       { workspace: workspaceId },
     ),
     branches: (workspaceId) => host.reads.read({ kind: "branches", workspaceId }, { workspace: workspaceId }),
+    commits: (workspaceId, hashes) => host.reads.read({ kind: "commits", workspaceId, hashes }, { workspace: workspaceId }),
     pullRequest: async (workspaceId): Promise<PullRequestAnswer> => {
       try {
         const resolution = await host.workspaces().resolve(workspaceId);

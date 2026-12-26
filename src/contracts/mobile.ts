@@ -516,8 +516,9 @@ const MAX_TOKEN_LENGTH = 512;
  * The thread names the checkout, so a phone never says which directory to read.
  */
 export type MobileQuery =
-  | { kind: "diff-summary"; taskId: string; range: DiffRange }
-  | { kind: "diff-patch"; taskId: string; range: DiffRange; path: string; previousPath?: string }
+  /** Changes in spacing alone are left out unless `spacing` is set, here and in the patches. */
+  | { kind: "diff-summary"; taskId: string; range: DiffRange; spacing?: boolean }
+  | { kind: "diff-patch"; taskId: string; range: DiffRange; path: string; previousPath?: string; spacing?: boolean }
   /** The folders on the computer whose paths start with `prefix`, for picking a project to add. */
   | { kind: "directories"; prefix: string }
   /** A thread's transcript without opening it, for one working under the open coordinator. */
@@ -567,7 +568,7 @@ export function isMobileQuery(value: unknown): value is MobileQuery {
   if (isRecord(value) && value.kind === "transcribe") return isDictationAudio(value.audio);
   if (isRecord(value) && value.kind === "image") return isString(value.taskId) && isString(value.messageId) && isString(value.href, MAX_PATH_LENGTH)
     && (value.preview === undefined || typeof value.preview === "boolean");
-  if (!isRecord(value) || !isString(value.taskId) || !isDiffRange(value.range)) return false;
+  if (!isRecord(value) || !isString(value.taskId) || !isDiffRange(value.range) || (value.spacing !== undefined && typeof value.spacing !== "boolean")) return false;
   if (value.kind === "diff-summary") return true;
   return value.kind === "diff-patch" && isString(value.path, MAX_PATH_LENGTH) && (value.previousPath === undefined || isString(value.previousPath, MAX_PATH_LENGTH));
 }

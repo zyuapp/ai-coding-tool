@@ -34,6 +34,9 @@ struct ConversationView: View {
         case .file(let path, let line):
             if model.state.panels { file = FileReference(taskId: thread.id, path: path, line: line) }
             return .handled
+        case .commit(let hash):
+            model.enter(commit: hash)
+            return .handled
         case .web, nil:
             return .systemAction
         }
@@ -109,6 +112,10 @@ struct ConversationView: View {
             .scrollDismissesKeyboard(.interactively)
             .environment(\.pictureSource, PictureSource(taskId: thread.id, store: model.pictures, connection: model.connection))
             .environment(\.openURL, OpenURLAction(handler: follow))
+            .environment(\.knownCommits, thread.reviewable ? model.commits[thread.id] ?? [] : [])
+            .task(id: "\(thread.id):\(transcript.messages.count):\(model.live)") {
+                if thread.reviewable { await model.findCommits(thread.id, in: transcript.messages) }
+            }
             .sheet(item: $quoting) { quoting in
                 QuoteSheet(text: quoting.text) { model.quote($0, in: thread.id) }.environment(\.palette, palette)
             }

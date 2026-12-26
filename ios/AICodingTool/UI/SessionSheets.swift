@@ -128,6 +128,8 @@ struct BranchSheet: View {
     /// Whether remote branches are offered, which can be compared with but not moved onto.
     var remotes = false
     var creates = true
+    /// A choice over the branches that is none of them, picked as an empty name.
+    var other: BranchList.Other?
     var onPick: (String, Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
@@ -137,7 +139,7 @@ struct BranchSheet: View {
 
     var body: some View {
         SheetFrame(title: title) {
-            BranchList(branches: branches, problem: problem, chosen: chosen, remotes: remotes, creates: creates, query: $query) { name, create in
+            BranchList(branches: branches, problem: problem, chosen: chosen, remotes: remotes, creates: creates, other: other, query: $query) { name, create in
                 dismiss()
                 onPick(name, create)
             }
@@ -163,9 +165,12 @@ struct BranchList: View {
     var chosen: String?
     var remotes = false
     var creates = true
+    var other: Other?
     @Binding var query: String
     var onPick: (String, Bool) -> Void
     @Environment(\.palette) private var palette
+
+    struct Other { var label: String; var detail: String; var symbol: String }
 
     private var needle: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -179,6 +184,9 @@ struct BranchList: View {
             case .available(let local, let remote, let current):
                 let known = local + (remotes ? remote : [])
                 let picked = chosen ?? current
+                if let other, needle.isEmpty {
+                    Section { OptionRow(label: other.label, detail: other.detail, symbol: other.symbol, selected: picked == "") { onPick("", false) } }
+                }
                 if creates, !needle.isEmpty, !known.contains(needle) {
                     Section {
                         Button { onPick(needle.replacingOccurrences(of: " ", with: "-"), true) } label: {

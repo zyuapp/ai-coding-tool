@@ -15,6 +15,8 @@ type GitRuntime = {
   pullRequest(workspaceId: WorkspaceId): Promise<PullRequestAnswer>;
   /** The local branches a thread can start from, newest first. */
   branches(workspaceId: WorkspaceId): Promise<BranchesResult>;
+  /** Which of these hashes are commits the checkout's repository holds. */
+  commits(workspaceId: WorkspaceId, hashes: string[]): Promise<string[]>;
   /** Moves a project checkout onto a branch. Never forced, so uncommitted work stops it. */
   checkoutBranch(workspaceId: WorkspaceId, branch: string): Promise<void>;
   /** Makes a branch at the checkout's own HEAD, without moving onto it. */
@@ -32,8 +34,5 @@ type GitRuntime = {
 /** Checkouts, and what Git and GitHub say about them. */
 export type GitPort = {
   runtime: GitRuntime;
-  windowCalls: Pick<GitRuntime, "diffPatch" | "branches"> & {
-    /** Which of these hashes are commits the checkout's repository holds. */
-    commits(workspaceId: WorkspaceId, hashes: string[]): Promise<string[]>;
-  };
+  windowCalls: Pick<GitRuntime, "diffPatch" | "branches" | "commits">;
 };

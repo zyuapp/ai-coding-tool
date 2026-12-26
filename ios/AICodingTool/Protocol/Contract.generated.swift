@@ -1008,6 +1008,7 @@ extension MobileView {
 /// The thread names the checkout, so a phone never says which directory to read.
 enum MobileQuery: Equatable, Sendable {
     case branches(taskId: String?)
+    case commits(taskId: String, hashes: [String])
     case pullRequest(taskId: String)
     case attachment(taskId: String, messageId: String, index: Int, preview: Bool?)
     case file(taskId: String, path: String)
@@ -1016,8 +1017,8 @@ enum MobileQuery: Equatable, Sendable {
     case page(tabId: String, seen: String?, fit: BrowserFit?)
     case simulator(udid: String, seen: String?)
     case simulators
-    case diffSummary(taskId: String, range: DiffRange)
-    case diffPatch(taskId: String, range: DiffRange, path: String, previousPath: String?)
+    case diffSummary(taskId: String, range: DiffRange, spacing: Bool?)
+    case diffPatch(taskId: String, range: DiffRange, path: String, previousPath: String?, spacing: Bool?)
     case directories(prefix: String)
     case thread(taskId: String)
     case history(taskId: String, before: Int)
@@ -1030,6 +1031,7 @@ enum MobileQuery: Equatable, Sendable {
     var json: JSONValue {
         switch self {
         case .branches(let taskId): JSONValue.fields(["kind": .string("branches"), "taskId": taskId.map { JSONValue.string($0) }])
+        case .commits(let taskId, let hashes): JSONValue.fields(["kind": .string("commits"), "taskId": JSONValue.string(taskId), "hashes": JSONValue.array(hashes.map { JSONValue.string($0) })])
         case .pullRequest(let taskId): JSONValue.fields(["kind": .string("pull-request"), "taskId": JSONValue.string(taskId)])
         case .attachment(let taskId, let messageId, let index, let preview): JSONValue.fields(["kind": .string("attachment"), "taskId": JSONValue.string(taskId), "messageId": JSONValue.string(messageId), "index": JSONValue.number(Double(index)), "preview": preview.map { JSONValue.bool($0) }])
         case .file(let taskId, let path): JSONValue.fields(["kind": .string("file"), "taskId": JSONValue.string(taskId), "path": JSONValue.string(path)])
@@ -1038,8 +1040,8 @@ enum MobileQuery: Equatable, Sendable {
         case .page(let tabId, let seen, let fit): JSONValue.fields(["kind": .string("page"), "tabId": JSONValue.string(tabId), "seen": seen.map { JSONValue.string($0) }, "fit": fit.map { $0.json }])
         case .simulator(let udid, let seen): JSONValue.fields(["kind": .string("simulator"), "udid": JSONValue.string(udid), "seen": seen.map { JSONValue.string($0) }])
         case .simulators: JSONValue.fields(["kind": .string("simulators")])
-        case .diffSummary(let taskId, let range): JSONValue.fields(["kind": .string("diff-summary"), "taskId": JSONValue.string(taskId), "range": range.json])
-        case .diffPatch(let taskId, let range, let path, let previousPath): JSONValue.fields(["kind": .string("diff-patch"), "taskId": JSONValue.string(taskId), "range": range.json, "path": JSONValue.string(path), "previousPath": previousPath.map { JSONValue.string($0) }])
+        case .diffSummary(let taskId, let range, let spacing): JSONValue.fields(["kind": .string("diff-summary"), "taskId": JSONValue.string(taskId), "range": range.json, "spacing": spacing.map { JSONValue.bool($0) }])
+        case .diffPatch(let taskId, let range, let path, let previousPath, let spacing): JSONValue.fields(["kind": .string("diff-patch"), "taskId": JSONValue.string(taskId), "range": range.json, "path": JSONValue.string(path), "previousPath": previousPath.map { JSONValue.string($0) }, "spacing": spacing.map { JSONValue.bool($0) }])
         case .directories(let prefix): JSONValue.fields(["kind": .string("directories"), "prefix": JSONValue.string(prefix)])
         case .thread(let taskId): JSONValue.fields(["kind": .string("thread"), "taskId": JSONValue.string(taskId)])
         case .history(let taskId, let before): JSONValue.fields(["kind": .string("history"), "taskId": JSONValue.string(taskId), "before": JSONValue.number(Double(before))])

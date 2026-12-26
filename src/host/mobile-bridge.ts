@@ -36,7 +36,7 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "captureBrowserPage" | "fitBrowserPage" | "captureSimulator" | "listSimulators" | "phoneShot">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "commits" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "captureBrowserPage" | "fitBrowserPage" | "captureSimulator" | "listSimulators" | "phoneShot">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -98,9 +98,10 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
   const workspaceId = threadWorkspaceId(state, thread);
   if (!workspaceId) throw new Error(MOBILE_NO_CHECKOUT);
   if (query.kind === "branches") return reader.branches(workspaceId);
+  if (query.kind === "commits") return reader.commits(workspaceId, query.hashes);
   if (query.kind === "pull-request") return reader.pullRequest(workspaceId);
-  if (query.kind === "diff-summary") return reader.diffSummary(workspaceId, query.range, true);
-  return reader.diffPatch(workspaceId, query.range, query.path, query.previousPath, true);
+  if (query.kind === "diff-summary") return reader.diffSummary(workspaceId, query.range, !query.spacing);
+  return reader.diffPatch(workspaceId, query.range, query.path, query.previousPath, !query.spacing);
 }
 
 /** What a phone is told for a paired computer's thread in no project, whose projectless checkout only that computer can name. */

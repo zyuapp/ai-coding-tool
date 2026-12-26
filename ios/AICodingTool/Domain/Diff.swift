@@ -19,7 +19,7 @@ enum Diff {
         var oldLine = 0
         var newLine = 0
         var inHunk = false
-        for line in patch.split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in patch.codeLines {
             if line.hasPrefix("--- "), line != "--- /dev/null" { continue }
             if line.hasPrefix("+++ "), line != "+++ /dev/null" { continue }
             if let header = hunkHeader(line) {

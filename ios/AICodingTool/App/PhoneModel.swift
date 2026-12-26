@@ -54,6 +54,11 @@ final class PhoneModel {
     var pickedFiles: [String: [PickedFile]] = [:]
     /// Passages quoted for the next message, by thread.
     private(set) var quotes: [String: [Annotation]] = [:]
+    /// What each thread's review is on.
+    private(set) var reviews: [String: Review] = [:]
+    /// The commits each thread's messages name that its checkout holds.
+    private(set) var commits: [String: Set<String>] = [:]
+    @ObservationIgnored private var commitsAsked: [String: Set<String>] = [:]
     @ObservationIgnored private var refilledFrom: String?
     @ObservationIgnored private var returnedFrom: String?
     /// The draft last filled from outside its composer, so a composer showing it reads it again, and
@@ -230,12 +235,40 @@ final class PhoneModel {
 
     func enter(_ panel: Route) {
         panelOf = view.thread?.id
+        if panel == .changes, let panelOf, case .commit = reviews[panelOf]?.range { reviews[panelOf]?.range = .uncommitted }
         if path.last != panel { path.append(panel) }
     }
 
     /// A panel belongs to one thread; when the computer moves on, so does the phone.
     func threadMoved() {
         if path.last?.panel == true, view.thread?.id != panelOf { path.removeLast() }
+    }
+
+    // MARK: Review
+
+    func review(_ taskId: String, _ change: (inout Review) -> Void) {
+        var review = reviews[taskId] ?? Review()
+        change(&review)
+        reviews[taskId] = review
+    }
+
+    /// Opens the review on one commit.
+    func enter(commit: String) {
+        guard let thread = view.thread, thread.reviewable else { return }
+        enter(.changes)
+        review(thread.id) { $0.range = .commit(commit: commit) }
+    }
+
+    /// Asks which hashes a thread's messages name are commits, each once.
+    func findCommits(_ taskId: String, in messages: [MobileMessage]) async {
+        guard live, state.panels else { return }
+        let named = messages.flatMap { $0.kind == "assistant" ? CommitHash.named(in: $0.text) : [] }
+        let fresh = Set(named).subtracting(commitsAsked[taskId] ?? [])
+        guard !fresh.isEmpty else { return }
+        let asked = Array(fresh.prefix(CommitHash.most))
+        guard let held = try? await connection.query(.commits(taskId: taskId, hashes: asked)).decode([String].self) else { return }
+        commitsAsked[taskId, default: []].formUnion(asked)
+        if !held.isEmpty { commits[taskId, default: []].formUnion(held) }
     }
 
     // MARK: Side chats
@@ -409,7 +442,10 @@ final class PhoneModel {
         }
     }
 
-    func quote(_ passage: Annotation, in key: String) { quotes[key, default: []].append(passage) }
+    /// Adds a passage to the next message, or puts it in place of the one it was made from.
+    func quote(_ passage: Annotation, in key: String) {
+        if let index = quotes[key]?.firstIndex(where: { $0.id == passage.id }) { quotes[key]?[index] = passage } else { quotes[key, default: []].append(passage) }
+    }
     func unquote(_ id: String, in key: String) { quotes[key]?.removeAll { $0.id == id } }
 
     /// Starts a new thread from this phone's draft with one command, which carries its words and what goes with them.
