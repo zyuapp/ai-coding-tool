@@ -66,6 +66,7 @@ export type Config = {
   integers: string[];
   ignored: string[];
   unsent: string[];
+  neverNull: string[];
   filled: Record<string, string>;
   tables: Record<string, { source: string; constant: string }>;
   constants: Record<string, string>;
@@ -249,6 +250,7 @@ export class Reader {
     let typeNode = unwrap(declaration.type);
     if (isUnionTypeNode(typeNode) && typeNode.types.some(isNullish)) {
       nullable = typeNode.types.some((member) => isLiteralTypeNode(member) && member.literal.kind === SyntaxKind.NullKeyword);
+      if (nullable && this.has(this.config.neverNull, "neverNull", key)) nullable = false;
       optional ||= typeNode.types.some((member) => member.kind === SyntaxKind.UndefinedKeyword);
       const present = typeNode.types.filter((member) => !isNullish(member));
       if (present.length === 1) typeNode = unwrap(present[0]!);

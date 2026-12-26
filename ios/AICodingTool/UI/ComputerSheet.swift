@@ -9,7 +9,7 @@ struct ComputersSheet: View {
     @State private var token: String?
     @State private var forgetting: PairedComputer?
 
-    enum Page: Hashable { case pairing }
+    enum Page: Hashable { case pairing, projects, project(String) }
 
     private var current: PairedComputer? { model.connection.computers.first { $0.origin == model.connection.origin } }
 
@@ -33,6 +33,16 @@ struct ComputersSheet: View {
                                 }
                             }
                             .sheetRow()
+                        }
+                    }
+                    if model.live, let settings = model.view.settings {
+                        Section {
+                            NavigationLink { SettingsPage(model: model) } label: { Text("Settings").foregroundStyle(palette.ink) }.sheetRow()
+                            NavigationLink(value: Page.projects) {
+                                LabeledContent { Text("\(settings.projects.count)").foregroundStyle(palette.muted) } label: { Text("Projects").foregroundStyle(palette.ink) }
+                            }
+                            .sheetRow()
+                            NavigationLink { WorktreesPage(model: model) } label: { Text("Worktrees").foregroundStyle(palette.ink) }.sheetRow()
                         }
                     }
                 }
@@ -66,8 +76,12 @@ struct ComputersSheet: View {
             }
             .sheetPage("Computers", palette: palette)
             .toolbar { SheetClose { dismiss() } }
-            .navigationDestination(for: Page.self) { _ in
-                GateView(model: model).navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .pairing: GateView(model: model).navigationBarTitleDisplayMode(.inline)
+                case .projects: ProjectsPage(model: model)
+                case .project(let id): ProjectPage(model: model, projectId: id)
+                }
             }
         }
         .presentationDetents([.large])

@@ -6,6 +6,11 @@ import type { WorkspaceState } from "./workspace-state.js";
 /** A row on the Projects page: the project, the paired computer holding it, and how many threads removing it archives. */
 export type ProjectSettingsRow = { project: Project; host?: ThreadHost; threads: number };
 
+/** This computer's own listed projects, by name. */
+export function ownProjectRows(state: Pick<WorkspaceState, "projects" | "threads">): ProjectSettingsRow[] {
+  return rowsOf(state.projects, state.threads);
+}
+
 function rowsOf(projects: readonly Project[], threads: readonly Thread[], host?: ThreadHost): ProjectSettingsRow[] {
   const counts = new Map<string, number>();
   for (const thread of threads) {

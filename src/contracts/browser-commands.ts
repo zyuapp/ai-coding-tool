@@ -64,8 +64,8 @@ export const browserCommands = {
   "browser.act": { fields: { taskId: optionalText, tabId: optionalText, action: isBrowserAction }, at: "panel", agent: drivesBrowser },
   "browser.gesture": { fields: { taskId: text, tabId: text, gesture: isBrowserGesture }, at: "panel", phone: touchesPage },
   "browser.decide": { fields: { taskId: optionalText, allow: boolean, approvalId: text }, at: "panel", phone: decidesSite },
-  "browser.forget-origin": { fields: { origin: text }, at: "panel" },
-  "browser.clear-data": { fields: {}, at: "panel" },
+  "browser.forget-origin": { fields: { origin: text }, at: "panel", phone: (command) => phone.isString(command.origin, MAX_URL_LENGTH) },
+  "browser.clear-data": { fields: {}, at: "panel", phone: phone.always },
 } satisfies Declarations<BrowserCommand>;
 
 export const browserImportCommands = {

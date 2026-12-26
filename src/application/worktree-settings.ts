@@ -122,3 +122,24 @@ export function worktreeSettingsPage(state: WorkspaceState, worktrees: WorktreeS
     safeConfirmation: confirmingSafe && safe.length ? safe : null,
   };
 }
+
+export function counted(count: number, one: string) {
+  return `${count} ${count === 1 ? one : `${one}s`}`;
+}
+
+/** What deleting would cost, in a word or two, with the full reading as the detail. */
+export function worktreeSafety(worktree: WorktreeSettingsView): { tone: "safe" | "warning" | "busy" | "unknown"; label: string; detail: string } {
+  if (worktree.busy) return { tone: "busy", label: "Run active", detail: "Wait for the active run to finish" };
+  if (!worktree.repository) return { tone: "warning", label: "Not a Git checkout", detail: "Deleting removes every file in the folder" };
+  const { changedFiles, comparison } = worktree.status;
+  const changes = changedFiles === null ? "Working tree status unavailable" : changedFiles === 0 ? "No uncommitted changes" : counted(changedFiles, "uncommitted file");
+  const commits = comparison === null ? "Commit comparison unavailable" : comparison.ahead === 0 ? `All commits in ${comparison.branch}` : `${counted(comparison.ahead, "commit")} not in ${comparison.branch}`;
+  const detail = `${changes}. ${commits}.`;
+  if (worktree.safe) return { tone: "safe", label: "Safe to delete", detail };
+  const risks = [
+    changedFiles ? counted(changedFiles, "uncommitted file") : null,
+    comparison?.ahead ? counted(comparison.ahead, "unmerged commit") : null,
+  ].filter((risk): risk is string => risk !== null);
+  if (risks.length) return { tone: "warning", label: risks.join(" · "), detail };
+  return { tone: "unknown", label: "Status unknown", detail };
+}

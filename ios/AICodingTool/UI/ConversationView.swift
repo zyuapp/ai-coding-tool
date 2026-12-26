@@ -342,7 +342,14 @@ struct ToolRunView: View {
     /// Takes the call's place in the run and its label. Nil where the computer can't answer for one.
     var onOpen: ((Int, String) -> Void)?
     @Environment(\.palette) private var palette
-    @State private var open = false
+    @State private var open: Bool
+
+    init(engine: String, calls: [MobileMessage], open: Bool = false, onOpen: ((Int, String) -> Void)? = nil) {
+        self.engine = engine
+        self.calls = calls
+        self.onOpen = onOpen
+        _open = State(initialValue: open)
+    }
 
     /// A call of the tool the summary names first, whose glyph stands for the run.
     private var commonest: MobileMessage? {

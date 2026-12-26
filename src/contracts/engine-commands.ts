@@ -1,6 +1,6 @@
 import { isAgentEngine, type AgentEngine } from "../domain/agent-engine.js";
 import { optionalBoolean, optionalText, type Declarations } from "./command-declaration.js";
-import type { PhoneRule } from "./phone-commands.js";
+import { always, type PhoneRule } from "./phone-commands.js";
 
 /**
  * Asks which engines can take a run, signs the user in to one that asked for it, or updates one that
@@ -22,5 +22,5 @@ export const engineCommands = {
   "engine.read": { fields: { refresh: optionalBoolean }, at: "local", phone: rereadsEngines },
   "engine.sign-in": { fields: { engine: isAgentEngine }, at: "local" },
   "engine.update": { fields: { engine: isAgentEngine, computerId: optionalText }, at: "own", phone: updatesEngineHere },
-  "engine.reload-settings": { fields: {}, at: "local" },
+  "engine.reload-settings": { fields: {}, at: "local", phone: always },
 } satisfies Declarations<EngineCommand>;

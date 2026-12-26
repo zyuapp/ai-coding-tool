@@ -245,7 +245,7 @@ function deleteWorktree(state: WorkspaceState, input: Extract<ManagementInput, {
   const taskId = targetId(state, input.taskId), thread = taskId ? state.threads.find((item) => item.id === taskId) : undefined;
   const current = worktreeFor(state, thread);
   const recorded = input.worktreeId ? worktreeById(state, input.worktreeId) : input.root ? state.worktrees.find((item) => item.root === input.root) : current;
-  const managed = input.root ? state.managedWorktrees?.find((item) => item.root === input.root) : undefined;
+  const managed = input.root || input.worktreeId ? state.managedWorktrees?.find((item) => input.root ? item.root === input.root : item.id === input.worktreeId) : undefined;
   const worktree = recorded ?? managed;
   if (!worktree) return { patch: { worktreeManagementError: WORKTREE_MISSING_ERROR }, result: { ok: false, message: WORKTREE_MISSING_ERROR } };
   if (state.deletingWorktrees.includes(worktree.root)) return {};

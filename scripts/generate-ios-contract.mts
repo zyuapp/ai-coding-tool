@@ -12,9 +12,9 @@ import { renderCommands, renderTypes, type Uses } from "./ios-contract/swift.mts
 const CONFIG: Config = {
   source: "src/contracts/mobile.ts",
   /** Files whose own types the lists below may name too. */
-  beside: ["src/contracts/mobile-panels.ts", "src/contracts/mobile-background.ts"],
+  beside: ["src/contracts/mobile-panels.ts", "src/contracts/mobile-background.ts", "src/contracts/mobile-settings.ts"],
   /** What the phone decodes as a whole: these and every type they reach are generated. */
-  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer", "MobileImage", "MobileFileContent", "MobileToolInput", "MobileTerminalPage", "MobileShot", "MobileSimulators", "MobileSubagentRead", "MobileWorkflowRead"],
+  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer", "MobileImage", "MobileFileContent", "MobileToolInput", "MobileTerminalPage", "MobileShot", "MobileSimulators", "MobileSubagentRead", "MobileWorkflowRead", "MobileFind", "MobileWorktrees"],
   /** What the phone sends: these and every type they reach carry `json`. */
   sent: ["MobileClientMessage"],
   /** Each member of this union is one `PhoneCommand` builder. */
@@ -60,8 +60,10 @@ const CONFIG: Config = {
     "task.send.brief", "task.send.title", "task.send.from", "task.send.sender", "task.send.lead", "task.send.memory", "task.send.typed", "task.send.policy", "task.send.fastMode", "task.send.branch", "attachments.send.start",
     "task.set-role.sender", "decision.answer.from", "decision.answer.sender", "task.move-worktree.afterRun", "task.move-worktree.sender", "task.move-worktree.then",
     "project.add.computerId", "app.update.computerId", "app.cancel-update.computerId",
-    "engine.update.computerId", "worktree.delete.taskId", "worktree.delete.root", "worktree.delete.missingOnly", "usage.read.everywhere", "OutgoingAttachment.path", "OutgoingAttachment.context",
+    "engine.update.computerId", "worktree.delete.taskId", "worktree.delete.root", "usage.read.everywhere", "OutgoingAttachment.path", "OutgoingAttachment.context",
   ],
+  /** Fields the computer also takes as null, which a phone leaves out or gives a value. */
+  neverNull: ["project.edit.name"],
   /** Fields of what the phone sends that it fills from its own constants. */
   filled: { "MobileClientMessage.version": "mobileProtocolVersion", "MobileClientMessage.oldestComputer": "oldestComputerProtocolVersion" },
   /** Constant lists of literal records the phone offers as they are, by the Swift struct that holds them. */

@@ -1,5 +1,7 @@
 import { subagentRead, workflowRead } from "../application/mobile-background.js";
 import { mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEditsQueued, phoneReachesThread, projectMobileView, remoteMemberHolder, saysQueuedGone } from "../application/mobile-projection.js";
+import { mobileFind } from "../application/mobile-find.js";
+import { mobileWorktrees } from "../application/mobile-settings.js";
 import type { WorkspaceState } from "../application/workspace-state.js";
 import { wholeActivity } from "../domain/run.js";
 import type { Thread } from "../domain/thread.js";
@@ -74,6 +76,8 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
     await host.hydrate?.(query.taskId);
     return read(host.state()) ?? Promise.reject(new Error(`No thread has the ID ${query.taskId}.`));
   }
+  if (query.kind === "worktrees") return mobileWorktrees(host.state());
+  if (query.kind === "find") return mobileFind((await threadWithHistory(host, query.taskId)).thread.messages, query.text);
   const reader = host.read;
   if (!reader) throw new Error("This computer cannot answer that.");
   if (query.kind === "directories") return reader.directories(query.prefix);
@@ -361,9 +365,9 @@ function drafted(state: WorkspaceState, phone: PhoneView, command: AppCommand): 
   return { ok: true };
 }
 
-/** Whether a phone's command names no thread and so is asked of its draft. */
+/** Whether a phone's command names no thread and so is asked of its draft. A checkout is deleted by its own id, whatever is open. */
 function forDraft(command: AppCommand): boolean {
-  return commandTakesThread(command.type) && (command as { taskId?: string }).taskId === undefined;
+  return commandTakesThread(command.type) && command.type !== "worktree.delete" && (command as { taskId?: string }).taskId === undefined;
 }
 
 function within<T>(work: Promise<T>, wait: number): Promise<T | null> {

@@ -3,6 +3,7 @@ import type { ExecutionPolicy } from "../domain/run.js";
 import type { AutomationRunStatus } from "../domain/automation.js";
 import type { PullRequestAnswer, PullRequestLink } from "../domain/pull-request.js";
 import type { BranchesResult } from "./git.js";
+import type { ConversationMessage } from "../domain/conversation.js";
 import type { Count } from "./mobile.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import { isCommitHashes } from "../domain/message-artifacts.js";
@@ -95,6 +96,12 @@ export type MobileFileContent = FileContent;
 /** What a {@link MobilePanelQuery} of kind "tool-input" answers. */
 export type MobileToolInput = { text: string };
 
+/** The messages a search matched, newest first, and how many matches they hold. `capped` when there are more. */
+export type MobileFind = { found: MobileFound[]; matches: Count; capped: boolean };
+
+/** A message that matched: its place in the whole thread, and its words around the first match. */
+export type MobileFound = { index: Count; at: number; kind: ConversationMessage["kind"]; excerpt: string; matches: Count };
+
 /** What a phone reads beside its review: content, asked for when a screen showing it opens. */
 export type MobilePanelQuery =
   /** The branches of the thread's checkout, or of the draft's project when `taskId` is absent. Answers {@link MobileBranches}. */
@@ -116,6 +123,10 @@ export type MobilePanelQuery =
   | { kind: "subagent"; taskId: string; id: string; limit?: Count; seen?: string }
   /** One of the thread's workflows, and more of its agent at `agent`. Answers a `MobileWorkflowRead`. */
   | { kind: "workflow"; taskId: string; id: string; agent?: Count }
+  /** Where the thread's words and tool inputs say `text`. Answers {@link MobileFind}. */
+  | { kind: "find"; taskId: string; text: string }
+  /** The checkouts the app keeps, as `worktree.refresh` last read them. Answers a `MobileWorktrees`. */
+  | { kind: "worktrees" }
   /** A terminal's lines since those `seen`, answered once there are some or a moment has passed. Answers {@link MobileTerminalPage} or null. */
   | { kind: "terminal"; terminalId: string; seen?: TerminalSeen }
   /**
@@ -138,6 +149,8 @@ const PANEL_QUERIES: { [Kind in MobilePanelQuery["kind"]]: (query: Record<string
   "tool-input": (query) => isString(query.taskId) && isCount(query.index) && typeof query.at === "number",
   subagent: (query) => isString(query.taskId) && isString(query.id) && (query.limit === undefined || isCount(query.limit) && query.limit > 0) && (query.seen === undefined || isString(query.seen)),
   workflow: (query) => isString(query.taskId) && isString(query.id) && (query.agent === undefined || isCount(query.agent)),
+  find: (query) => isString(query.taskId) && isString(query.text),
+  worktrees: () => true,
   terminal: (query) => isString(query.terminalId) && (query.seen === undefined || isTerminalSeen(query.seen)),
   page: (query) => isString(query.tabId) && (query.seen === undefined || isString(query.seen)) && (query.fit === undefined || isBrowserFit(query.fit)),
   simulator: (query) => isString(query.udid) && (query.seen === undefined || isString(query.seen)),

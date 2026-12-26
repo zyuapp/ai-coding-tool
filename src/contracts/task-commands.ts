@@ -347,7 +347,7 @@ export const taskCommands = {
   "task.select": { fields: { taskId: text }, at: "select", leaves: true, phone: phone.namesThread },
   "task.archive": { fields: { taskId: text }, at: "thread", agent: namesThread, phone: phone.namesThread },
   "task.restore": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
-  "task.clear-archive": { fields: {}, at: "thread" },
+  "task.clear-archive": { fields: {}, at: "thread", phone: phone.always },
   "task.rename": { fields: { taskId: text, title: text }, at: "thread", phone: renames },
   "task.set-role": { fields: { taskId: optionalText, role: nullable(isThreadRole), sender: optional(remoteSender) }, at: "thread", agent: givesRole, phone: setsRole },
   "task.set-coordinator": { fields: { taskId: text, coordinatorId: nullableText }, at: "thread", phone: joins },
@@ -371,7 +371,7 @@ export const taskCommands = {
   "task.unsnooze": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   /** The reducer itself carries this to the computers shown in the sidebar. */
   "task.dismiss-all": { fields: { localOnly: optionalBoolean, projectId: optionalText }, at: "local", phone: dismissesAll },
-  "task.read-all": { fields: { localOnly: optionalBoolean }, at: "local" },
+  "task.read-all": { fields: { localOnly: optionalBoolean }, at: "local", phone: (command) => command.localOnly === undefined || typeof command.localOnly === "boolean" },
   "task.move": { fields: { taskId: text, target: dropTarget }, at: "thread" },
   "task.fork": { fields: { taskId: optionalText, worktree: optionalBoolean, title: optional(startTitle) }, at: "thread", phone: forks },
   "task.set-policy": { fields: { taskId: optionalText, policy: policy }, at: "thread", phone: setsPolicy },

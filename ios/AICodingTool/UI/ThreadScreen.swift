@@ -10,7 +10,7 @@ struct ThreadScreen: View {
     @State private var stopping: StopAllAsk?
 
     enum ThreadSheet: String, Identifiable {
-        case location, rename, project, startIn, members, place, background, addProject, usage, branch, review, automation, startBranch
+        case location, rename, find, project, startIn, members, place, background, addProject, usage, branch, review, automation, startBranch
         var id: String { rawValue }
     }
 
@@ -144,6 +144,9 @@ struct ThreadScreen: View {
             }
         }
         Section {
+            if model.view.settings != nil {
+                Button { sheet = .find } label: { Label("Find in Thread…", systemImage: "magnifyingglass") }
+            }
             Button { sheet = .rename } label: { Label("Rename…", systemImage: "pencil") }
             Button { UIPasteboard.general.string = MessageLink.thread(thread.id, title: thread.title.isEmpty ? "Untitled thread" : thread.title) } label: { Label("Copy Link", systemImage: "link") }
             if inProject, thread.computer == nil {
@@ -353,7 +356,7 @@ struct ThreadScreen: View {
     /// Whether what a sheet acts on is still open: a thread's own sheets need the very thread they opened on, a draft's a draft.
     private func fits(_ sheet: ThreadSheet, was: String) -> Bool {
         switch sheet {
-        case .location, .rename, .members, .place, .background, .branch, .review, .automation: model.view.thread?.id == was
+        case .location, .rename, .find, .members, .place, .background, .branch, .review, .automation: model.view.thread?.id == was
         case .project, .startIn, .startBranch: model.view.draft != nil && model.view.thread == nil
         case .addProject, .usage: true
         }
@@ -368,6 +371,10 @@ struct ThreadScreen: View {
         case .rename:
             if let thread = model.view.thread {
                 RenameSheet(title: thread.title) { model.send(.rename(thread.id, title: $0)) }
+            }
+        case .find:
+            if let thread = model.view.thread {
+                FindSheet(model: model, taskId: thread.id, engine: thread.settings.engine)
             }
         case .project:
             if let draft = model.view.draft {

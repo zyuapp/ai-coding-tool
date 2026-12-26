@@ -192,7 +192,7 @@ struct ComposerView<Above: View>: View {
                             for image in UIPasteboard.general.images ?? [] { add(image) }
                         }, onClose: closeTray)
                     case .settings:
-                        SettingsTray(settings: settings, catalog: model.catalog, quick: quick, usage: usage, skills: commandScope.flatMap { model.commands(for: $0) }?.filter { $0.skill == true }, onSkill: { name, on in model.send(.setSkill(engine: settings.engine, name: name, on: on)) }, onClose: closeTray)
+                        SettingsTray(settings: settings, catalog: model.catalog, quick: quick, usage: usage, skills: commandScope.flatMap { model.commands(for: $0) }?.filter { $0.skill == true }, favorites: model.view.settings?.favorites, onSkill: { name, on in model.send(.setSkill(engine: settings.engine, name: name, on: on)) }, onFavorite: { model.send(.viewSetModelFavorite(engine: $0, model: $1, favorite: $2)) }, onClose: closeTray)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -850,7 +850,10 @@ struct SettingsTray: View {
     var usage: MobileComposerUsage?
     /// The engine's skills in this checkout, or nil while they are being read.
     var skills: [SlashCommand]?
+    /// The pinned models, or nil on a computer that keeps none a phone can change.
+    var favorites: [EngineModel]?
     var onSkill: (String, Bool) -> Void
+    var onFavorite: (String, String, Bool) -> Void
     var onClose: () -> Void
     @Environment(\.palette) private var palette
     @State private var page: Page?
@@ -1132,21 +1135,55 @@ struct SettingsTray: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
-    /// The models to choose from, each with what it is for; one tap picks it.
+    /// The models to choose from, each with what it is for; one tap picks it, and its star keeps it on top.
     private func models(_ headings: [ModelHeading]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(headings, id: \.key) { heading in
-                if headings.count > 1 {
-                    SectionLabel(heading.label).padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2)
-                }
-                ForEach(heading.models, id: \.id) { spec in
-                    option(spec.label, detail: spec.description, selected: heading.engine == settings.engine && spec.id == settings.model) {
-                        quick.onModel(heading.engine, spec.id)
-                    }
+        let pinned = EngineCatalog.favorites(favorites ?? [], in: headings)
+        return VStack(alignment: .leading, spacing: 0) {
+            if !pinned.isEmpty {
+                heading("Favorites")
+                ForEach(pinned, id: \.spec.id) { row($0.engine, $0.spec, pinned: true) }
+            }
+            ForEach(headings, id: \.key) { group in
+                let rest = group.models.filter { spec in !pinned.contains { $0.engine == group.engine && $0.spec.id == spec.id } }
+                if !rest.isEmpty {
+                    if headings.count > 1 || !pinned.isEmpty { heading(group.label) }
+                    ForEach(rest, id: \.id) { row(group.engine, $0, pinned: false) }
                 }
             }
         }
         .padding(.bottom, 4)
+        .animation(.glide, value: favorites)
+    }
+
+    private func heading(_ label: String) -> some View {
+        SectionLabel(label).padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2)
+    }
+
+    private func row(_ engine: String, _ spec: ModelSpec, pinned: Bool) -> some View {
+        HStack(spacing: 0) {
+            option(spec.label, detail: spec.description, selected: engine == settings.engine && spec.id == settings.model) { quick.onModel(engine, spec.id) }
+            if favorites != nil { FavoriteStar(label: spec.label, on: pinned) { onFavorite(engine, spec.id, !pinned) } }
+        }
+    }
+}
+
+/// Keeps a model under Favorites, or takes it out.
+struct FavoriteStar: View {
+    var label: String
+    var on: Bool
+    var action: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: on ? "star.fill" : "star")
+                .font(.subheadline)
+                .foregroundStyle(on ? palette.accent : palette.quiet)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.target)
+        .accessibilityLabel(on ? "Remove \(label) from Favorites" : "Add \(label) to Favorites")
     }
 }
 

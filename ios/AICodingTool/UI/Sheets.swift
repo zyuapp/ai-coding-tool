@@ -40,11 +40,12 @@ extension View {
         }
     }
 
+    /// The sheet's ground. An open sheet keeps the light or dark it opened in unless it names its own.
     @ViewBuilder func sheetPresentationGround(_ palette: Palette) -> some View {
         if #available(iOS 26, *) {
-            self
+            preferredColorScheme(palette.scheme)
         } else {
-            presentationBackground(palette.menu)
+            presentationBackground(palette.menu).preferredColorScheme(palette.scheme)
         }
     }
 }
@@ -453,70 +454,91 @@ struct MemberTranscript: View {
 /// dialog does: each keystroke lists the folders that path could go on to.
 struct AddProjectSheet: View {
     var model: PhoneModel
+    /// Whether the next thread starts in it.
+    var starts = true
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.palette) private var palette
     @State private var path = "~/"
+
+    var body: some View {
+        SheetFrame(title: "Add project") {
+            FolderPicker(connection: model.connection, path: $path, note: starts ? "A thread starts in it once it is added." : "Threads can start in it once it is added.", onDone: add)
+        } actions: {
+            SheetConfirm(label: "Add", enabled: FolderPicker.folder(path) != nil, onCancel: { dismiss() }, onConfirm: add)
+        }
+        .presentationDetents([.large])
+    }
+
+    private func add() {
+        guard let folder = FolderPicker.folder(path) else { return }
+        model.send(starts ? .addProject(folder) : .projectAdd(root: folder))
+        dismiss()
+    }
+}
+
+/// A folder on the computer, typed or walked to through the ones its path leads to.
+struct FolderPicker: View {
+    var connection: PhoneConnection
+    @Binding var path: String
+    var note: String
+    var onDone: () -> Void
+    @Environment(\.palette) private var palette
     @State private var folders: [String] = []
     @State private var problem: String?
     @FocusState private var focused: Bool
 
-    private var root: String { path.trimmingCharacters(in: .whitespaces) }
+    /// The folder `path` names, or nil while it names only the home folder or nothing.
+    static func folder(_ path: String) -> String? {
+        let root = path.trimmingCharacters(in: .whitespaces)
+        let folder = root.hasSuffix("/") && root.count > 1 ? String(root.dropLast()) : root
+        return folder.isEmpty || folder == "~" ? nil : folder
+    }
 
     var body: some View {
-        SheetFrame(title: "Add project") {
-            List {
+        List {
+            Section {
+                TextField("Folder on your computer", text: $path)
+                    .font(.body.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .submitLabel(.done)
+                    .focused($focused)
+                    .onSubmit(onDone)
+                    .sheetRow()
+                    .accessibilityLabel("Folder path")
+            } footer: {
+                Text(problem ?? note).foregroundStyle(problem == nil ? palette.muted : palette.danger)
+            }
+            if !folders.isEmpty {
                 Section {
-                    TextField("Folder on your computer", text: $path)
-                        .font(.body.monospaced())
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .submitLabel(.done)
-                        .focused($focused)
-                        .onSubmit(add)
-                        .sheetRow()
-                        .accessibilityLabel("Folder path")
-                } footer: {
-                    Text(problem ?? "A thread starts in it once it is added.").foregroundStyle(problem == nil ? palette.muted : palette.danger)
-                }
-                if !folders.isEmpty {
-                    Section {
-                        ForEach(folders, id: \.self) { folder in
-                            Button { path = folder.hasSuffix("/") ? folder : folder + "/" } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "folder").foregroundStyle(palette.muted)
-                                    Text(Self.shown(folder)).font(.callout.monospaced()).foregroundStyle(palette.ink).lineLimit(1).truncationMode(.head)
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(palette.quiet)
-                                }
-                                .contentShape(Rectangle())
+                    ForEach(folders, id: \.self) { folder in
+                        Button { path = folder.hasSuffix("/") ? folder : folder + "/" } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "folder").foregroundStyle(palette.muted)
+                                Text(folder.hasSuffix("/") ? String(folder.dropLast()) : folder).font(.callout.monospaced()).foregroundStyle(palette.ink).lineLimit(1).truncationMode(.head)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(palette.quiet)
                             }
-                            .buttonStyle(.target)
-                            .sheetRow()
+                            .contentShape(Rectangle())
                         }
-                    } header: {
-                        SectionLabel("Folders")
+                        .buttonStyle(.target)
+                        .sheetRow()
                     }
+                } header: {
+                    SectionLabel("Folders")
                 }
             }
-        } actions: {
-            SheetConfirm(label: "Add", enabled: !(root.isEmpty || root == "~" || root == "~/"), onCancel: { dismiss() }, onConfirm: add)
         }
-        .presentationDetents([.large])
         .onAppear { focused = true }
         .task(id: path) { await list() }
     }
 
-    /// The folder's own name last, which is what tells two deep paths apart.
-    static func shown(_ folder: String) -> String {
-        folder.hasSuffix("/") ? String(folder.dropLast()) : folder
-    }
-
     private func list() async {
         try? await Task.sleep(for: .milliseconds(150))
+        let root = path.trimmingCharacters(in: .whitespaces)
         guard !Task.isCancelled, !root.isEmpty else { return }
         do {
-            let answer = try await model.connection.query(.directories(prefix: root))
+            let answer = try await connection.query(.directories(prefix: root))
             guard !Task.isCancelled else { return }
             folders = (try? answer.decode([String].self)) ?? []
             problem = nil
@@ -525,12 +547,5 @@ struct AddProjectSheet: View {
             folders = []
             problem = error.localizedDescription
         }
-    }
-
-    private func add() {
-        let folder = root.hasSuffix("/") && root.count > 1 ? String(root.dropLast()) : root
-        guard !folder.isEmpty, folder != "~" else { return }
-        model.send(.addProject(folder))
-        dismiss()
     }
 }

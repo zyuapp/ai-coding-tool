@@ -25,6 +25,12 @@ export type ProjectCommand =
 const addsProject: phone.PhoneRule = (command) => phone.isString(command.root, phone.MAX_PATH_LENGTH) && command.root.trim().length > 0
   && command.computerId === undefined && (command.start === undefined || command.start === true);
 
+const editsProject: phone.PhoneRule = (command) => phone.isString(command.projectId, phone.MAX_PATH_LENGTH)
+  && (command.name === undefined || phone.isBlankable(command.name, 200))
+  && (command.root === undefined || phone.isString(command.root, phone.MAX_PATH_LENGTH));
+
+const removesProject: phone.PhoneRule = (command) => phone.isString(command.projectId, phone.MAX_PATH_LENGTH);
+
 export const projectCommands = {
   "project.open": { fields: { start: optional(literals(true)) }, at: "local" },
   "project.add": { fields: { root: (value): value is string => pathText(value) && value.trim().length > 0, computerId: optional(deviceId), start: optional(literals(true)) }, at: "own", phone: addsProject },
@@ -35,6 +41,6 @@ export const projectCommands = {
   "view.add-project-submit": { fields: {}, at: "local" },
   "view.add-project-key": { fields: { key: literals("ArrowUp", "ArrowDown", "Tab", "Enter", "Escape") }, at: "local" },
   "view.add-project-accept": { fields: { index: (value): value is number => number(value) && Number.isInteger(value) && value >= 0 && value < 20 }, at: "local" },
-  "project.edit": { fields: { projectId: text, name: optional(nullableText), root: optionalText }, at: "project" },
-  "project.remove": { fields: { projectId: text }, at: "project" },
+  "project.edit": { fields: { projectId: text, name: optional(nullableText), root: optionalText }, at: "project", phone: editsProject },
+  "project.remove": { fields: { projectId: text }, at: "project", phone: removesProject },
 } satisfies Declarations<ProjectCommand>;

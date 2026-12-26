@@ -195,6 +195,12 @@ const setsSkill: phone.PhoneRule = (command) => isAgentEngine(command.engine) &&
 
 const setsPrompt: phone.PhoneRule = (command) => phone.named(command) && phone.isBlankable(command.prompt, phone.MAX_PROMPT_LENGTH);
 
+const pinsModel: phone.PhoneRule = (command) => isAgentEngine(command.engine) && isModelId(command.model) && typeof command.favorite === "boolean";
+const setsFamily: phone.PhoneRule = (command) => phone.isString(command.family) && typeof command.systemDark === "boolean";
+const setsMode: phone.PhoneRule = (command) => isThemeMode(command.mode) && typeof command.systemDark === "boolean";
+const setsFont: phone.PhoneRule = (command) => phone.isString(command.font);
+const setsSize: phone.PhoneRule = (command) => phone.isCount(command.size);
+
 export const viewCommands = {
   "view.mounted": { fields: {}, at: "local" },
   "view.set-prompt": { fields: { taskId: optionalText, prompt: text }, at: "local", phone: setsPrompt },
@@ -213,27 +219,27 @@ export const viewCommands = {
   "view.set-section-open": { fields: { section: isSidebarSection, open: boolean }, at: "local" },
   "view.set-subagent-group": { fields: { group: isSubagentGroup, open: boolean }, at: "local" },
   "view.set-overview-group": { fields: { taskId: text, group: isOverviewSection, open: optionalBoolean, all: optionalBoolean }, at: "local" },
-  "view.set-model-favorite": { fields: { engine: isAgentEngine, model: isModelId, favorite: boolean }, at: "local" },
+  "view.set-model-favorite": { fields: { engine: isAgentEngine, model: isModelId, favorite: boolean }, at: "local", phone: pinsModel },
   "view.remember-project": { fields: { projectId: text }, at: "local" },
   "view.set-theme": { fields: { theme: text }, at: "local" },
-  "view.set-theme-family": { fields: { family: text, systemDark: boolean }, at: "local" },
-  "view.set-theme-mode": { fields: { mode: isThemeMode, systemDark: boolean }, at: "local" },
+  "view.set-theme-family": { fields: { family: text, systemDark: boolean }, at: "local", phone: setsFamily },
+  "view.set-theme-mode": { fields: { mode: isThemeMode, systemDark: boolean }, at: "local", phone: setsMode },
   "view.system-scheme": { fields: { dark: boolean }, at: "local" },
-  "view.set-ui-font": { fields: { font: text }, at: "local" },
-  "view.set-mono-font": { fields: { font: text }, at: "local" },
-  "view.set-reading-size": { fields: { size: number }, at: "local" },
-  "view.set-terminal-size": { fields: { size: number }, at: "local" },
+  "view.set-ui-font": { fields: { font: text }, at: "local", phone: setsFont },
+  "view.set-mono-font": { fields: { font: text }, at: "local", phone: setsFont },
+  "view.set-reading-size": { fields: { size: number }, at: "local", phone: setsSize },
+  "view.set-terminal-size": { fields: { size: number }, at: "local", phone: setsSize },
   "view.set-activity-project": { fields: { projectId: nullableText }, at: "local" },
   "view.set-sidebar-open": { fields: { open: boolean }, at: "local" },
   "view.set-session-panel-open": { fields: { open: boolean }, at: "local" },
   "view.set-zen": { fields: { zen: boolean }, at: "local" },
   "view.set-capture-options": { fields: { options: isCaptureOptions }, at: "local" },
-  "view.set-chrome-browser": { fields: { enabled: boolean }, at: "local" },
-  "view.set-computer-use": { fields: { enabled: boolean }, at: "local" },
-  "view.set-browser-tools": { fields: { enabled: boolean }, at: "local" },
-  "view.set-memory-protection": { fields: { enabled: boolean }, at: "local" },
-  "view.set-idle-compaction": { fields: { enabled: boolean }, at: "local" },
-  "view.set-notifications": { fields: { enabled: boolean }, at: "local" },
+  "view.set-chrome-browser": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
+  "view.set-computer-use": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
+  "view.set-browser-tools": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
+  "view.set-memory-protection": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
+  "view.set-idle-compaction": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
+  "view.set-notifications": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
   "view.set-appended-skill": { fields: { engine: isAgentEngine, name: isSkillName, on: boolean }, at: "local", phone: setsSkill },
   "view.inspect-subagent": { fields: { taskId: optionalText, subagentId: text }, at: "thread" },
   "view.set-settings-open": { fields: { open: boolean, section: optional(isSettingsSection), settingId: optionalText }, at: "local" },

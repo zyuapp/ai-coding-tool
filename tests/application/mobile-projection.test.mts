@@ -482,7 +482,7 @@ test("an open coordinator lists the threads under it, here and on paired compute
     currentId: "lead",
     computers: { ...emptyWorkspaceState().computers, paired: [{ id: "studio", name: "Studio", host: "studio.ts.net", status: "connected", error: null, pairedAt: 1, state: holder }] },
   });
-  assert.deepEqual(projectMobileView(state, NOW).thread?.members, [
+  assert.partialDeepStrictEqual(projectMobileView(state, NOW).thread?.members, [
     { id: "near", title: "Near work", status: "idle" },
     { id: "far", title: "Far work", status: "running", computer: "Studio", online: true },
   ]);

@@ -73,12 +73,10 @@ test("a phone may drive the conversation and nothing outside it", () => {
     { type: "diff.toggle" },
     { type: "app.open-folder", appId: "com.apple.dt.Xcode" },
     { type: "worktree.delete", taskId: "task-1" },
-    { type: "project.remove", projectId: "project-app" },
     { type: "view.set-theme", theme: "graphite" },
     { type: "view.shortcut", action: "task.new", surface: "window" },
     { type: "view.close-tab" },
     { type: "image.add", taskId: "task-1", path: "/tmp/shot.png", label: "shot" },
-    { type: "task.clear-archive" },
     { type: "task.move", taskId: "task-1", target: { projectId: null, index: 0 } },
     { type: "run.compact" },
     { type: "review.start", target: { type: "uncommitted" } },
@@ -352,6 +350,28 @@ test("a phone reads this computer's plan limits and puts away their warning", ()
   assert.equal(isPhoneCommand({ type: "usage.dismiss-warning" }), false);
 });
 
+test("a phone changes the computer's settings and folders, and names a checkout only by its id", () => {
+  for (const command of [
+    { type: "view.set-notifications", enabled: false },
+    { type: "view.set-theme-mode", mode: "auto", systemDark: true },
+    { type: "view.set-model-favorite", engine: "claude", model: "opus", favorite: true },
+    { type: "browser.forget-origin", origin: "https://example.com" },
+    { type: "project.edit", projectId: "project-app", name: "" },
+    { type: "project.remove", projectId: "project-app" },
+    { type: "worktree.delete", worktreeId: "w1", missingOnly: true },
+    { type: "worktree.delete-safe", roots: ["/checkouts/a"] },
+  ]) assert.equal(isPhoneCommand(command), true, JSON.stringify(command));
+  for (const command of [
+    { type: "view.set-notifications" },
+    { type: "view.set-theme-mode", mode: "sepia", systemDark: true },
+    { type: "view.set-reading-size", size: "15" },
+    { type: "project.edit", projectId: "project-app", name: 4 },
+    { type: "worktree.delete", worktreeId: "w1", missingOnly: false },
+    { type: "worktree.delete", worktreeId: "w1", root: "/Users/me/code" },
+    { type: "worktree.delete-safe", roots: [""] },
+  ]) assert.equal(isPhoneCommand(command), false, JSON.stringify(command));
+});
+
 test("a phone may send exactly the commands that declare a phone rule", () => {
   const types: Record<MobileCommand["type"], true> = {
     "task.new": true, "task.select": true, "task.send": true, "task.archive": true, "task.restore": true, "task.rename": true,
@@ -374,8 +394,12 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "coordination.next-step": true, "coordination.set-muted": true, "coordination.set-thread-model": true, "pull-request.read-members": true,
     "memory.set-purpose": true, "memory.add": true, "memory.edit": true, "memory.forget": true,
     "task.resolve": true, "task.reopen": true, "task.set-coordinator": true, "worktree.delete": true,
+    "worktree.delete-safe": true, "worktree.refresh": true, "project.edit": true, "project.remove": true, "task.clear-archive": true, "task.read-all": true,
+    "view.set-notifications": true, "view.set-memory-protection": true, "view.set-idle-compaction": true, "view.set-chrome-browser": true, "view.set-computer-use": true, "view.set-browser-tools": true,
+    "view.set-theme-family": true, "view.set-theme-mode": true, "view.set-ui-font": true, "view.set-mono-font": true, "view.set-reading-size": true, "view.set-terminal-size": true, "view.set-model-favorite": true,
+    "dictation.download": true, "dictation.cancel-download": true, "engine.reload-settings": true, "browser.forget-origin": true, "browser.clear-data": true,
   };
-  assert.equal(Object.keys(types).length, 86);
+  assert.equal(Object.keys(types).length, 110);
   for (const type of ["terminal.select", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "automation.notify"]) {
     assert.equal(isPhoneCommand({ type, taskId: "task-1" }), false, type);
   }

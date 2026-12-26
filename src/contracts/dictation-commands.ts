@@ -1,4 +1,5 @@
 import { optionalBoolean, type Declarations } from "./command-declaration.js";
+import { always } from "./phone-commands.js";
 
 /**
  * Dictating into the main composer. Starting opens the microphone; stopping turns what was heard into
@@ -21,6 +22,6 @@ export const dictationCommands = {
   "dictation.hands-free": { fields: {}, at: "local" },
   "dictation.stop": { fields: { send: optionalBoolean }, at: "local" },
   "dictation.cancel": { fields: {}, at: "local" },
-  "dictation.download": { fields: {}, at: "local" },
-  "dictation.cancel-download": { fields: {}, at: "local" },
+  "dictation.download": { fields: {}, at: "local", phone: always },
+  "dictation.cancel-download": { fields: {}, at: "local", phone: always },
 } satisfies Declarations<DictationCommand>;

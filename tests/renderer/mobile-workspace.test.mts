@@ -299,6 +299,13 @@ test("what a phone asks of its draft never falls to the thread the window has op
   assert.deepEqual({ policy: driver.shown("phone-a").draft?.settings.policy, coordinating: driver.shown("phone-a").draft?.settings.coordinating }, { policy: "autonomous", coordinating: true });
 });
 
+test("a phone deletes a checkout by its id, though no thread is named and none ever claimed it", async () => {
+  const root = "/worktrees/app-1a2b3c4d";
+  const driver = host(workspace({ managedWorktrees: [{ id: "1a2b3c4d", root, repository: "/work/app", branch: null, status: { changedFiles: 0, comparison: null } }] }));
+  assert.equal((await answerMobileRequest(driver.bridge, command("phone-a", { type: "worktree.delete", worktreeId: "1a2b3c4d" }))).ok, true);
+  assert.deepEqual(driver.current().deletingWorktrees, [root]);
+});
+
 test("the settings screen's commands describe the bridge's work and never do it", () => {
   const commands: WorkspaceInput[] = [
     { type: "remote.set-enabled", enabled: true },
@@ -364,7 +371,6 @@ test("a command the phone is not allowed to send never reaches the reducer", asy
   const driver = host(workspace({ threads: [task("thread-1")], currentId: "thread-1" }));
   const refused = [
     { type: "terminal.open" },
-    { type: "project.remove", projectId: "project-app" },
     { type: "browser.open", url: "https://example.com" },
     { type: "worktree.delete", taskId: "thread-1" },
     { type: "view.close-tab" },

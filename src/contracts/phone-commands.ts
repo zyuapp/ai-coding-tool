@@ -24,6 +24,12 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+/** A command that carries nothing to check. */
+export const always: PhoneRule = () => true;
+
+/** A setting turned on or off. */
+export const toggles: PhoneRule = (command) => typeof command.enabled === "boolean";
+
 /** A thread named by id, or none for the thread on screen. */
 export const named: PhoneRule = (command) => command.taskId === undefined || isString(command.taskId);
 

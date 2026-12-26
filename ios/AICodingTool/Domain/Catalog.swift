@@ -104,6 +104,13 @@ struct EngineCatalog: Equatable, Sendable {
         }
     }
 
+    /// The pinned models `headings` offer, under a heading of their own, in the order they were pinned.
+    static func favorites(_ pinned: [EngineModel], in headings: [ModelHeading]) -> [(engine: String, spec: ModelSpec)] {
+        pinned.compactMap { pin in
+            headings.lazy.filter { $0.engine == pin.engine && !$0.locked }.compactMap { $0.models.first { $0.id == pin.model } }.first.map { (pin.engine, $0) }
+        }
+    }
+
     /// A thread's settings as the composer's bottom edge reads them. Effort is nil for a model that takes none.
     func summary(_ settings: MobileThreadSettings) -> (mode: String, model: String, effort: String?) {
         let spec = knows(settings.engine) ? model(settings.engine, settings.model) : nil

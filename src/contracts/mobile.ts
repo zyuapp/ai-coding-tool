@@ -14,6 +14,7 @@ import type { ThreadRole } from "../domain/thread-role.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import { isPhoneCommand, type PhoneCommandType } from "./workspace-view-input.js";
 import type { MobileBrief, MobileCoordination, MobileMember, MobilePlace } from "./mobile-coordination.js";
+import type { MobileSettings } from "./mobile-settings.js";
 import { isMobilePanelQuery, type MobileAutomation, type MobileBeside, type MobileContext, type MobileDock, type MobileGoal, type MobileOffers, type MobilePanelQuery, type MobilePullRequest } from "./mobile-panels.js";
 
 /**
@@ -421,6 +422,8 @@ export type MobileView = {
   usage: MobileUsage;
   /** How many threads are archived, which an "archived" query lists. Absent from older desktops. */
   archived?: Count;
+  /** The computer's own settings. Absent from older desktops. */
+  settings?: MobileSettings;
   /** The thread the phone has open, which is the thread the desktop has open. */
   thread: MobileThreadView | null;
   /** Where the desktop stands with no thread open. Null whenever `thread` is not. */
@@ -485,6 +488,7 @@ export type MobilePatch = {
   dictation?: boolean;
   usage?: MobileUsage;
   archived?: Count;
+  settings?: MobileSettings;
   thread?: MobileThreadPatch;
   /** Present only when it moved, and null when a thread took its place. */
   draft?: MobileDraftView | null;

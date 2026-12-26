@@ -164,7 +164,7 @@ struct CoordinatorSheet: View {
             .sheetRow()
             if let runsOn = coordination.runsOn {
                 if let engine = runsOn.engine, model.catalog.model(engine, runsOn.model) != nil {
-                    NavigationLink { ThreadModelPage(catalog: model.catalog, chosen: runsOn) { model.send(.coordinationSetThreadModel(taskId: thread.id, engine: $0, model: $1, effort: $2)) } } label: { runsOnRow(runsOn) }
+                    NavigationLink { ThreadModelPage(catalog: model.catalog, chosen: runsOn, favorites: model.view.settings?.favorites ?? []) { model.send(.coordinationSetThreadModel(taskId: thread.id, engine: $0, model: $1, effort: $2)) } } label: { runsOnRow(runsOn) }
                         .sheetRow()
                 } else {
                     runsOnRow(runsOn).sheetRow()
@@ -394,6 +394,8 @@ struct TextPage: View {
     var placeholder: String
     var limit: Int
     var required = true
+    /// Whether it is a name, which takes one line and is saved from the keyboard.
+    var name = false
     var onSave: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
@@ -404,22 +406,27 @@ struct TextPage: View {
 
     var body: some View {
         List {
-            TextField(placeholder, text: Binding(get: { draft ?? text }, set: { draft = String($0.prefix(limit)) }), axis: .vertical)
-                .lineLimit(3...12)
+            TextField(placeholder, text: Binding(get: { draft ?? text }, set: { draft = String($0.prefix(limit)) }), axis: name ? .horizontal : .vertical)
+                .lineLimit(name ? 1...1 : 3...12)
+                .submitLabel(name ? .done : .return)
+                .onSubmit { if saves { save() } }
                 .focused($focused)
                 .sheetRow()
         }
         .sheetPage(title, palette: palette)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    onSave(said)
-                    dismiss()
-                }
-                .disabled(said == text || required && said.isEmpty)
+                Button("Save", action: save).disabled(!saves)
             }
         }
         .onAppear { focused = true }
+    }
+
+    private var saves: Bool { said != text && !(required && said.isEmpty) }
+
+    private func save() {
+        onSave(said)
+        dismiss()
     }
 }
 
@@ -427,6 +434,7 @@ struct TextPage: View {
 private struct ThreadModelPage: View {
     var catalog: EngineCatalog
     var chosen: MobileThreadModel
+    var favorites: [EngineModel]
     var onPick: (String, String, String?) -> Void
     @Environment(\.palette) private var palette
 
@@ -442,6 +450,16 @@ private struct ThreadModelPage: View {
                     }
                     .foregroundStyle(palette.ink)
                     .sheetRow()
+                }
+            }
+            let pinned = EngineCatalog.favorites(favorites, in: headings)
+            if !pinned.isEmpty {
+                Section {
+                    ForEach(pinned, id: \.spec.id) { pin in
+                        OptionRow(label: pin.spec.label, detail: pin.spec.description, selected: pin.engine == engine && pin.spec.id == chosen.model) { onPick(pin.engine, pin.spec.id, nil) }
+                    }
+                } header: {
+                    SectionLabel("Favorites")
                 }
             }
             ForEach(headings, id: \.key) { heading in

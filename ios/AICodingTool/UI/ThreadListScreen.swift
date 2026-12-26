@@ -92,8 +92,8 @@ struct ThreadListScreen: View {
         .searchable(text: $query, prompt: "Search Threads")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { ComputerButton(model: model) }
-            if filterable.count > 1 || narrowed != nil {
-                ToolbarItem(placement: .topBarTrailing) { projectFilter }
+            if filters || unread {
+                ToolbarItem(placement: .topBarTrailing) { listMenu }
             }
             if #available(iOS 26, *) {
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
@@ -124,22 +124,32 @@ struct ThreadListScreen: View {
         .accessibilityLabel(start.map { "New thread in \($0.name)" } ?? "New thread")
     }
 
-    /// Which project's threads the list shows, picked like any other filter.
-    private var projectFilter: some View {
+    private var filters: Bool { filterable.count > 1 || narrowed != nil }
+
+    /// Whether there is anything to mark read, on a computer that takes it from a phone.
+    private var unread: Bool { model.view.settings != nil && model.view.groups.contains { $0.threads.contains(where: \.unread) } }
+
+    /// Which project's threads the list shows, and marking them all read.
+    private var listMenu: some View {
         Menu {
-            Picker("Show Threads In", selection: Binding(get: { narrowed?.projectId ?? "" }, set: { model.activityProject = $0.isEmpty ? nil : $0 })) {
-                Text("All Projects").tag("")
-                ForEach(filterable, id: \.projectId) { project in
-                    Text(Format.middleTruncated(project.name, limit: 26)).tag(project.projectId ?? "")
+            if filters {
+                Picker("Show Threads In", selection: Binding(get: { narrowed?.projectId ?? "" }, set: { model.activityProject = $0.isEmpty ? nil : $0 })) {
+                    Text("All Projects").tag("")
+                    ForEach(filterable, id: \.projectId) { project in
+                        Text(Format.middleTruncated(project.name, limit: 26)).tag(project.projectId ?? "")
+                    }
                 }
+                .pickerStyle(.inline)
             }
-            .pickerStyle(.inline)
+            if unread {
+                Button { model.send(.taskReadAll()) } label: { Label("Mark All as Read", systemImage: "envelope.open") }
+            }
         } label: {
-            Label("Filter by Project", systemImage: "line.3.horizontal.decrease")
+            if filters { Label("Filter by Project", systemImage: "line.3.horizontal.decrease") } else { Label("More", systemImage: "ellipsis") }
         }
         // Tinted only while it narrows the list, which is what the color says.
         .tint(narrowed != nil ? palette.accent : palette.ink)
-        .accessibilityValue(narrowed?.name ?? "All projects")
+        .accessibilityValue(filters ? narrowed?.name ?? "All projects" : "")
     }
 
     @ViewBuilder

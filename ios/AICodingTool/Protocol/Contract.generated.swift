@@ -407,6 +407,126 @@ struct MobileToolInput: Codable, Equatable, Sendable {
     var text: String
 }
 
+/// The messages a search matched, newest first, and how many matches they hold. `capped` when there are more.
+struct MobileFind: Codable, Equatable, Sendable {
+    var found: [MobileFound]
+    var matches: Int
+    var capped: Bool
+}
+
+/// A message that matched: its place in the whole thread, and its words around the first match.
+struct MobileFound: Codable, Equatable, Sendable {
+    var index: Int
+    var at: Double
+    var kind: String
+    var excerpt: String
+    var matches: Int
+}
+
+struct MobileSettings: Codable, Equatable, Sendable {
+    /// `view.set-notifications`.
+    var notifications: Bool
+    /// `view.set-memory-protection`.
+    var memoryProtection: Bool
+    /// `view.set-idle-compaction`.
+    var idleCompaction: Bool
+    /// `view.set-chrome-browser`.
+    var chromeBrowser: Bool
+    /// `view.set-computer-use`.
+    var computerUse: Bool
+    /// `view.set-browser-tools`.
+    var browserTools: Bool
+    /// The sites a run opens without asking, which `browser.forget-origin` takes back one by one.
+    var origins: [String]
+    /// The theme family in effect, set with `view.set-theme-family`.
+    var family: String
+    var themes: [MobileThemeFamily]
+    /// The families and sizes, in px, the computer's window sets type in. A font installed there is among the choices only while chosen.
+    var uiFont: String
+    var uiFonts: [MobileFont]
+    var monoFont: String
+    var monoFonts: [MobileFont]
+    var readingSize: Int
+    var terminalSize: Int
+    var dictation: MobileDictation
+    /// Where rereading the engines' own settings stands.
+    var reload: String
+    /// The models pinned to Favorites.
+    var favorites: [EngineModel]
+    var projects: [MobileProject]
+}
+
+/// A family by the ids of its dark and light faces.
+struct MobileThemeFamily: Codable, Equatable, Sendable {
+    var family: String
+    var dark: String
+    var light: String
+}
+
+struct MobileFont: Codable, Equatable, Sendable {
+    var id: String
+    var label: String
+}
+
+/// The speech model. `progress` is how much of it has downloaded, in hundredths, absent while it is prepared.
+struct MobileDictation: Codable, Equatable, Sendable {
+    var model: String
+    var message: String?
+    var progress: Int?
+}
+
+/// A folder threads start in. `called` is the name the user gave it, absent on one that goes by its folder's.
+struct MobileProject: Codable, Equatable, Sendable {
+    var id: String
+    var name: String
+    var called: String?
+    var root: String
+    var threads: Int
+}
+
+/// What a query of kind "worktrees" answers: every checkout the app keeps on this computer.
+struct MobileWorktrees: Codable, Equatable, Sendable {
+    var loading: Bool
+    var error: String?
+    /// How the last deletion went, and how to recover what it saved.
+    var notice: String?
+    var worktrees: [MobileManagedWorktree]
+}
+
+struct MobileManagedWorktree: Codable, Equatable, Sendable {
+    /// Names it to `worktree.delete`.
+    var id: String
+    var root: String
+    var title: String
+    /// Its folder's name.
+    var name: String
+    var project: String
+    var branch: String?
+    var threads: [MobileWorktreeThread]
+    /// Whether the folder is still there. One that is gone can only be forgotten.
+    var available: Bool
+    /// Whether Git can still save what the folder holds.
+    var repository: Bool
+    var safety: MobileWorktreeSafety
+    /// Whether `worktree.delete-safe` takes it.
+    var safe: Bool
+    var busy: Bool
+    var deleting: Bool
+}
+
+struct MobileWorktreeThread: Codable, Equatable, Sendable {
+    var id: String
+    var title: String
+    var archived: Bool
+}
+
+/// What deleting would cost, in a word or two, then in full.
+struct MobileWorktreeSafety: Codable, Equatable, Sendable {
+    var tone: String
+    var label: String
+    var detail: String
+}
+
 /// One piece of software on the computer, the app or an engine: what it runs, where a newer one
 /// stands, and the command that moves it on, which the phone sends back as it came.
 struct MobileUpkeepItem: Codable, Equatable, Sendable {
@@ -894,6 +1014,8 @@ struct MobileView: Codable, Equatable, Sendable {
     var usage: MobileUsage?
     /// How many threads are archived, which an "archived" query lists. Absent from older desktops.
     var archived: Int?
+    /// The computer's own settings. Absent from older desktops.
+    var settings: MobileSettings?
     /// The thread the phone has open, which is the thread the desktop has open.
     var thread: MobileThreadView?
     /// Where the desktop stands with no thread open. Null whenever `thread` is not.
@@ -1147,6 +1269,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
     var dictation: Bool?
     var usage: MobileUsage?
     var archived: Int?
+    var settings: MobileSettings?
     var thread: MobileThreadPatch?
     /// Present only when it moved, and null when a thread took its place.
     var draft: PatchField<MobileDraftView?> = .absent
@@ -1154,7 +1277,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
     var error: PatchField<String?> = .absent
 
     private enum CodingKeys: String, CodingKey {
-        case groups, activity, list, theme, engines, upkeep, dictation, usage, archived, thread, draft, error
+        case groups, activity, list, theme, engines, upkeep, dictation, usage, archived, settings, thread, draft, error
     }
 
     init() {}
@@ -1170,6 +1293,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
         dictation = try container.decodeIfPresent(Bool.self, forKey: .dictation)
         usage = try container.decodeIfPresent(MobileUsage.self, forKey: .usage)
         archived = try container.decodeIfPresent(Int.self, forKey: .archived)
+        settings = try container.decodeIfPresent(MobileSettings.self, forKey: .settings)
         thread = try container.decodeIfPresent(MobileThreadPatch.self, forKey: .thread)
         draft = try container.patchField(MobileDraftView.self, forKey: .draft)
         error = try container.patchField(String.self, forKey: .error)
@@ -1188,6 +1312,7 @@ extension MobileView {
         if let dictation = patch.dictation { next.dictation = dictation }
         if let usage = patch.usage { next.usage = usage }
         if let archived = patch.archived { next.archived = archived }
+        if let settings = patch.settings { next.settings = settings }
         next.draft = patch.draft.applied(to: draft)
         next.error = patch.error.applied(to: error)
         return next
@@ -1205,6 +1330,8 @@ enum MobileQuery: Equatable, Sendable {
     case toolInput(taskId: String, index: Int, at: Double)
     case subagent(taskId: String, id: String, limit: Int?, seen: String?)
     case workflow(taskId: String, id: String, agent: Int?)
+    case find(taskId: String, text: String)
+    case worktrees
     case terminal(terminalId: String, seen: TerminalSeen?)
     case page(tabId: String, seen: String?, fit: BrowserFit?)
     case simulator(udid: String, seen: String?)
@@ -1230,6 +1357,8 @@ enum MobileQuery: Equatable, Sendable {
         case .toolInput(let taskId, let index, let at): JSONValue.fields(["kind": .string("tool-input"), "taskId": JSONValue.string(taskId), "index": JSONValue.number(Double(index)), "at": JSONValue.number(at)])
         case .subagent(let taskId, let id, let limit, let seen): JSONValue.fields(["kind": .string("subagent"), "taskId": JSONValue.string(taskId), "id": JSONValue.string(id), "limit": limit.map { JSONValue.number(Double($0)) }, "seen": seen.map { JSONValue.string($0) }])
         case .workflow(let taskId, let id, let agent): JSONValue.fields(["kind": .string("workflow"), "taskId": JSONValue.string(taskId), "id": JSONValue.string(id), "agent": agent.map { JSONValue.number(Double($0)) }])
+        case .find(let taskId, let text): JSONValue.fields(["kind": .string("find"), "taskId": JSONValue.string(taskId), "text": JSONValue.string(text)])
+        case .worktrees: JSONValue.fields(["kind": .string("worktrees")])
         case .terminal(let terminalId, let seen): JSONValue.fields(["kind": .string("terminal"), "terminalId": JSONValue.string(terminalId), "seen": seen.map { $0.json }])
         case .page(let tabId, let seen, let fit): JSONValue.fields(["kind": .string("page"), "tabId": JSONValue.string(tabId), "seen": seen.map { JSONValue.string($0) }, "fit": fit.map { $0.json }])
         case .simulator(let udid, let seen): JSONValue.fields(["kind": .string("simulator"), "udid": JSONValue.string(udid), "seen": seen.map { JSONValue.string($0) }])
@@ -1458,6 +1587,12 @@ struct TerminalPage: Codable, Equatable, Sendable {
     /// Whether arrow keys go as the program asked for them, and a paste between brackets.
     var applicationKeys: Bool
     var bracketedPaste: Bool
+}
+
+/// A model as the engine that runs it offers it.
+struct EngineModel: Codable, Equatable, Sendable {
+    var engine: String
+    var model: String
 }
 
 struct QuestionOption: Codable, Equatable, Sendable {

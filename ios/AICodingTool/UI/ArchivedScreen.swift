@@ -9,6 +9,7 @@ struct ArchivedScreen: View {
     @State private var problem: String?
     @State private var restoring: Set<String> = []
     @State private var now = Date()
+    @State private var clearing = false
 
     var body: some View {
         List {
@@ -55,6 +56,16 @@ struct ArchivedScreen: View {
         .notice(model)
         .navigationTitle("Archived")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if model.view.settings != nil, rows?.isEmpty == false {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { clearing = true } label: { Label("Clear Archive", systemImage: "trash") }.tint(palette.ink).disabled(!model.live)
+                }
+            }
+        }
+        .confirmationDialog("Delete \(count) for good?", isPresented: $clearing, titleVisibility: .visible) {
+            Button("Delete \(count.capitalized)", role: .destructive) { model.send(.taskClearArchive()) }
+        }
         .refreshable { await load() }
         .task(id: "\(model.view.archived ?? -1):\(model.live)") {
             now = Date()
@@ -66,6 +77,8 @@ struct ArchivedScreen: View {
             }
         }
     }
+
+    private var count: String { rows?.count == 1 ? "1 thread" : "\(rows?.count ?? 0) threads" }
 
     private func load() async {
         guard model.live else { return }

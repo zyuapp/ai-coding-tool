@@ -36,6 +36,7 @@ import { ownUpkeep } from "./computer-updates.js";
 import { projectBrief, projectCoordination, projectMembers, projectPlace } from "./mobile-coordination.js";
 import { projectBeside, projectDock } from "./mobile-dock.js";
 import { projectSession } from "./mobile-session.js";
+import { projectMobileSettings } from "./mobile-settings.js";
 import { isPhoneCommand } from "../contracts/workspace-view-input.js";
 import type {
   MobileActivity,
@@ -240,6 +241,7 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
     dictation: state.dictation.model === "ready",
     usage: projectMobileUsage(shown, view, at),
     archived: workspaceViewCollections(state).archivedThreads.length,
+    settings: projectMobileSettings(state),
     thread,
     draft: thread ? null : projectMobileDraft(shown, view, sight ? sight.starting : draftStarting(state), sight?.unsent),
     error: state.actionError,
@@ -676,6 +678,7 @@ export function diffMobileView(previous: MobileView, next: MobileView): MobilePa
   if (previous.dictation !== next.dictation) patch.dictation = next.dictation;
   if (!same(previous.usage, next.usage)) patch.usage = next.usage;
   if (previous.archived !== next.archived) patch.archived = next.archived;
+  if (!same(previous.settings, next.settings)) patch.settings = next.settings;
   const thread = diffMobileThread(previous.thread, next.thread);
   if (thread) patch.thread = thread;
   if (!same(previous.draft, next.draft)) patch.draft = next.draft;
@@ -824,6 +827,7 @@ export function applyMobilePatch(view: MobileView, patch: MobilePatch): MobileVi
     dictation: patch.dictation ?? view.dictation,
     usage: patch.usage ?? view.usage,
     archived: patch.archived ?? view.archived,
+    ...(patch.settings ?? view.settings ? { settings: patch.settings ?? view.settings } : {}),
     draft: "draft" in patch ? patch.draft ?? null : view.draft,
     error: "error" in patch ? patch.error ?? null : view.error,
   };
