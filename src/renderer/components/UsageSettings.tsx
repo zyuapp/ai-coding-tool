@@ -5,13 +5,11 @@ import { Select } from "../ui/Field";
 import { useEffect } from "react";
 import type { ComputerUsage, PlanUsageState } from "../../application/plan-limits";
 import { AGENT_ENGINES, engineLabel, type AgentEngine } from "../../domain/agent-engine";
-import { barShare, formatReset, formatShare, planLabel, type PlanUsage } from "../../domain/plan-usage";
+import { barShare, formatReset, formatShare, NEAR_LIMIT_SHARE, planLabel, type PlanUsage } from "../../domain/plan-usage";
 import { SpinningIcon } from "./SpinningIcon";
 
-const HIGH_SHARE = 90;
-
 function UsageBar({ label, share }: { label: string; share: number | null }) {
-  const high = (share ?? 0) >= HIGH_SHARE ? " high" : "";
+  const high = (share ?? 0) >= NEAR_LIMIT_SHARE ? " high" : "";
   return (
     <div className="usage-window-bar">
       <span className="usage-window-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={barShare(share)} aria-valuetext={formatShare(share)}>

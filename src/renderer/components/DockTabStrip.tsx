@@ -20,7 +20,7 @@ function moveTabFocus(event: KeyboardEvent<HTMLElement>) {
   event.preventDefault();
   const next = Number.isFinite(step) ? (at + step + tabs.length) % tabs.length : step < 0 ? 0 : tabs.length - 1;
   tabs[next].focus();
-  tabs[next].scrollIntoView({ block: "nearest", inline: "nearest" });
+  (tabs[next].closest("[data-dock-tab]") ?? tabs[next]).scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 /** A mouse wheel turns the strip sideways, so tabs past its edge are reached without a trackpad. */
@@ -115,8 +115,8 @@ export function DockTabStrip({ workspace, tabs, launchers, activeTab, expanded, 
     onCloseTab(tab.id);
   };
   useEffect(() => {
-    strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeTab]);
+    strip.current?.querySelector(".right-dock-tab.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTab, overflowing]);
   return (
     <div className={`right-dock-tabs ${expanded && !sidebarOpen ? "traffic-inset" : ""}`.trimEnd()}>
       <div ref={strip} role="tablist" aria-label="Right panel tabs" onKeyDown={onStripKey} onWheel={scrollTabs}>

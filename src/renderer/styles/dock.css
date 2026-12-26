@@ -89,6 +89,7 @@
   display: flex;
   gap: 4px;
   overflow-x: auto;
+  scroll-padding-inline: 28px;
   scrollbar-width: none;
   mask-image: linear-gradient(to right, transparent, #000 var(--dock-fade-start), #000 calc(100% - var(--dock-fade-end)), transparent);
   animation: dock-tabs-fade linear both;
@@ -138,7 +139,8 @@
 .right-dock-content > .dock-panel:has(> .find-slot) { grid-template-rows: auto minmax(0, 1fr); }
 /** Under the panel's own header, which the panel measures for itself, so the bar covers none of it. */
 .dock-panel > .find-slot > .find-bar { top: calc(var(--find-head, 0px) + 10px); }
-.dock-panel-body { min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
+/** It takes the keys as a panel opens and is no stop of its own, so it wears no ring. */
+.dock-panel-body { min-width: 0; min-height: 0; height: 100%; overflow: hidden; outline: none; }
 .right-dock-content > [hidden] { display: none; }
 .right-dock-picker { display: grid; place-content: center; gap: 24px; padding: 32px; }
 .right-dock-picker > header { text-align: center; }

@@ -54,6 +54,7 @@
   .task-heading { gap: 8px; }
   .task-heading h1, .heading-choose-folder { max-width: none; }
   .session-panel { right: 12px; width: calc(100% - 24px); }
+  .workspace.summary-open .workspace-banners { right: 22px; }
   .conversation { padding: calc(var(--chrome-head) + 16px) 18px 20px; }
   .workspace.summary-open .conversation { padding-right: 18px; }
   /** The panel takes the whole width here, so the bar sits over it instead of beside it. */

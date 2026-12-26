@@ -52,6 +52,8 @@ export default defineConfig(({ mode }) => ({
     outDir: "dist/renderer",
     emptyOutDir: true,
     chunkSizeWarningLimit: 700,
+    /** The page's policy loads no `data:` font, and `latinFontSubsets` drops cuts by file name. */
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
     license: { fileName: "legal/RENDERER-THIRD-PARTY-LICENSES.md" },
     rolldownOptions: {
       output: {

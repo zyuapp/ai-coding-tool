@@ -2,6 +2,7 @@ import type { FitAddon } from "@xterm/addon-fit";
 import type { SearchAddon } from "@xterm/addon-search";
 import type { Terminal } from "@xterm/xterm";
 import type { FindResults } from "../../domain/find.js";
+import { colourPainter, readColours } from "../token-colours.js";
 import { TerminalOutput } from "./terminal-output.js";
 import { RemoteTerminalOutput } from "./remote-terminal-output.js";
 
@@ -70,32 +71,14 @@ export function onTerminalFindResults(handler: (terminalId: string, results: Fin
   return () => { publishFind = () => undefined; };
 }
 
-/**
- * A custom property keeps its color-mix() and relative colours unevaluated, so the values are read
- * off an element that actually paints them rather than off the root's own tokens.
- */
-function readColours<K extends string>(tokens: Record<K, string>): Record<K, string> {
-  const colours = {} as Record<K, string>;
-  const view = document.defaultView;
-  if (!view) return colours;
-  const probe = document.createElement("span");
-  probe.style.cssText = "position:absolute;top:0;left:0;visibility:hidden;pointer-events:none";
-  document.body.appendChild(probe);
-  const computed = view.getComputedStyle(probe);
-  for (const [key, token] of Object.entries(tokens) as [K, string][]) {
-    probe.style.color = `var(${token})`;
-    colours[key] = computed.color;
-  }
-  probe.remove();
-  return colours;
-}
-
-/** The colours are the stylesheet's, read from the tokens so a theme reaches the terminal too. The cells stay clear so the viewport's own fill shows behind them. */
+/** The colours are the stylesheet's, read from the tokens so a theme reaches the terminal too. */
 function terminalTheme(): Record<string, string> {
-  return { ...readColours({
+  const { canvas, ground, ...colours } = readColours({
+    canvas: "--canvas",
+    ground: "--code-page",
     foreground: "--code-ink",
     cursor: "--ink",
-    cursorAccent: "--code-surface",
+    cursorAccent: "--code-page",
     selectionBackground: "--terminal-selection",
     black: "--ansi-black",
     red: "--ansi-red",
@@ -113,7 +96,10 @@ function terminalTheme(): Record<string, string> {
     brightMagenta: "--ansi-bright-magenta",
     brightCyan: "--ansi-bright-cyan",
     brightWhite: "--ansi-bright-white",
-  }), background: "rgba(0, 0, 0, 0)" };
+  });
+  /** Solid, and the same as the viewport's own fill: xterm blends dim text wrongly over a clear ground. */
+  const behind = colourPainter()?.([canvas], [ground]) ?? [0, 0, 0];
+  return { ...colours, background: `rgb(${behind.join(", ")})` };
 }
 
 /** The face and size the terminal draws in, read from the stylesheet the way its colours are. */
@@ -198,7 +184,6 @@ async function terminalView(terminalId: string, computerId?: string): Promise<Te
     scrollback: SCROLLBACK_LINES,
     fontFamily: font.family,
     fontSize: font.size,
-    allowTransparency: true,
     theme: terminalTheme(),
   });
   const fit = new FitAddon();

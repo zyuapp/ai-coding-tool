@@ -97,11 +97,12 @@ button.message-image-unavailable:hover { background: var(--surface-hover); color
 .copyable.code-block > .copy-affordance { top: 5px; right: 7px; width: 26px; height: 26px; }
 .copyable > .diagram-expand { position: absolute; z-index: 2; top: 6px; right: 38px; }
 /* Inert while hidden, so selecting a block's text is never caught by a button nobody can see. The newest
-   row shows them as bare glyphs, so the answer just written says it can be copied without a hover. */
+   row shows them as bare glyphs, so the answer just written says it can be copied without a hover. A
+   visual draws into its own corner, so its buttons wait for the pointer. */
 .copyable > :is(.copy-affordance, .diagram-expand) { opacity: 0; pointer-events: none; }
 .copyable:is(:hover, :focus-within) > :is(.copy-affordance, .diagram-expand),
 .copyable > :is(.copy-affordance, .diagram-expand):is(.copied, .failed),
-.timeline-row.newest .copyable > :is(.copy-affordance, .diagram-expand) { opacity: 1; pointer-events: auto; }
+.timeline-row.newest .copyable:not(:has(> .visual-block)) > :is(.copy-affordance, .diagram-expand) { opacity: 1; pointer-events: auto; }
 .timeline-row.newest .copyable:not(:hover, :focus-within) > :is(.copy-affordance, .diagram-expand):not(.copied, .failed) { border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; color: var(--quiet); }
 .copyable:is(:hover, :focus-within) > :is(.copy-affordance, .diagram-expand):not(.copied, .failed, :hover) { border-color: var(--line-strong); color: var(--ink-dim); }
 .copy-affordance.copied { border-color: var(--success-line); color: var(--success-soft); }

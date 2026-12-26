@@ -112,7 +112,7 @@ export function subagentStatusLabel(status: SubagentStatus) {
 /** One steady line per subagent: what it is doing now, or what it came back with. */
 export function subagentLine(subagent: Subagent) {
   if (subagent.status === "working") return subagent.lastToolName ? `Using ${subagent.lastToolName}` : "Working";
-  return subagent.summary?.split("\n")[0] ?? subagentStatusLabel(subagent.status);
+  return subagent.summary?.split("\n")[0]?.replace(/`|\*\*/g, "") ?? subagentStatusLabel(subagent.status);
 }
 
 /** Failures first, then the work still going: a session with a thousand subagents is read from the top. */

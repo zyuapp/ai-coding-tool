@@ -83,6 +83,7 @@
 .thread-jump-engine { flex: none; color: var(--quiet); }
 .thread-jump-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-jump-row .task-spinner { flex: none; width: 12px; height: 12px; }
+.thread-jump-row.picked .task-spinner { --accent-text: currentColor; }
 .thread-jump-project { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-meta); }
 .thread-jump-pull-request { flex: none; color: var(--muted); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
 .thread-jump-row.picked :is(.thread-jump-engine, .thread-jump-project, .thread-jump-pull-request) { color: inherit; }

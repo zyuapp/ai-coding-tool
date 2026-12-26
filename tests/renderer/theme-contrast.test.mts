@@ -14,7 +14,7 @@ function themeBlock(id: string) {
 }
 
 function primitives(id: string) {
-  return new Map([...themeBlock(id).matchAll(/(--p-[a-z0-9-]+):\s*(#[0-9a-f]{6});/g)].map(([, name, value]) => [name, value]));
+  return new Map([...themeBlock(id).matchAll(/(--p-[a-z0-9-]+|color-scheme):\s*(#[0-9a-f]{6}|light|dark);/g)].map(([, name, value]) => [name, value]));
 }
 
 /** The semantic tokens styles/tokens.css derives, keyed by name, as their unresolved expressions. */
@@ -27,7 +27,7 @@ function channels(hex: string): Rgb {
   return [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255) as unknown as Rgb;
 }
 
-/** Resolves a var(), with or without a fallback, or an srgb color-mix of two var()s. */
+/** Resolves a var(), with or without a fallback, a light-dark() pair, or an srgb color-mix of two var()s. */
 function resolve(expression: string, palette: Map<string, string>): Rgb {
   const variable = /^var\((--[a-z0-9-]+)(?:, (.+))?\)$/.exec(expression);
   if (variable) {
@@ -39,6 +39,8 @@ function resolve(expression: string, palette: Map<string, string>): Rgb {
     assert.ok(token, `${name} is declared`);
     return resolve(token, palette);
   }
+  const paired = /^light-dark\((.+), (.+)\)$/.exec(expression);
+  if (paired) return resolve(palette.get("color-scheme") === "light" ? paired[1] : paired[2], palette);
   const mixed = /^color-mix\(in srgb, (var\([^)]+\)) (\d+)%, (var\([^)]+\))\)$/.exec(expression);
   assert.ok(mixed, `${expression} is a var() or an srgb mix`);
   const [first, second, share] = [resolve(mixed[1], palette), resolve(mixed[3], palette), Number(mixed[2]) / 100];

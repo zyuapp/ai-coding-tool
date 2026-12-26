@@ -153,9 +153,13 @@ export function promptKey(state: Pick<WorkspaceState, "currentId"> & { computers
   return (remote ?? state).currentId ?? NEW_THREAD_DRAFT;
 }
 
-/** Where the cursor lands moving `step` through history, stepping over threads that are gone or archived. */
+/**
+ * Where the cursor lands moving `step` through history, stepping over threads that are gone or archived.
+ * A draft is no visit, so back from one lands on the thread it was opened over.
+ */
 export function reachableVisit(state: WorkspaceState, step: -1 | 1): number | null {
-  for (let index = state.historyIndex + step, misses = 0, reachable: Set<string> | null = null;
+  const from = step === -1 && state.currentId === null ? state.historyIndex : state.historyIndex + step;
+  for (let index = from, misses = 0, reachable: Set<string> | null = null;
     index >= 0 && index < state.history.length; index += step) {
     const id = state.history[index];
     if (reachable ? reachable.has(id) : state.threads.some((thread) => thread.id === id && thread.archivedAt === undefined)) return index;

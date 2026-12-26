@@ -43,6 +43,18 @@ test("history follows wherever the app took the user, not just sidebar clicks", 
   assert.equal(reduce(started.state, { type: "view.go-back" }).state.currentId, "task-a");
 });
 
+test("back from a new thread lands on the thread it was opened over", () => {
+  const drafted = run(workspace({ threads: [task("task-a"), task("task-b")] }), [
+    { type: "task.select", taskId: "task-a" },
+    { type: "task.select", taskId: "task-b" },
+    { type: "task.new" },
+  ]);
+  assert.ok(deriveView(drafted).canGoBack);
+  const back = reduce(drafted, { type: "view.go-back" }).state;
+  assert.equal(back.currentId, "task-b");
+  assert.equal(reduce(back, { type: "view.go-back" }).state.currentId, "task-a");
+});
+
 test("visiting a thread after going back drops the trail ahead of it", () => {
   const walked = run(workspace({ threads: [task("task-a"), task("task-b"), task("task-c")] }), [
     { type: "task.select", taskId: "task-a" },

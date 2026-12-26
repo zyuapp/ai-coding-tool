@@ -86,7 +86,7 @@ function ModePicker({ mode, disabled, openMenu, onSetOpenMenu, onSetMode }: Menu
   const open = openMenu === DIFF_MODE_MENU;
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const anchored = useMenuAnchor(open ? trigger.current : null, menu, { minWidth: 230 });
+  const anchored = useMenuAnchor(open ? trigger.current : null, menu);
   const listKeys = useListKeys();
   useDismissibleLayer(open, [trigger, menu], () => onSetOpenMenu(null), trigger);
   const label = mode === "commit" ? "Commit" : MODES.find((item) => item.value === mode)!.label;

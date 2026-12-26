@@ -14,7 +14,7 @@
   --sidebar: var(--p-bg-3);
   --surface: var(--p-bg-2); /* cards and the composer */
   --surface-raised: var(--p-bg-4); /* bubbles and chips sitting on a surface */
-  --surface-menu: var(--p-bg-3); /* popovers and floating menus */
+  --surface-menu: light-dark(var(--p-bg-2), var(--p-bg-3)); /* popovers and floating menus */
   --surface-menu-hover: var(--p-bg-6);
   --surface-hover: var(--p-bg-4);
   --surface-active: var(--p-bg-5); /* the row, tab, or option in effect */
@@ -26,7 +26,9 @@
    * A menu's fill where it opens over the frame. What is behind it there is only half there, and a
    * backdrop filter cannot hide it, so the fill stays close to solid.
    */
-  --surface-glass: rgb(from var(--p-bg-4) r g b / 0.95);
+  /** What a menu or dialog is cut from: the lightest ground in a light theme, a raised one in a dark. */
+  --float-ground: light-dark(var(--p-bg-2), var(--p-bg-4));
+  --surface-glass: rgb(from var(--float-ground) r g b / 0.95);
   /**
    * The frame is the window's own ground, seen around and through the sidebar's pane. Where the
    * platform draws a material under the window it thins to a tint, and the fills that sit on it thin
@@ -56,6 +58,8 @@
   --chip: color-mix(in srgb, var(--p-bg-6) 60%, var(--p-bg-5)); /* counts and short labels, under --muted text at 4.5:1 */
   --wash: rgb(from var(--p-fg-0) r g b / var(--p-wash-alpha)); /* hover on an otherwise transparent control */
   --code-surface: var(--p-bg-4);
+  /** The ground a whole page of code sits on: a diff, a shell. */
+  --code-page: light-dark(var(--p-bg-2), var(--code-surface));
   --code-ink: var(--p-ansi-white);
   --meter-fill: var(--p-fg-4);
   --meter-track: color-mix(in srgb, var(--p-bg-5) 60%, var(--p-bg-6));
@@ -225,9 +229,9 @@
   /**
    * Glass, the material every float and raised control is cut from: a fill that lets the colour of
    * what moves under it through, a sheen that is brightest at the top, a light blur, and a rim lit
-   * from the top left. --glass-menu is the same pane over the raised ground, for a list to be read
-   * on; --glass-overlay is nearly solid, for a dialog the dimmed window must not show through;
-   * --glass-clear is thinner, for a capsule or round key with a word or two on it.
+   * from the top left. --glass-menu is a thicker pane, for a list to be read on; --glass-overlay is
+   * nearly solid, for a dialog the dimmed window must not show through; --glass-clear is thinner, for
+   * a capsule or round key with a word or two on it.
    */
   --glass-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02));
   /**
@@ -236,7 +240,7 @@
    */
   --glass-tint: 0.6;
   --glass: var(--glass-sheen), rgb(from var(--p-bg-2) r g b / calc(0.6 + 0.35 * var(--glass-tint)));
-  --glass-menu: var(--glass-sheen), rgb(from var(--p-bg-4) r g b / calc(0.6 + 0.35 * var(--glass-tint)));
+  --glass-menu: var(--glass-sheen), rgb(from var(--float-ground) r g b / calc(0.86 + 0.1 * var(--glass-tint)));
   --glass-overlay: var(--glass-sheen), var(--surface-glass);
   --glass-clear: var(--glass-sheen), rgb(from var(--p-bg-4) r g b / calc(0.31 + 0.5 * var(--glass-tint)));
   --glass-blur: blur(calc(7px + 16px * var(--glass-tint))) saturate(170%);
@@ -364,7 +368,7 @@
     --surface-hover: rgb(from var(--p-fg-0) r g b / 0.1);
     --surface-active: rgb(from var(--p-fg-0) r g b / 0.13);
     --surface-input: rgb(from var(--p-bg-0) r g b / 0.3);
-    --surface-menu: rgb(from var(--p-bg-3) r g b / calc(0.82 + 0.14 * var(--glass-tint)));
+    --surface-menu: rgb(from light-dark(var(--p-bg-2), var(--p-bg-3)) r g b / calc(0.82 + 0.14 * var(--glass-tint)));
     --surface-menu-hover: rgb(from var(--p-fg-0) r g b / 0.12);
     --sunken: rgb(from var(--p-bg-0) r g b / 0.28);
     --control: rgb(from var(--p-fg-0) r g b / 0.1);

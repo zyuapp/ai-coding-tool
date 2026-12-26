@@ -4,6 +4,7 @@ import { LuBot as Bot, LuChevronUp as ChevronUp, LuLoaderCircle as LoaderCircle,
 import { subagentStatusLabel, type Subagent, type SubagentActivity } from "../../domain/run";
 import { effortLabel } from "../../domain/agent-engine";
 import { Copyable } from "./CopyButton";
+import { MarkdownMessage } from "./MarkdownMessage";
 import { ConfirmAction } from "../ui/ConfirmAction";
 import { SpinningIcon } from "./SpinningIcon";
 import { StatusIcon } from "./SubagentList";
@@ -27,7 +28,7 @@ function activityItem(item: SubagentActivity, finding: boolean) {
       <Copyable text={item.text} label="Copy the output"><pre>{item.text}</pre></Copyable>
     </details>
   ) : (
-    <p className="agent-text">{item.text}</p>
+    <div className="agent-text markdown-body"><MarkdownMessage>{item.text}</MarkdownMessage></div>
   );
 }
 

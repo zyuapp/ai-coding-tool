@@ -10,8 +10,20 @@
   --fade-in: transparent calc(var(--chrome-head) - 10px), #000 calc(var(--chrome-head) + 20px);
   mask-image: linear-gradient(to bottom, var(--fade-in));
 }
-/** And again in the strip under the composer, once there is a transcript to run on there. */
-.workspace:not(.drafting) > .work-area > .conversation { mask-image: linear-gradient(to bottom, var(--fade-in), #000 calc(100% - 26px), transparent calc(100% - 6px)); }
+/**
+ * And again as they reach the composer, so none stand sharp in the gaps between it and what is stacked
+ * on it. A second layer keeps the scroll bar whole down the edge.
+ */
+.workspace:not(.drafting) > .work-area > .conversation {
+  --composer-top: calc(100% - var(--composer-space, 0px));
+  --fade-foot: transparent calc(100% - 6px);
+  mask-image:
+    linear-gradient(to bottom, var(--fade-in), #000 calc(var(--composer-top) - 16px), rgb(0 0 0 / 0.2) calc(var(--composer-top) + 16px), rgb(0 0 0 / 0.2) calc(100% - 26px), var(--fade-foot)),
+    linear-gradient(to bottom, var(--fade-in), #000 calc(100% - 26px), var(--fade-foot));
+  mask-position: 0 0, 100% 0;
+  mask-size: 100% 100%, 12px 100%;
+  mask-repeat: no-repeat;
+}
 .conversation::-webkit-scrollbar-track:vertical { margin-block: var(--chrome-head) 16px; }
 .empty-state {
   height: 100%;

@@ -51,7 +51,7 @@
 .terminal-status em.clean { border-color: var(--line-control); background: var(--wash); color: var(--ink-dim); }
 .terminal-new-shell { margin-left: auto; font-family: var(--ui-font); }
 
-.terminal-viewport { position: relative; min-height: 0; flex: 1; padding: 8px 4px 8px 10px; background: var(--code-surface); }
+.terminal-viewport { position: relative; min-height: 0; flex: 1; padding: 8px 4px 8px 10px; background: var(--code-page); }
 .terminal-surface { width: 100%; height: 100%; }
 /* xterm paints its own viewport black; the cells are clear, so the viewport's fill runs edge to edge. */
 .terminal-surface .xterm-viewport { background-color: transparent !important; }

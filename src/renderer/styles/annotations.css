@@ -69,12 +69,15 @@
 
 /** What a surface says while a drag from the desktop is over it. */
 .workspace.dropping, .side-chat.dropping { outline: 2px dashed var(--line-bright); outline-offset: -6px; }
+:is(.workspace, .side-chat) { anchor-scope: --composer; }
+.composer { anchor-name: --composer; }
+/** It stands over the composer the files will land in; a new thread's title is there, so it goes under. */
 .drop-hint {
   position: absolute;
   z-index: 20;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
+  position-anchor: --composer;
+  bottom: calc(anchor(top) + 10px);
+  justify-self: anchor-center;
   margin: 0;
   border-radius: 999px;
   padding: 6px 14px;
@@ -85,6 +88,7 @@
   font-size: var(--text-meta);
   pointer-events: none;
 }
+.workspace.drafting > .drop-hint { bottom: auto; top: calc(anchor(bottom) + 10px); }
 
 .paste-full {
   max-width: min(880px, 100%);

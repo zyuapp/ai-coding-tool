@@ -5,6 +5,7 @@ import { IconButton } from "../ui/Button";
 import { Viewer } from "../ui/Dialog";
 import { ZoomControls, useZoom } from "./ZoomView";
 import { SweepBand } from "./SweepBand";
+import { colourPainter, readColours } from "../token-colours";
 
 let initialized = false;
 
@@ -160,6 +161,55 @@ function remember(source: string, result: Drawn) {
   for (const stale of [...drawn.keys()].slice(0, drawn.size - MAX_REMEMBERED)) drawn.delete(stale);
 }
 
+const DIAGRAM_TOKENS = { canvas: "--canvas", sunken: "--sunken", ink: "--ink", quiet: "--quiet", muted: "--muted", accent: "--accent", note: "--p-ansi-yellow" };
+const SERIES_TOKENS = { blue: "--p-ansi-blue", green: "--p-ansi-green", yellow: "--p-ansi-yellow", magenta: "--p-ansi-magenta", cyan: "--p-ansi-cyan", red: "--p-ansi-red" };
+
+/**
+ * The app's own colours by the names Mermaid's base theme reads. Mermaid does its own colour maths and
+ * parses only plain colours, so each one is painted over the block's fill and read back as hex.
+ */
+function diagramColours(dark: boolean): Record<string, unknown> {
+  const over = colourPainter();
+  if (!over) return {};
+  const colours = readColours(DIAGRAM_TOKENS);
+  const series = Object.values(readColours(SERIES_TOKENS));
+  const paint = (colour: string, opacity = 1) =>
+    `#${over([colours.canvas], [colours.sunken], [colour, opacity]).map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+  const ground = paint("transparent");
+  const ink = paint(colours.ink);
+  const border = paint(colours.quiet);
+  const fills = series.map((colour) => paint(colour, 0.3));
+  const numbered = (name: string, from: number, count: number) =>
+    Object.fromEntries(Array.from({ length: count }, (_, index) => [`${name}${from + index}`, fills[index % fills.length]]));
+  return {
+    darkMode: dark,
+    background: ground,
+    primaryColor: paint(colours.accent, 0.14),
+    primaryTextColor: ink,
+    primaryBorderColor: paint(colours.accent, 0.62),
+    secondaryColor: paint(colours.ink, 0.09),
+    secondaryTextColor: ink,
+    secondaryBorderColor: border,
+    tertiaryColor: paint(colours.ink, 0.04),
+    tertiaryTextColor: ink,
+    tertiaryBorderColor: border,
+    lineColor: paint(colours.muted),
+    textColor: ink,
+    edgeLabelBackground: ground,
+    noteBkgColor: paint(colours.note, 0.2),
+    noteTextColor: ink,
+    noteBorderColor: paint(colours.note, 0.6),
+    pieOpacity: 1,
+    pieStrokeColor: ground,
+    pieOuterStrokeColor: border,
+    scaleLabelColor: ink,
+    ...numbered("pie", 1, 12),
+    ...numbered("cScale", 0, 12),
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`cScaleLabel${index}`, ink])),
+    xyChart: { plotColorPalette: series.map((colour) => paint(colour)).join(",") },
+  };
+}
+
 /** The width a diagram is drawn for when the block it belongs to has no width of its own yet. */
 const ASSUMED_ROOM = 720;
 
@@ -192,13 +242,13 @@ async function drawDiagram(source: string, id: string, room: number): Promise<Dr
       /** A face that arrives later would widen every word Mermaid has already measured. */
       await document.fonts.ready;
       if (readGeneration() !== drawnAs) return null;
-      const scheme = getComputedStyle(document.documentElement).colorScheme;
+      const dark = getComputedStyle(document.documentElement).colorScheme !== "light";
       const prose = getComputedStyle(document.body);
       const size = Math.round(parseFloat(prose.fontSize)) || 16;
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict",
-        theme: scheme === "light" ? "default" : "dark",
+        theme: "base",
         /** The layout every diagram here was drawn with before ELK became the default. */
         layout: "dagre",
         /**
@@ -209,7 +259,7 @@ async function drawDiagram(source: string, id: string, room: number): Promise<Dr
         fontFamily: prose.fontFamily,
         /** Mermaid measures words against the number and paints them from the theme's own value. */
         fontSize: size,
-        themeVariables: { fontSize: `${size}px` },
+        themeVariables: { ...diagramColours(dark), fontSize: `${size}px` },
       });
       initialized = true;
     }
