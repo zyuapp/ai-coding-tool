@@ -44,7 +44,7 @@ const screens = new Map<string, { width: number; height: number }>();
 const orientations = new Map<string, SimulatorOrientation>();
 /** Devices this app started, which it also shuts down once nothing shows them. */
 const startedHere = new Set<string>();
-/** Devices whose input is already kept off the Mac's default microphone. */
+/** Devices already kept from disturbing the Mac's own sound. */
 const quieted = new Map<string, Promise<void>>();
 /** What each device's pasteboard held when this app last read or set it. */
 const pasteboards = new Map<string, string>();
@@ -151,13 +151,32 @@ export async function shutdownSimulator(udid: string) {
   await run("xcrun", ["simctl", "shutdown", udid]).catch(() => undefined);
 }
 
-/** Keeps a running device off the headset in use, once per boot. Sound still works if this fails. */
+const CALL_SERVICE = "user/foreground/com.apple.telephonyutilities.callservicesd";
+/** The first iOS whose call service leaves the Mac's output alone. */
+const QUIET_CALLS_IOS = 26;
+
+/**
+ * Before iOS 26 the call service may play silence to the Mac's output for as long as the device runs,
+ * missing its deadlines under load, which makes the Mac's other sound crackle. It is stopped until the
+ * device next boots, so CallKit does nothing there. Apps still play sound.
+ */
+async function stopSilentCalls(udid: string) {
+  const { devices } = await listSimulators();
+  const version = devices.find((device) => device.udid === udid)?.runtime.match(/^iOS (\d+)/)?.[1];
+  if (!version || Number(version) >= QUIET_CALLS_IOS) return;
+  /** A service that is already stopped refuses, which is what was wanted. */
+  await run("xcrun", ["simctl", "spawn", udid, "launchctl", "bootout", CALL_SERVICE], { timeout: REQUEST_TIMEOUT_MS }).catch((error: { stderr?: string }) => {
+    if (!error.stderr?.includes("No such process")) throw error;
+  });
+}
+
+/** Keeps a running device from disturbing the Mac's own sound, once per boot. The device still works if this fails. */
 function quiet(udid: string) {
   let pending = quieted.get(udid);
   if (!pending) {
-    pending = request({ op: "quiet-audio", udid }).then(() => undefined, (error: unknown) => {
+    pending = Promise.all([request({ op: "quiet-audio", udid }), stopSilentCalls(udid)]).then(() => undefined, (error: unknown) => {
       quieted.delete(udid);
-      console.error(`[simulator] audio input left on the default device: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`[simulator] the device may disturb the Mac's sound: ${error instanceof Error ? error.message : String(error)}`);
     });
     quieted.set(udid, pending);
   }
