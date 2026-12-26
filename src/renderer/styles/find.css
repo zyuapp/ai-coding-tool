@@ -16,9 +16,9 @@
 .find-slot { position: relative; z-index: 12; height: 0; }
 .find-slot:not([data-strip]) > .find-bar { position: absolute; top: 10px; right: 12px; width: min(340px, calc(100% - 24px)); padding: 6px 8px; }
 
-/* The transcript has no header of its own, so its bar floats from the top of the whole area. */
-.work-area > .find-slot { position: absolute; top: 0; right: 0; left: 0; }
-.work-area > .find-slot > .find-bar { top: 12px; right: var(--page-inset); width: min(420px, calc(100% - 40px)); }
+/* The transcript runs up under the top bar, so its bar floats from the foot of that. */
+.work-area > .find-slot { position: absolute; top: var(--chrome-head); right: 0; left: 0; }
+.work-area > .find-slot > .find-bar { top: 6px; right: var(--page-inset); width: min(420px, calc(100% - 40px)); }
 
 /**
  * The page is a native view main draws over the panel, so its bar cannot float: it would sit under

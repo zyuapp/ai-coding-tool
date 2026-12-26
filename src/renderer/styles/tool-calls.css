@@ -6,7 +6,7 @@
   align-items: center;
   gap: 9px;
   min-height: 33px;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 0 8px;
   color: var(--quiet-strong);
   font-size: var(--text-meta);
@@ -22,7 +22,7 @@
 .work-lead { color: var(--muted-soft); }
 /* A settled turn's fold and the earlier updates' fold are framed controls the width of what they say,
    so neither reads as a caption. */
-:is(.settled-fold, .updates-fold) > summary { width: fit-content; max-width: 100%; min-height: 30px; background: var(--control); box-shadow: var(--glass-rim); padding: 0 9px 0 11px; }
+:is(.settled-fold, .updates-fold) > summary { width: fit-content; max-width: 100%; min-height: 30px; border-radius: 999px; background: var(--control); box-shadow: var(--glass-rim); padding: 0 11px 0 13px; }
 :is(.settled-fold, .updates-fold) > summary > .work-lead { color: var(--muted); }
 .settled-fold[open] > summary { margin-bottom: 14px; }
 .settled-fold > .work-steps { margin-left: 9px; padding: 2px 0 6px 20px; border-left: 2px solid var(--line); animation: fold-open 180ms var(--panel-slide-ease); }

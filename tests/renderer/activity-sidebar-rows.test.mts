@@ -274,21 +274,6 @@ test("the sidebar follows the thread the keyboard steps to", async () => {
   await view.unmount();
 });
 
-test("the sidebar steps through visited threads", async () => {
-  let backSteps = 0;
-  const view = await mount(renderProjectSidebar({
-    open: false,
-    canGoBack: true,
-    canGoForward: false,
-    onGoBack: () => { backSteps += 1; },
-  }));
-
-  assert.ok(query<HTMLButtonElement>(view.container, 'button[aria-label="Go forward"]').disabled, "nothing ahead to go forward to");
-  await act(async () => { query<HTMLButtonElement>(view.container, 'button[aria-label="Go back"]').click(); });
-  assert.equal(backSteps, 1);
-  await view.unmount();
-});
-
 test("a run settling on the thread on screen ranks it without marking it, even behind a blurred window", async () => {
   const desktop = fakeDesktop();
   const workspace = await mountWorkspace(desktop);

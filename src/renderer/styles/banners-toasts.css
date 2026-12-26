@@ -2,7 +2,7 @@
 .workspace-banners {
   position: absolute;
   z-index: 8;
-  top: 78px;
+  top: calc(var(--chrome-head) + 4px);
   left: 22px;
   right: 22px;
   display: flex;

@@ -19,9 +19,9 @@ export function automaticUpdatesAvailable(
   return platform !== "linux" || Boolean(environment.APPIMAGE);
 }
 
-/** macOS keeps the inset traffic lights; other desktops keep their native window controls. */
-export function windowFrameOptions(platform: NodeJS.Platform = process.platform): { titleBarStyle?: "hiddenInset" } {
-  return platform === "darwin" ? { titleBarStyle: "hiddenInset" } : {};
+/** macOS keeps its traffic lights, set inside the sidebar's pane and level with the top bar; other desktops keep their native window controls. */
+export function windowFrameOptions(platform: NodeJS.Platform = process.platform): { titleBarStyle?: "hiddenInset"; trafficLightPosition?: { x: number; y: number } } {
+  return platform === "darwin" ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 21, y: 22 } } : {};
 }
 
 /** Linux keeps the window's menu accelerators but never shows its menu strip, Alt included. */

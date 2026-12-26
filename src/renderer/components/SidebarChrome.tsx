@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LuChevronLeft as ChevronLeft, LuChevronRight as ChevronRight, LuMonitor as Monitor, LuMonitorOff as MonitorOff } from "react-icons/lu";
+import { LuMonitor as Monitor, LuMonitorOff as MonitorOff, LuSquarePen as SquarePen } from "react-icons/lu";
 import { awayStatus, type ComputerFilter, type ComputerLink } from "../../domain/computers";
 import { useDismissibleLayer } from "../focus";
 import { IconButton } from "../ui/Button";
 import { MenuList, type MenuItem } from "./PopoverMenu";
 import { shortcutTip } from "./TooltipLayer";
 
-const BACK_TIP = shortcutTip("Back", "Mod+[");
-const FORWARD_TIP = shortcutTip("Forward", "Mod+]");
+const NEW_THREAD_TIP = shortcutTip("New thread", "Mod+N");
 
 type ComputerSwitchProps = {
   links: ComputerLink[];
@@ -77,8 +76,6 @@ function ComputerSwitch({ links, name, filter, onSetFilter, openMenu, onSetOpenM
 }
 
 type SidebarHeaderProps = {
-  canGoBack: boolean;
-  canGoForward: boolean;
   /** The paired computers, whose switch the header shows only once there is one. */
   computerLinks: ComputerLink[];
   computerName: string;
@@ -86,22 +83,17 @@ type SidebarHeaderProps = {
   openMenu: string | null;
   onSetComputerFilter: (filter: ComputerFilter) => void;
   onSetOpenMenu: (menu: string | null) => void;
-  onGoBack: () => void;
-  onGoForward: () => void;
+  onNewThread: () => void;
 };
 
-export function SidebarHeader({ canGoBack, canGoForward, computerLinks, computerName, computerFilter, openMenu, onSetComputerFilter, onSetOpenMenu, onGoBack, onGoForward }: SidebarHeaderProps) {
+/** The strip the traffic lights stand in, with what starts a thread and which computers the lists draw from. */
+export function SidebarHeader({ computerLinks, computerName, computerFilter, openMenu, onSetComputerFilter, onSetOpenMenu, onNewThread }: SidebarHeaderProps) {
   return (
     <div className="traffic-space">
       {computerLinks.length > 0 && <ComputerSwitch links={computerLinks} name={computerName} filter={computerFilter} onSetFilter={onSetComputerFilter} openMenu={openMenu} onSetOpenMenu={onSetOpenMenu} />}
-      <div className="thread-nav">
-        <IconButton label="Go back" tip={BACK_TIP} disabled={!canGoBack} onClick={onGoBack}>
-          <ChevronLeft size={16} aria-hidden="true" />
-        </IconButton>
-        <IconButton label="Go forward" tip={FORWARD_TIP} disabled={!canGoForward} onClick={onGoForward}>
-          <ChevronRight size={16} aria-hidden="true" />
-        </IconButton>
-      </div>
+      <IconButton size="md" label="New thread" tip={NEW_THREAD_TIP} onClick={onNewThread}>
+        <SquarePen size={16} aria-hidden="true" />
+      </IconButton>
     </div>
   );
 }

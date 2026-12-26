@@ -10,7 +10,6 @@
 [data-theme] {
   /* Surfaces */
   --canvas: var(--p-bg-0);
-  --canvas-fade: rgb(from var(--p-bg-0) r g b / 0); /* --canvas at zero alpha, for gradients that fade into it */
   --sunken: var(--p-bg-1); /* panes set below the canvas: docks, inspectors, modals */
   --sidebar: var(--p-bg-3);
   --surface: var(--p-bg-2); /* cards and the composer */
@@ -29,16 +28,18 @@
    */
   --surface-glass: rgb(from var(--p-bg-4) r g b / 0.95);
   /**
-   * The frame is the ground the sidebar and the gap around the page share. Where the platform draws
-   * a material under the window it thins to a tint, and the fills that sit on it thin to washes of ink.
+   * The frame is the window's own ground, seen around and through the sidebar's pane. Where the
+   * platform draws a material under the window it thins to a tint, and the fills that sit on it thin
+   * to washes of ink.
    */
   --frame: var(--sidebar);
+  --pane: var(--glass-sheen), var(--surface); /* the sidebar, one pane floating on the frame */
   /* The theme's glows, laid over the frame's ground. A theme with none draws nothing. */
   --aura:
     radial-gradient(85% 70% at 0% 0%, color-mix(in srgb, var(--p-glow-0) 70%, transparent), transparent 72%),
     radial-gradient(70% 80% at 100% 0%, color-mix(in srgb, var(--p-glow-1) 70%, transparent), transparent 72%),
     radial-gradient(90% 70% at 65% 100%, color-mix(in srgb, var(--p-glow-2) 70%, transparent), transparent 72%);
-  --page: var(--canvas); /* the sheet the work sits on, solid so the glass over it has something whole to blur */
+  --page: var(--canvas); /* the sheet the work sits on, near enough solid that the glass over it has something whole to blur */
   --frame-control: var(--control);
   --frame-control-hover: var(--control-hover);
   --frame-row-hover: var(--row-hover);
@@ -225,7 +226,8 @@
    * Glass, the material every float and raised control is cut from: a fill that lets the colour of
    * what moves under it through, a sheen that is brightest at the top, a light blur, and a rim lit
    * from the top left. --glass-menu is the same pane over the raised ground, for a list to be read
-   * on; --glass-clear is thinner, for a capsule or round key with a word or two on it.
+   * on; --glass-overlay is nearly solid, for a dialog the dimmed window must not show through;
+   * --glass-clear is thinner, for a capsule or round key with a word or two on it.
    */
   --glass-sheen: linear-gradient(to bottom, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02));
   /**
@@ -235,6 +237,7 @@
   --glass-tint: 0.6;
   --glass: var(--glass-sheen), rgb(from var(--p-bg-2) r g b / calc(0.6 + 0.35 * var(--glass-tint)));
   --glass-menu: var(--glass-sheen), rgb(from var(--p-bg-4) r g b / calc(0.6 + 0.35 * var(--glass-tint)));
+  --glass-overlay: var(--glass-sheen), var(--surface-glass);
   --glass-clear: var(--glass-sheen), rgb(from var(--p-bg-4) r g b / calc(0.31 + 0.5 * var(--glass-tint)));
   --glass-blur: blur(calc(7px + 16px * var(--glass-tint))) saturate(170%);
   --glass-menu-blur: var(--glass-blur);
@@ -261,9 +264,10 @@
   /* A control cut from it: a wash of ink under the same sheen. */
   --glass-control: var(--glass-sheen), var(--wash);
   --glass-control-hover: var(--glass-sheen), var(--surface-hover);
-  /* The row a menu is about to take: the accent thinned to a pane, under the same sheen. */
-  --glass-pick: var(--glass-sheen), rgb(from var(--accent) r g b / 0.26);
-  --glass-pick-danger: var(--glass-sheen), rgb(from var(--danger) r g b / 0.22);
+  /* A bar's controls and the composer, which the transcript runs under: thin enough to show it going by. */
+  --glass-bar: var(--glass-sheen), rgb(from var(--p-bg-2) r g b / calc(0.74 + 0.2 * var(--glass-tint)));
+  /* The row a list is about to take, filled with the accent under --accent-ink. */
+  --glass-pick: var(--accent);
   --shadow-menu: var(--glint), 0 2px 6px rgb(var(--p-shadow) / calc(0.2 * var(--p-shadow-scale))), 0 14px 36px rgb(var(--p-shadow) / calc(0.34 * var(--p-shadow-scale)));
   --shadow-popover: var(--glint), 0 2px 8px rgb(var(--p-shadow) / calc(0.2 * var(--p-shadow-scale))), 0 18px 46px rgb(var(--p-shadow) / calc(0.38 * var(--p-shadow-scale)));
   --shadow-panel: var(--glint), 0 3px 10px rgb(var(--p-shadow) / calc(0.2 * var(--p-shadow-scale))), 0 24px 64px rgb(var(--p-shadow) / calc(0.42 * var(--p-shadow-scale)));
@@ -272,13 +276,13 @@
   --shadow-float: var(--glint), 0 1px 2px rgb(var(--p-shadow) / calc(0.16 * var(--p-shadow-scale))), 0 6px 16px rgb(var(--p-shadow) / calc(0.22 * var(--p-shadow-scale)));
   --shadow-float-lift: var(--glint), 0 1px 3px rgb(var(--p-shadow) / calc(0.2 * var(--p-shadow-scale))), 0 10px 26px rgb(var(--p-shadow) / calc(0.28 * var(--p-shadow-scale)));
   --shadow-overlay: var(--glint), 0 4px 14px rgb(var(--p-shadow) / calc(0.22 * var(--p-shadow-scale))), 0 30px 80px rgb(var(--p-shadow) / calc(0.5 * var(--p-shadow-scale)));
-  /* The page: the one solid sheet in the window, resting on the frame. */
-  --shadow-page: 0 0 0 1px var(--line-glass), 0 1px 3px rgb(var(--p-shadow) / calc(0.22 * var(--p-shadow-scale))), 0 8px 28px rgb(var(--p-shadow) / calc(0.2 * var(--p-shadow-scale)));
+  /* The sidebar's pane, resting on the frame. */
+  --shadow-pane: 0 1px 3px rgb(var(--p-shadow) / calc(0.16 * var(--p-shadow-scale))), 0 6px 24px rgb(var(--p-shadow) / calc(0.22 * var(--p-shadow-scale)));
   --shadow-sidebar: 20px 0 60px rgb(var(--p-shadow) / calc(0.45 * var(--p-shadow-scale)));
   --shadow-thumb: 0 1px 2px rgb(var(--p-shadow) / calc(0.4 * var(--p-shadow-scale))), 0 4px 10px rgb(var(--p-shadow) / calc(0.22 * var(--p-shadow-scale)));
   --scrim: rgb(var(--p-scrim) / 0.85);
   /* Behind a dialog: the window stays in sight, out of focus. Behind a picture being looked at, it steps further back. */
-  --veil: rgb(var(--p-scrim) / 0.46);
+  --veil: light-dark(rgb(var(--p-shadow) / 0.16), rgb(var(--p-scrim) / 0.46));
   --veil-deep: rgb(var(--p-scrim) / 0.7);
   --veil-blur: blur(10px) saturate(140%);
   --scrim-soft: rgb(var(--p-shadow) / calc(0.38 * var(--p-shadow-scale)));
@@ -307,21 +311,20 @@
   --row-slot: 22px;
   --hit-target: 24px;
   --row-inset: 8px;
-  /**
-   * The height every pane's top strip takes, so the line each one draws under it lands on the same
-   * row across the window. The sidebar has no line of its own, so its window strip and its new task
-   * button add up to this instead.
-   */
-  --chrome-head: 72px;
-  /** The frame showing around the page, and the corner the page turns inside it. */
+  /** The height every panel's top strip takes, so the line each one draws under it lands on the same row across the window. */
+  --chrome-head: 58px;
+  /** A toolbar capsule, which stands in the middle of that strip. */
+  --bar-height: 38px;
+  /** The frame showing around the sidebar's pane, and the corner the pane turns inside it. */
   --frame-gap: 8px;
-  --page-radius: 11px;
+  --pane-radius: 14px;
+  --composer-radius: 26px;
+  /** How far the page takes to clear under the sidebar's pane, which leaves the pane something to float on. */
+  --page-fade: 160px;
   /** The narrowest the conversation goes with the right panel beside it; past that the panel gives way, then the sidebar. */
   --page-min: 480px;
-  /** The room either side of the conversation, less what the frame already took, so its column is as wide as the window allows. */
-  --page-inset: clamp(20px, calc(4vw - var(--frame-gap)), 64px);
-  /** The sidebar toolbar remains useful below a native frame; on macOS its left side also houses the traffic lights. */
-  --window-strip: 40px;
+  /** The room either side of the conversation. */
+  --page-inset: clamp(20px, 4vw, 64px);
   --window-controls-inset: 0px;
   --settings-titlebar-inset: 0px;
   --system-ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
@@ -336,25 +339,21 @@
  */
 @media (prefers-reduced-transparency: no-preference) {
   :root[data-window-material] {
-    --frame: rgb(from var(--sidebar) r g b / calc(0.16 + 0.5 * var(--glass-tint)));
+    --frame: rgb(from var(--canvas) r g b / calc(0.5 + 0.35 * var(--glass-tint)));
+    --pane: var(--glass-sheen), rgb(from var(--p-bg-2) r g b / calc(0.42 + 0.4 * var(--glass-tint)));
+    --page: rgb(from var(--canvas) r g b / calc(0.9 + 0.08 * var(--glass-tint)));
     --frame-control: rgb(from var(--p-fg-0) r g b / 0.08);
     --frame-control-hover: rgb(from var(--p-fg-0) r g b / 0.13);
     --frame-row-hover: rgb(from var(--p-fg-0) r g b / 0.065);
-    --frame-row-selected: rgb(from var(--p-fg-0) r g b / 0.13);
+    --frame-row-selected: light-dark(rgb(from var(--p-fg-0) r g b / 0.09), rgb(from var(--p-fg-0) r g b / 0.13));
     --frame-field: rgb(from var(--p-bg-0) r g b / 0.32);
     --frame-meta: var(--quiet-strong);
     --frame-label: var(--quiet);
   }
 }
-/**
- * Over Liquid Glass the window is one sheet: the page takes the frame's own tint and loses its edge,
- * and the sidebar and the conversation are the same colour.
- */
+/** Over Liquid Glass everything on the page is a wash of it rather than a ground of its own. */
 @media (prefers-reduced-transparency: no-preference) {
   :root[data-glass-sheet] {
-    --frame: rgb(from var(--canvas) r g b / calc(0.7 + 0.24 * var(--glass-tint)));
-    --page: transparent;
-    --shadow-page: none;
     /**
      * Nothing on the sheet is a solid slab of the theme's ground any more. A raised thing is a wash
      * of ink, lighter the higher it stands; a sunk one is a wash of the ground; a float is a pane
@@ -406,26 +405,17 @@
     --diff-selected: rgb(from var(--p-info) r g b / 0.18);
     --diff-selected-line: rgb(from var(--p-info) r g b / 0.32);
   }
-  :root[data-glass-sheet] :is(.composer-wrap, .coordination-head) { background: none; }
-  /** With no ground to fade into, the transcript itself fades out in the strip under the composer. */
-  :root[data-glass-sheet] .workspace:not(.drafting) > .work-area > .conversation { mask-image: linear-gradient(to top, transparent 6px, #000 26px); }
-  /** On one sheet nothing else parts the sidebar from the conversation, so a hairline does, where the sidebar is dragged wider. */
-  :root[data-glass-sheet] .sidebar-resizer::before { content: ""; position: absolute; inset: 0 auto 0 calc(50% - 0.5px); width: 1px; background: var(--line-glass); }
-  :root[data-glass-sheet] .settings-sidebar { box-shadow: 4px 0 0 -3px var(--line-glass); }
-  /** The dock and the inspector are part of the same sheet: no ground of their own, and a hairline where they begin. */
-  :root[data-glass-sheet] :is(.right-dock, .subagent-inspector) { --sunken: transparent; border-radius: 0; background: none; box-shadow: none; }
-  :root[data-glass-sheet] .right-dock { top: 0; bottom: calc(-1 * var(--frame-gap)); grid-template-rows: var(--chrome-head) minmax(0, 1fr); }
-  :root[data-glass-sheet] .workspace.dock-full .right-dock { inset: 0; }
-  :root[data-glass-sheet] .subagent-inspector { --panel-header-height: var(--chrome-head); margin: 0 0 0 var(--frame-gap); grid-template-rows: var(--chrome-head) minmax(0, 1fr); }
-  :root[data-glass-sheet] :is(.right-dock, .subagent-inspector)::before { content: ""; position: absolute; z-index: 6; inset: 0 auto 0 0; width: 1px; background: var(--line-glass); pointer-events: none; }
-  :root[data-glass-sheet] .right-dock-resizer { --seam-centre: 12.5px; }
+  /** The dock and the inspector are part of the page: no ground of their own. */
+  :root[data-glass-sheet] :is(.right-dock, .subagent-inspector) { --sunken: transparent; }
 }
 /** And keeps solid panes in place of glass ones. */
 @media (prefers-reduced-transparency: reduce) {
   :root, [data-theme] {
     --glass: var(--surface);
     --glass-menu: var(--surface-menu);
+    --glass-overlay: var(--surface-menu);
     --glass-clear: var(--surface-menu);
+    --glass-bar: var(--surface);
     --glass-blur: none;
     --glass-menu-blur: none;
     --veil: var(--scrim);
@@ -437,7 +427,7 @@
 
 /** Only macOS overlays inset window controls on renderer content. */
 :root[data-window-chrome="inset"] {
-  --window-controls-inset: 84px;
+  --window-controls-inset: 92px;
   --settings-titlebar-inset: 48px;
 }
 

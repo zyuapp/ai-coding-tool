@@ -162,7 +162,7 @@ test("the header's computer button names every computer and narrows the lists to
     await act(async () => { document.body.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true })); });
     assert.equal(trigger.getAttribute("aria-expanded"), "false");
     await act(async () => { trigger.click(); });
-    await act(async () => { query<HTMLElement>(view.container, ".new-task-button").focus(); });
+    await act(async () => { query<HTMLElement>(view.container, 'button[aria-label="New thread"]').focus(); });
     assert.equal(trigger.getAttribute("aria-expanded"), "false", "leaving the menu with focus dismisses it");
   } finally {
     await view.unmount();

@@ -48,6 +48,8 @@ button[data-unsupported][aria-disabled="true"]:is(*, :hover, :active) { opacity:
 button[data-unsupported]:not(:focus-visible) { outline: 1px dashed var(--quiet); outline-offset: -1px; }
 
 .app-shell {
+  position: relative;
+  isolation: isolate;
   display: flex;
   height: 100%;
   /**
@@ -56,5 +58,7 @@ button[data-unsupported]:not(:focus-visible) { outline: 1px dashed var(--quiet);
    * carrying the sidebar, the topbar and the conversation off the left edge with it.
    */
   overflow: clip;
-  background: var(--aura), var(--frame);
+  background: var(--frame);
 }
+/** The theme's glows cross the whole window, over the page and under everything on it. */
+.app-shell::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--aura); pointer-events: none; }

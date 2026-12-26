@@ -78,7 +78,7 @@ export function OpenInMenu({ openMenu, onSetOpenMenu, blocked, apps, onListApps,
 
   return (
     <div ref={root} className={`open-in ${open ? "open" : ""}`.trimEnd()} data-popover-menu>
-      <IconButton {...triggerProps} size="lg" label="Open this folder in another application" tip={blocked ? `Open in… · ${blocked}` : "Open in…"}>
+      <IconButton {...triggerProps} label="Open this folder in another application" tip={blocked ? `Open in… · ${blocked}` : "Open in…"}>
         <FolderCode size={18} aria-hidden="true" />
       </IconButton>
       {popover}

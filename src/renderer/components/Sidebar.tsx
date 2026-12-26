@@ -40,10 +40,6 @@ export function Sidebar({ workspace, open, settingsVisible, onOpenSettings }: {
       sections={workspace.sections}
       openMenu={workspace.openMenu}
       settingsOpen={settingsVisible}
-      canGoBack={workspace.canGoBack}
-      canGoForward={workspace.canGoForward}
-      onGoBack={workspace.actions.goBack}
-      onGoForward={workspace.actions.goForward}
       onNewThread={workspace.actions.newThread}
       onOpenFolder={workspace.actions.openFolder}
       onSetSectionOpen={workspace.actions.setSectionOpen}

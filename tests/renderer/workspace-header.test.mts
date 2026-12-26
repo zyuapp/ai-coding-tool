@@ -14,6 +14,7 @@ function headerProps(overrides: Partial<React.ComponentProps<typeof WorkspaceHea
       continuationStatus: "none", lastChangeSnapshot: { files: [], capturedAt: 1 }, rankedAt: 1, updatedAt: 1,
     } satisfies Thread,
     folder: "/project", folderLabel: "project", sidebarOpen: true, sessionPanelOpen: false, rightDockOpen: false,
+    canGoBack: false, canGoForward: false, onGoBack() {}, onGoForward() {}, dockKeys: [],
     zen: { available: true, tip: "Zen mode", onEnter: () => {} },
     workingSubagents: 0, openMenu: null, canOpenFolder: true, apps: null,
     onListApps() {}, onSetOpenMenu() {}, onOpenInApp() {}, onRenameThread() {}, onForkThread() {}, onSetThreadRole() {},
@@ -41,6 +42,16 @@ test("the heading's title renames on one click", async () => {
     });
     assert.deepEqual(renames, [["codex-thread", "Renamed"]]);
 
+  } finally { await view.unmount(); }
+});
+
+test("the header steps through visited threads", async () => {
+  let backSteps = 0;
+  const view = await mount(React.createElement(WorkspaceHeader, headerProps({ canGoBack: true, onGoBack: () => { backSteps += 1; } })));
+  try {
+    assert.ok(query<HTMLButtonElement>(view.container, 'button[aria-label="Go forward"]').disabled, "nothing ahead to go forward to");
+    await act(async () => { query<HTMLButtonElement>(view.container, 'button[aria-label="Go back"]').click(); });
+    assert.equal(backSteps, 1);
   } finally { await view.unmount(); }
 });
 
@@ -124,6 +135,7 @@ test("the heading names the paired computer a thread lives on, ahead of its fold
     } satisfies Thread,
     folder: "/home/me/just-speak-linux",
     folderLabel: "just-speak-linux",
+    canGoBack: false, canGoForward: false, onGoBack() {}, onGoForward() {}, dockKeys: [],
     sidebarOpen: false, sessionPanelOpen: false, rightDockOpen: false, zen: { available: false, tip: "Zen mode", onEnter: () => {} }, workingSubagents: 0, openMenu: null, canOpenFolder: true, apps: null,
     onListApps: () => {}, onSetOpenMenu: () => {}, onOpenInApp: () => {}, onRenameThread: () => {}, onForkThread: () => {}, onSetThreadRole: () => {}, onArchiveThread: () => {}, onSetPinned: () => {},
     coordinators: [], onSetCoordinator: () => {}, notifications: true, onSetMuted: () => {}, stoppable: false, onStopAll: () => {},
@@ -134,7 +146,7 @@ test("the heading names the paired computer a thread lives on, ahead of its fold
   await local.unmount();
 
   const remote = await mount(React.createElement(WorkspaceHeader, { ...props, host: { id: "zyuapp-id", name: "zyuapp", offline: false } }));
-  const mark = query(remote.container, ".task-heading h1 > .heading-host");
+  const mark = query(remote.container, ".heading-place > .heading-host");
   assert.equal(mark.textContent, "zyuapp");
   assert.equal(mark.nextElementSibling?.className, "heading-separator");
   assert.equal(mark.nextElementSibling?.nextElementSibling?.textContent, "just-speak-linux");

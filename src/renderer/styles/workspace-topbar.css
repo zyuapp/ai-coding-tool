@@ -42,45 +42,47 @@
    * beside it is centred, so a track that eased would carry the whole conversation sideways with it.
    */
   grid-template-columns: minmax(0, 1fr) 0;
-  margin: 0 var(--frame-gap) var(--frame-gap);
 }
-/** The page lies under everything but the top bar, which stays on the frame with the sidebar. It comes first, so the rest paints over it. */
-.workspace::before { content: ""; grid-column: 1; grid-row: 2 / -1; border-radius: var(--page-radius); background: var(--page); box-shadow: var(--shadow-page); }
+/** One plain sheet to the window's edges, which runs on under the sidebar's pane and clears there. */
+.workspace::before { content: ""; position: absolute; z-index: -2; inset: 0 0 0 calc(-1 * var(--page-fade)); background: linear-gradient(to right, transparent, var(--page) var(--page-fade)); pointer-events: none; }
 .topbar {
   position: relative;
   z-index: 3;
   transition: padding-left var(--panel-slide-time) var(--panel-slide-ease);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 12px 22px 10px;
+  gap: 10px;
+  padding: 0 14px;
   container: topbar / inline-size;
   -webkit-app-region: drag;
   grid-column: 1;
   grid-row: 1;
 }
 /** Zen mode keeps the topbar's row empty, so the window still drags by its top edge. */
-.zen-titlebar { display: flex; align-items: center; justify-content: flex-end; padding: 0 22px; grid-column: 1; grid-row: 1; -webkit-app-region: drag; }
+.zen-titlebar { display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; grid-column: 1; grid-row: 1; -webkit-app-region: drag; }
 /** The window drags by the bars; the controls on them take their own clicks. */
 :is(.topbar, .zen-titlebar) :is(.btn, .icon-btn) { -webkit-app-region: no-drag; }
 /** Without the sidebar the topbar owns the window edge, so it starts clear of the traffic lights. */
-.topbar.traffic-inset { padding-left: max(22px, var(--window-controls-inset)); }
-.workspace-controls { display: flex; align-items: center; gap: 4px; }
+.topbar.traffic-inset { padding-left: max(14px, var(--window-controls-inset)); }
+/** The bar itself is nothing but its controls: capsules of glass the transcript passes under. */
+.toolbar-group {
+  --glass: var(--glass-bar);
+  --glass-pane-shadow: var(--shadow-float);
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--bar-height);
+  padding: 0 4px;
+  border-radius: calc(var(--bar-height) / 2);
+}
+.toolbar-group .icon-btn { width: 30px; height: 30px; border-radius: 999px; color: var(--muted); }
+.toolbar-group .icon-btn:where([aria-pressed="true"], [aria-haspopup][aria-expanded="true"]) { background: var(--wash); box-shadow: none; color: var(--ink); }
 .open-in { position: relative; display: flex; }
 /** The session panel sits above the topbar, so the topbar rises over it while its list is open. */
 .topbar:has(.open-in.open) { z-index: 40; }
-.open-in-popover { top: 42px; right: 0; min-width: 208px; max-height: 60vh; overflow-y: auto; -webkit-app-region: no-drag; }
-/** The topbar's controls are round keys of glass; a pressed one is a clear pane lifted off the bar. */
-.workspace-controls .icon-btn { border-radius: 999px; }
-.workspace-controls .icon-btn:where([aria-pressed="true"], [aria-haspopup][aria-expanded="true"]) {
-  background: var(--glass-edge), var(--glass-clear);
-  background-clip: border-area, border-box, border-box;
-  backdrop-filter: var(--glass-blur) var(--glass-lens,);
-  box-shadow: var(--glass-float-rim), 0 1px 2px rgb(var(--p-shadow) / calc(0.12 * var(--p-shadow-scale)));
-}
+.open-in-popover { top: calc(100% + 10px); right: -4px; min-width: 208px; max-height: 60vh; overflow-y: auto; -webkit-app-region: no-drag; }
 /** While agents work, the session summary key grows into a capsule that carries their count. */
-.session-summary-toggle:has(.toggle-count) { width: auto; display: flex; gap: 5px; padding: 0 12px 0 9px; }
+.toolbar-group .session-summary-toggle:has(.toggle-count) { width: auto; display: flex; gap: 5px; padding: 0 10px 0 7px; }
 .toggle-count {
   color: var(--info);
   font-size: var(--text-meta);
@@ -88,18 +90,19 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
-.task-heading { min-width: 0; display: flex; align-items: center; gap: 12px; }
+/** The title over where it lives, set straight on the page between the capsules. */
+.task-heading { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 4px; }
 .task-heading > div { min-width: 0; }
-.thread-heading-line { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.thread-heading-line { min-width: 0; display: flex; align-items: center; gap: 2px; }
 .thread-heading-menu { flex: none; -webkit-app-region: no-drag; }
 .thread-heading-menu > .menu-trigger {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 22px;
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -107,7 +110,7 @@
 .thread-heading-menu > .menu-trigger:hover,
 .thread-heading-menu > .menu-trigger:focus-visible:where(:root:not([data-focus-appearance="quiet"]) *),
 .thread-heading-menu.open > .menu-trigger { background: var(--surface-hover); color: var(--muted-strong); }
-.task-rename.heading-rename { flex: 0 1 auto; field-sizing: content; width: auto; min-width: 12ch; max-width: 100%; height: 28px; font: inherit; -webkit-app-region: no-drag; }
+.task-rename.heading-rename { flex: 0 1 auto; field-sizing: content; width: auto; min-width: 12ch; max-width: 100%; height: 22px; font: inherit; -webkit-app-region: no-drag; }
 .task-heading h1 {
   max-width: min(720px, 58vw);
   min-width: 0;
@@ -115,33 +118,26 @@
   align-items: baseline;
   gap: 6px;
   margin: 0;
-  color: var(--ink-soft);
-  font-size: var(--text-heading);
-  font-weight: 590;
-  letter-spacing: -0.018em;
+  color: var(--ink);
+  font-size: var(--text-control);
+  font-weight: 640;
+  line-height: 20px;
+  letter-spacing: -0.012em;
   white-space: nowrap;
 }
-/* Both crumbs shrink, so a long project and a long title each give ground before the row clips. */
 .task-heading h1 > span { overflow: hidden; text-overflow: ellipsis; }
-.task-heading h1 > .heading-project { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 6ch)); color: var(--muted); font-weight: 500; }
-/* Use the name's text baseline for the crumb, keeping the icon out of baseline calculation. */
-.task-heading h1 > .heading-host { flex: 0 1 auto; align-items: baseline; min-width: calc-size(max-content, min(size, 4ch)); font-size: inherit; font-weight: 500; color: var(--muted); }
-.task-heading h1 > .heading-host > svg { align-self: center; }
-/* Match the heading's visual weight and compensate for the font's lower optical center. */
-.task-heading h1 > .heading-host > svg,
-.thread-heading-menu > .menu-trigger > svg {
-  width: 18px;
-  height: 18px;
-  transform: translateY(1px);
-}
-.heading-separator { flex: none; margin-right: 2px; color: var(--quiet); font-weight: 400; }
+.thread-heading-menu > .menu-trigger > svg { width: 16px; height: 16px; }
+/** Where the thread lives. Both names shrink, so a long computer and a long project each give ground before the line clips. */
+.heading-place { min-width: 0; display: flex; align-items: center; gap: 5px; margin: 0; color: var(--quiet-strong); font-size: var(--text-meta); line-height: 15px; white-space: nowrap; }
+.heading-project { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 6ch)); overflow: hidden; text-overflow: ellipsis; }
+.heading-place > .heading-host { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 4ch)); font-size: inherit; font-weight: inherit; color: inherit; }
+.heading-separator { flex: none; color: var(--quiet); }
 .heading-thread { flex: 0 1 auto; min-width: 6ch; }
 /** The title is a button, padded past its text so it is an easy target, with the padding pulled back out of the line. */
-.task-heading h1 > button.heading-thread { min-width: 4ch; height: 28px; margin: 0 -5px; border: 0; border-radius: 7px; padding: 0 5px; overflow: hidden; background: transparent; font: inherit; letter-spacing: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; transition: background 120ms ease, color 120ms ease; }
+.task-heading h1 > button.heading-thread { min-width: 4ch; height: 22px; margin: 0 0 0 -5px; border: 0; border-radius: 7px; padding: 0 5px; overflow: hidden; background: transparent; font: inherit; letter-spacing: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; transition: background 120ms ease, color 120ms ease; }
 .task-heading h1 > button.heading-thread:hover { background: var(--surface-hover); }
 /** An unreachable computer says so in words and offers the way back, beside its name. */
-.task-heading h1 > .heading-host-state { flex: none; align-self: center; margin: 0; letter-spacing: normal; }
-.task-heading h1 > span.heading-host-state { height: 28px; display: inline-flex; align-items: center; padding: 0 8px; color: var(--muted); font-size: var(--text-meta); font-weight: 560; }
+.heading-place > .heading-host-state { flex: none; min-height: 0; font-size: inherit; line-height: inherit; }
 .heading-thread.renamable { display: inline-flex; align-items: center; gap: 7px; min-width: 6ch; color: inherit; cursor: text; }
 .heading-thread.renamable > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /** The pencil rests faint beside the title, so it reads as editable before the pointer arrives. */
@@ -156,18 +152,22 @@
   .heading-choose-folder { width: 28px; padding: 0; }
   .heading-choose-folder > span { display: none; }
 }
-/** A narrow top bar keeps the thread's own name: the project, then the secondary actions, give way first. */
-@container topbar (max-width: 480px) {
-  .heading-project, .heading-separator { display: none; }
+/** A narrow top bar keeps the thread's own name: the panels the right panel's key also reaches, then the secondary actions, give way first. */
+@container topbar (max-width: 720px) {
+  .dock-key { display: none; }
+}
+@container topbar (max-width: 520px) {
+  .thread-nav-key { display: none; }
   .task-heading h1 > button.heading-thread, .heading-thread.renamable { min-width: 0; }
   .heading-thread.renamable > svg { display: none; }
 }
-@container topbar (max-width: 400px) {
-  .workspace-controls > :is(.open-in, .zen-toggle) { display: none; }
+@container topbar (max-width: 440px) {
+  .toolbar-group > :is(.open-in, .zen-toggle) { display: none; }
 }
 .workspace.drafting { grid-template-rows: var(--chrome-head) minmax(0, 1fr) auto minmax(0, 1.5fr); }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
-.work-area { position: relative; min-height: 0; display: flex; grid-column: 1; grid-row: 2; }
+/** The transcript runs up under the top bar, whose controls float over it. */
+.work-area { position: relative; min-height: 0; display: flex; grid-column: 1; grid-row: 1 / 3; }
 .workspace.dock-open { grid-template-columns: minmax(0, 1fr) var(--dock-width); }
 .workspace.summary-open .composer-wrap { margin-right: 282px; }
 .workspace.summary-open .conversation { padding-right: calc(var(--page-inset) + 282px); }

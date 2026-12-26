@@ -141,16 +141,15 @@ test("the sidebar's edge steps with the arrow keys, Home takes it to its narrowe
   } finally { await view.unmount(); }
 });
 
-test("the search button beside New thread opens the jump palette and names its keystroke", async () => {
+test("the sidebar's search opens the jump palette and names its keystroke", async () => {
   const { CommandControlsProvider } = await import("../../src/renderer/components/CommandControl.tsx");
   const sent: string[] = [];
   const controls = { available: () => true, dispatch: (command: { type: string }) => { sent.push(command.type); } };
   const view = await mount(React.createElement(CommandControlsProvider, { value: controls }, renderProjectSidebar({})));
   try {
-    const search = query<HTMLButtonElement>(view.container, ".new-task-bar .sidebar-search");
+    const search = query<HTMLButtonElement>(view.container, ".sidebar-search");
     assert.match(search.dataset.tip ?? "", /^Search \(.+K\)$/);
     assert.equal(search.querySelector("kbd"), null);
-    assert.equal(query(view.container, ".new-task-button").textContent, "New thread");
     await act(async () => { search.click(); });
     assert.deepEqual(sent, ["view.jump-open"]);
   } finally { await view.unmount(); }

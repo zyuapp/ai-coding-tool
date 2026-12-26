@@ -2,10 +2,7 @@
   position: relative;
   z-index: 2;
   container-type: inline-size;
-  padding: 12px var(--page-inset) 20px;
-  /** Words leaving the foot of the composer fade out before the page ends. */
-  border-radius: 0 0 var(--page-radius) var(--page-radius);
-  background: linear-gradient(to top, var(--canvas) 20px, var(--canvas-fade) 60px);
+  padding: 12px var(--page-inset) 16px;
   grid-column: 1;
   grid-row: 3;
   /** Only what stands in this strip takes the pointer; the transcript beside it still does. */
@@ -49,8 +46,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  --glass-radius: 12px;
-  padding: 6px 6px 6px 12px;
+  --glass-radius: 16px;
+  padding: 6px 6px 6px 14px;
   font-size: var(--text-control);
 }
 .queued-mark { flex: none; color: var(--muted); }

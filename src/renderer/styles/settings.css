@@ -3,13 +3,15 @@
   z-index: 50;
   inset: 0;
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  background: var(--sidebar);
+  --settings-side: 268px;
+  --settings-page: linear-gradient(to right, transparent calc(var(--settings-side) - var(--page-fade)), var(--page) var(--settings-side));
+  grid-template-columns: var(--settings-side) minmax(0, 1fr);
+  background: var(--aura), var(--settings-page), var(--frame);
 }
-/** Over a material the frame under this view already carries the tint, so the window behind it steps out of the way instead. */
-/** The frame above the page drags the window, as the top of any window does. */
-.settings-view::before { content: ""; position: absolute; inset: 0 0 auto 260px; height: var(--frame-gap); -webkit-app-region: drag; }
-:root[data-window-material] .settings-view { background: none; }
+/** The strip above the page drags the window, as the top of any window does. */
+.settings-view::before { content: ""; position: absolute; inset: 0 0 auto var(--settings-side); height: var(--frame-gap); -webkit-app-region: drag; }
+/** Over a material the shell under this view already carries the frame and its glows, so the window behind it steps out of the way instead. */
+:root[data-window-material] .settings-view { background: var(--settings-page); }
 :root[data-window-material] .app-shell:has(> .settings-view) > :not(.settings-view) { opacity: 0; }
 /** The way back and the title stay put; only the list of pages scrolls, so a short window never buries them. */
 .settings-sidebar {
@@ -17,7 +19,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 0 4px 18px 12px;
+  padding: 0 8px 12px;
 }
 .settings-traffic-space { height: max(12px, var(--settings-titlebar-inset)); flex: 0 0 auto; -webkit-app-region: drag; }
 .settings-back {
@@ -38,7 +40,9 @@
 }
 .settings-back:hover { background: var(--wash); color: var(--ink-soft); }
 .settings-sidebar h1 { flex: 0 0 auto; margin: 26px 10px 22px; color: var(--ink); font-size: var(--text-display); font-weight: 610; letter-spacing: -0.03em; }
-.settings-search { flex: 0 0 auto; margin: 0 0 10px; -webkit-app-region: no-drag; }
+.settings-search { flex: 0 0 auto; height: 30px; margin: 0 0 10px; -webkit-app-region: no-drag; }
+.settings-search[data-variant="field"] { border-color: transparent; background: var(--frame-control); }
+.settings-search[data-variant="field"] input { font-size: var(--text-menu); }
 .settings-search-empty p { margin: 0; padding: 9px 10px 6px; color: var(--muted); font-size: var(--text-control); }
 .settings-sidebar :is(nav, .settings-search-results) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .settings-search-results small { flex: none; max-width: 45%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet-strong); font-size: var(--text-meta); }
@@ -50,25 +54,22 @@
   align-items: center;
   gap: 10px;
   border: 0;
-  border-radius: 9px;
-  padding: 9px 10px;
+  border-radius: 10px;
+  padding: 8px 10px;
   background: transparent;
-  color: var(--muted);
-  font-size: var(--text-control);
+  color: var(--ink-dim);
+  font-size: var(--text-menu);
+  font-weight: 510;
   text-align: left;
   cursor: pointer;
 }
-.settings-sidebar :is(nav, .settings-search-results, .settings-search-empty) button:hover { background: var(--frame-row-hover); color: var(--ink-dim); }
+.settings-sidebar :is(nav, .settings-search-results, .settings-search-empty) button:hover { background: var(--frame-row-hover); color: var(--ink); }
 .settings-sidebar :is(nav, .settings-search-results) button.active { position: relative; background: var(--frame-row-selected); box-shadow: var(--glass-rim); color: var(--ink); font-weight: 560; }
 .settings-sidebar :is(nav, .settings-search-results) button.active > svg { color: var(--accent); }
 .settings-main {
   min-width: 0;
   overflow: auto;
-  margin: var(--frame-gap);
-  border-radius: var(--page-radius);
   padding: clamp(64px, 10vh, 104px) clamp(32px, 7vw, 96px);
-  background: var(--page);
-  box-shadow: var(--shadow-page);
 }
 .settings-main > * { max-width: 780px; margin-inline: auto; }
 /** The heading is where the page is dragged from; a drag region over the rest would eat its scroll. */
@@ -138,8 +139,8 @@
   gap: 9px;
   min-width: 190px;
   border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  padding: 8px 11px;
+  border-radius: 999px;
+  padding: 7px 13px;
   background: var(--glass-sheen), var(--control-soft);
   box-shadow: var(--glint);
   color: var(--ink);
@@ -222,8 +223,8 @@
   gap: 10px;
   min-width: 176px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 7px 11px;
+  border-radius: 999px;
+  padding: 7px 13px;
   background: var(--glass-sheen), var(--control);
   box-shadow: var(--glint);
   color: var(--ink-dim);

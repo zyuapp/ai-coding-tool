@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef } from "react";
-import { LuPlus as Plus, LuSearch as Search, LuSquarePen as SquarePen } from "react-icons/lu";
+import { LuPlus as Plus, LuSearch as Search } from "react-icons/lu";
 import type { Project, ThreadDropTarget } from "../../domain/project";
 import type { SidebarSection, SidebarSections } from "../../domain/sidebar";
 import type { ActivitySections } from "../../application/thread-order";
@@ -18,7 +18,6 @@ import { shortcutTip } from "./TooltipLayer";
 import { CommandButton } from "./CommandControl";
 import { Button } from "../ui/Button";
 
-const NEW_THREAD_TIP = shortcutTip("New thread", "Mod+N");
 const SEARCH_TIP = shortcutTip("Search", "Mod+K");
 
 export type ProjectSidebarProps = {
@@ -54,10 +53,6 @@ export type ProjectSidebarProps = {
   sections: SidebarSections;
   openMenu: string | null;
   settingsOpen: boolean;
-  canGoBack: boolean;
-  canGoForward: boolean;
-  onGoBack: () => void;
-  onGoForward: () => void;
   onNewThread: () => void;
   onOpenFolder: () => void;
   onSetSectionOpen: (section: SidebarSection, open: boolean) => void;
@@ -83,20 +78,6 @@ export type ProjectSidebarProps = {
   onInstallUpdate: () => void;
 };
 
-function NewThreadBar({ onNewThread }: { onNewThread: () => void }) {
-  return (
-    <div className="new-task-bar">
-      <button className="new-task-button" type="button" onClick={() => onNewThread()} data-tip={NEW_THREAD_TIP}>
-        <SquarePen size={14} aria-hidden="true" />
-        <span className="new-task-label">New thread</span>
-      </button>
-      <CommandButton command={{ type: "view.jump-open" }} className="sidebar-search" type="button" aria-label="Search threads and settings" data-tip={SEARCH_TIP}>
-        <Search size={14} aria-hidden="true" />
-      </CommandButton>
-    </div>
-  );
-}
-
 export const ProjectSidebar = memo(function ProjectSidebar({
   open,
   inactive,
@@ -118,10 +99,6 @@ export const ProjectSidebar = memo(function ProjectSidebar({
   sections,
   openMenu,
   settingsOpen,
-  canGoBack,
-  canGoForward,
-  onGoBack,
-  onGoForward,
   onNewThread,
   onOpenFolder,
   onSetSectionOpen,
@@ -180,8 +157,11 @@ export const ProjectSidebar = memo(function ProjectSidebar({
       className={`sidebar ${open ? "compact-open" : "hidden"}`}
       inert={inactive || !open}
     >
-      <SidebarHeader canGoBack={canGoBack} canGoForward={canGoForward} onGoBack={onGoBack} onGoForward={onGoForward} computerLinks={computerLinks} computerName={computerName} computerFilter={computerFilter} onSetComputerFilter={onSetComputerFilter} openMenu={openMenu} onSetOpenMenu={onSetOpenMenu} />
-      <NewThreadBar onNewThread={onNewThread} />
+      <SidebarHeader onNewThread={() => onNewThread()} computerLinks={computerLinks} computerName={computerName} computerFilter={computerFilter} onSetComputerFilter={onSetComputerFilter} openMenu={openMenu} onSetOpenMenu={onSetOpenMenu} />
+      <CommandButton command={{ type: "view.jump-open" }} className="sidebar-search" type="button" aria-label="Search threads and settings" data-tip={SEARCH_TIP}>
+        <Search size={14} aria-hidden="true" />
+        <span>Search</span>
+      </CommandButton>
 
       <div className="sidebar-scroll">
         {projects.length === 0 && <div className="sidebar-project-empty">

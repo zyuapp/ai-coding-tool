@@ -17,7 +17,7 @@ import { WorkspaceComposer } from "./components/WorkspaceComposer";
 import { WorkspaceConversation } from "./components/WorkspaceConversation";
 import { WorkspaceSession } from "./components/WorkspaceSession";
 import { WorkspaceHeader } from "./components/WorkspaceHeader";
-import { buildDock, findLabel, unreviewedFileCount } from "./components/dock-registry";
+import { buildDock, dockKeys, findLabel, unreviewedFileCount } from "./components/dock-registry";
 import { useTaskWorkspace } from "./task-workspace/useTaskWorkspace";
 import { useFileDrop, useRefusedStrayDrops } from "./file-drop";
 import { attachDroppedFiles, imageSources } from "./dropped-files";
@@ -60,7 +60,7 @@ function HiddenThreadsNotice({ workspace }: { workspace: ReturnType<typeof useTa
 function ZenTitlebar({ tip, onLeave }: { tip: string; onLeave: () => void }) {
   return (
     <div className="zen-titlebar">
-      <IconButton size="lg" label="Leave zen mode" tip={tip} onClick={onLeave}>
+      <IconButton variant="glass" size="lg" round label="Leave zen mode" tip={tip} onClick={onLeave}>
         <Focus size={18} aria-hidden="true" />
       </IconButton>
     </div>
@@ -201,8 +201,9 @@ export function App() {
             folderLabel={workspace.folderLabel}
             host={workspace.activeComputer && { id: workspace.activeComputer.id, name: workspace.activeComputer.name, offline: workspace.activeComputer.status !== "connected", reconnecting: workspace.activeComputer.status === "connecting" }}
             sidebarOpen={sidebarOpen}
+            canGoBack={workspace.canGoBack} canGoForward={workspace.canGoForward} onGoBack={workspace.actions.goBack} onGoForward={workspace.actions.goForward}
             sessionPanelOpen={sessionPanelVisible}
-            rightDockOpen={rightDockOpen}
+            rightDockOpen={rightDockOpen} dockKeys={dockKeys(dockLaunchers, workspace)}
             workingSubagents={workingSubagents} zen={{ available: workspace.zenAvailable, tip: zenTip(workspace, "Zen mode"), onEnter: () => void workspace.dispatch({ type: "view.set-zen", zen: true }) }}
             openMenu={workspace.openMenu}
             canOpenFolder={Boolean(workspace.folder) && workspace.location?.kind !== "creating"}

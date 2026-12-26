@@ -18,7 +18,7 @@
 .simulator-bar { gap: 6px; }
 .simulator-bar-gap { flex: 1; }
 .simulator-device-menu { position: relative; min-width: 0; }
-.simulator-device-trigger { max-width: 100%; min-height: 30px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 8px; padding: 0 8px; background: transparent; color: var(--ink-soft); font: 560 var(--text-control)/1.2 var(--ui-font); cursor: pointer; }
+.simulator-device-trigger { max-width: 100%; min-height: 30px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 999px; padding: 0 8px; background: transparent; color: var(--ink-soft); font: 560 var(--text-control)/1.2 var(--ui-font); cursor: pointer; }
 .simulator-device-trigger:hover, .simulator-device-menu.open > .simulator-device-trigger { background: var(--surface-hover); }
 .simulator-device-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .simulator-device-trigger > small { flex: none; color: var(--quiet-strong); font-weight: 450; font-size: var(--text-meta); }

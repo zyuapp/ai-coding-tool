@@ -68,3 +68,17 @@ test("a focused tab closes on Delete", async () => {
   assert.equal(query(view.container, '[data-dock-tab="side-1"] > button:not([role="tab"])').dataset.tip, "Close tab");
   await view.unmount();
 });
+
+test("a top bar key returns to the shell already open, and starts one only when there is none", async () => {
+  const { dockKeys } = await import("../../../src/renderer/components/dock-registry.tsx");
+  const calls: string[] = [];
+  const launcher = { id: "terminal", title: "Terminal", description: "", command: "terminal", icon: () => null, open: () => { calls.push("new"); } };
+  const press = (terminals: string[], dockTab: string) => dockKeys([launcher], {
+    terminals: terminals.map((id) => ({ id })), browserTabs: [], dockTab,
+    actions: { selectDockTab: (tab: string) => { calls.push(tab); }, setDockOpen: (open: boolean) => { calls.push(open ? "open" : "close"); } },
+  } as unknown as Parameters<typeof dockKeys>[1])[0]!.open();
+  press([], "diff");
+  press(["first", "second"], "diff");
+  press(["first", "second"], "first");
+  assert.deepEqual(calls, ["new", "second", "open", "first", "open"]);
+});

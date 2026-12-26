@@ -18,7 +18,7 @@
 }
 /** Menus, pickers, and the cards that open from a control. They fade in where they stand. */
 .glass-popover {
-  border-radius: var(--glass-radius, 10px);
+  border-radius: var(--glass-radius, 14px);
   box-shadow: var(--glass-float-rim), var(--shadow-menu);
   animation: glass-in var(--touch-time) var(--touch-ease);
 }
@@ -27,12 +27,14 @@
 :root[data-window-material] body:has(:is(.sidebar, .settings-sidebar) :is([data-menu-target], [aria-expanded="true"])) > .glass-popover { background: var(--glass-edge), var(--surface-glass); background-clip: border-area, border-box, border-box; }
 /** A card or banner floating over the transcript. */
 .glass-float {
-  border-radius: var(--glass-radius, 14px);
+  border-radius: var(--glass-radius, 16px);
   box-shadow: var(--glass-float-rim), var(--shadow-float);
 }
 /** A dialog or palette standing over the whole window. */
 .glass-overlay {
-  border-radius: var(--glass-radius, 16px);
+  border-radius: var(--glass-radius, 22px);
+  background: var(--glass-edge), var(--glass-overlay);
+  background-clip: border-area, border-box, border-box;
   box-shadow: var(--glass-float-rim), var(--shadow-overlay);
 }
 /** A float drawn as one rounded capsule, such as what opens over a selection. */

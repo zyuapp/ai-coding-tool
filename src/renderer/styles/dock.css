@@ -2,22 +2,21 @@
 .right-dock {
   position: absolute;
   z-index: 10;
-  top: var(--frame-gap);
+  top: 0;
   right: 0;
   bottom: 0;
   min-width: 0;
-  /** A second sheet beside the page, with the frame showing between them. */
-  width: calc(var(--dock-width) - var(--frame-gap));
+  width: var(--dock-width);
   display: grid;
-  grid-template-rows: calc(var(--chrome-head) - var(--frame-gap)) minmax(0, 1fr);
-  /** Clipped rather than hidden, with room for the resize handle to stand in the gap beside the dock. */
+  grid-template-rows: var(--chrome-head) minmax(0, 1fr);
+  /** Clipped rather than hidden, with room for the resize handle to stand on the dock's edge. */
   overflow: clip;
   overflow-clip-margin: 12px;
-  border-radius: var(--page-radius);
   background: var(--sunken);
-  box-shadow: var(--shadow-page);
   transition: transform var(--panel-slide-time) var(--panel-slide-ease), visibility 0s;
 }
+/** The dock is part of the page, so a hairline is all that says where it begins. */
+.right-dock::before { content: ""; position: absolute; z-index: 6; inset: 0 auto 0 0; width: 1px; background: var(--line-glass); pointer-events: none; }
 /** Hiding slides the dock off the right edge at its own width, so its contents never reflow. */
 .right-dock[hidden] {
   display: grid;
@@ -30,13 +29,13 @@
  * restoring costs no reflow and the transcript comes back where it was left.
  */
 .workspace.dock-full > :not(.right-dock) { visibility: hidden; }
-.workspace.dock-full .right-dock { position: absolute; inset: var(--frame-gap) 0 0; width: auto; grid-column: 1 / -1; z-index: 4; }
+.workspace.dock-full .right-dock { position: absolute; inset: 0; width: auto; grid-column: 1 / -1; z-index: 4; }
 .workspace.dock-full .right-dock-resizer { display: none; }
 /** The dock now owns the window's top edge, so its tab strip drags the window and clears the traffic lights. */
 .workspace.dock-full .right-dock-tabs { -webkit-app-region: drag; }
 .workspace.dock-full .right-dock-tabs.traffic-inset { padding-left: max(8px, var(--window-controls-inset)); }
 .workspace.dock-full .right-dock-tabs > div, .workspace.dock-full .right-dock-tabs button { -webkit-app-region: no-drag; }
-/** A 16px grab strip reaching into the gap beside the dock; its 2px line and grip centre on the seam, the ring just outside the dock's edge. */
+/** A 16px grab strip over the dock's edge; its 2px line and grip centre on the hairline. */
 .right-dock-resizer {
   position: absolute;
   z-index: 5;
@@ -44,7 +43,7 @@
   left: -12px;
   bottom: 0;
   width: 16px;
-  --seam-centre: 11.5px;
+  --seam-centre: 12.5px;
   cursor: col-resize;
   touch-action: none;
 }
@@ -72,7 +71,7 @@
   transition: opacity 0.15s ease;
 }
 .right-dock:hover > .right-dock-resizer::before, .right-dock-resizer:focus-visible:where(:root:not([data-focus-appearance="quiet"]) *)::before { opacity: 1; }
-.right-dock-tabs { position: relative; z-index: 2; min-width: 0; display: flex; align-items: center; gap: 5px; border-bottom: 1px solid var(--line); padding: 0 8px; }
+.right-dock-tabs { position: relative; z-index: 2; min-width: 0; display: flex; align-items: center; gap: 5px; padding: 0 12px; }
 /**
  * The strip scrolls without a bar, so the edge with more tabs past it fades out. Driven by its own
  * scroll position, and only while it has somewhere to scroll.
@@ -98,13 +97,13 @@
 .right-dock-tabs > div::-webkit-scrollbar { display: none; }
 .right-dock-tabs [role="tab"], .right-dock-tab {
   min-width: 0;
-  height: 40px;
+  height: 32px;
   flex: 0 1 150px;
   display: flex;
   align-items: center;
   gap: 7px;
-  border-radius: 8px 8px 0 0;
-  padding: 0 9px;
+  border-radius: 999px;
+  padding: 0 11px;
   background: transparent;
   color: var(--quiet-strong);
 }
@@ -112,26 +111,19 @@
 .right-dock-tabs [role="tab"]:hover, .right-dock-tab:hover { background: color-mix(in srgb, var(--surface-hover) 60%, transparent); color: var(--ink-faint); }
 /** The tab is one shape under the pointer: its label never takes a wash of its own over the tab's. */
 .right-dock-tabs .right-dock-tab > [role="tab"]:hover { background: transparent; }
-.right-dock-tab.active { color: var(--ink); }
-/** Drawn over the strip's own bottom border, so the tab reads as the head of the panel under it. */
-.right-dock-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--ink);
-}
+.right-dock-tab.active { background: var(--surface-active); box-shadow: var(--glass-rim); color: var(--ink); }
 .right-dock-tabs [role="tab"] > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-control); }
 .right-dock-tabs [role="tab"] > .chip { flex: none; margin-left: auto; }
 .right-dock-tab.unread [role="tab"] > span:first-of-type, .right-dock-menu .unread .menu-label { color: var(--ink); font-weight: 620; }
 .right-dock-tabs [role="tab"] > .right-dock-tab-attention { flex: none; width: 8px; height: 8px; margin: 0 3px 0 auto; border-radius: 50%; background: var(--info); box-shadow: 0 0 0 3px var(--info-surface); }
-.right-dock-tab { position: relative; flex: 0 1 184px; min-width: 96px; padding: 0 4px 0 0; }
-.right-dock-tab > [role="tab"] { flex: 1; border: 0; border-radius: 8px 8px 0 0; padding-right: 2px; background: transparent; color: inherit; }
+/** Tabs give up width only while they can still be told apart; past that the strip scrolls. */
+.right-dock-tab { position: relative; flex: 0 1 184px; min-width: 136px; padding: 0 4px 0 0; }
+.right-dock-tab svg { flex: none; }
+.right-dock-tab > .icon-btn { border-radius: 999px; }
+.right-dock-tab > [role="tab"] { flex: 1; border: 0; border-radius: 999px; padding-right: 2px; background: transparent; color: inherit; }
 .right-dock-add { position: relative; flex: 0 0 auto; }
-.right-dock-add > button { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
+.right-dock-tabs > .icon-btn { width: 32px; height: 32px; border-radius: 999px; }
+.right-dock-add > button { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
 .right-dock-add > button:hover, .right-dock-add.open > button { background: var(--surface-hover); color: var(--ink-dim); }
 .right-dock-menu { z-index: 20; top: 40px; right: 0; width: 236px; }
 .right-dock-overflow > .right-dock-menu { width: max-content; min-width: 184px; max-width: 280px; --menu-max-height: min(420px, 70vh); }

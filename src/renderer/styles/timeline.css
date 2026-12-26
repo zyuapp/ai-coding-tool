@@ -8,8 +8,8 @@
 .message-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; max-width: min(72%, 680px); }
 .message.user .message-text {
   max-width: 100%;
-  border-radius: 18px;
-  padding: 11px 16px;
+  border-radius: 20px;
+  padding: 10px 16px;
   background: var(--glass-control);
   box-shadow: var(--glass-rim);
   color: var(--ink-soft);

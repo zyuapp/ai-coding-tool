@@ -2,7 +2,8 @@
   max-width: 860px;
   margin: 0 auto;
   overflow: visible;
-  border-radius: 17px;
+  --glass: var(--glass-bar);
+  border-radius: var(--composer-radius);
   box-shadow: var(--shadow-composer);
 }
 
@@ -16,7 +17,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  --glass-radius: 15px;
+  --glass-radius: 20px;
 }
 .command-menu-heading {
   display: flex;
@@ -44,9 +45,8 @@
   text-align: left;
   cursor: pointer;
 }
-.command-option.selected, .review-option:focus { background: var(--glass-pick); box-shadow: var(--glass-rim); }
-.command-option.selected .command-copy strong { color: var(--ink); }
-.command-option.selected .command-copy small { color: var(--ink-dim); }
+.command-option.selected, .review-option:focus { background: var(--glass-pick); }
+:is(.command-option.selected, .review-option:focus) :is(.command-copy strong, .command-copy strong em, .command-copy small, .command-source, .thread-running) { color: var(--accent-ink); }
 .command-mark {
   width: 30px;
   height: 30px;
@@ -64,6 +64,7 @@
 .command-copy small { overflow: hidden; color: var(--quiet-strong); font-size: var(--text-meta); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .command-mark.thread { border-color: var(--line-mid); background: var(--control); color: var(--quiet-strong); }
 .command-mark.thread.running { border-color: var(--accent-line); color: var(--accent-soft); }
+:is(.command-option.selected, .review-option:focus) .command-mark { border-color: color-mix(in srgb, var(--accent-ink) 32%, transparent); background: transparent; color: var(--accent-ink); }
 /** A thread's title reads as prose; its handle below it is the token the draft carries. */
 .thread-menu .command-copy strong { font-family: inherit; }
 .thread-menu .command-copy small { font-family: var(--mono); }
@@ -77,7 +78,6 @@
 .review-heading > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-heading > span code { color: var(--ink-soft); font: 550 var(--text-meta)/1 var(--mono); letter-spacing: 0; }
 .review-targets .command-copy strong { font-family: inherit; }
-.review-option:focus .command-copy strong { color: var(--ink); }
 .review-branch-stage { min-height: 180px; display: flex; flex-direction: column; overflow: hidden; }
 .review-search { flex: none; margin: 8px 8px 4px; }
 .review-branch-list { overflow-y: auto; padding: 4px 8px 8px; }
@@ -94,7 +94,7 @@
   text-align: left;
   cursor: pointer;
 }
-.review-branch-list > button.active { background: var(--glass-pick); box-shadow: var(--glass-rim); color: var(--ink); }
+.review-branch-list > button.active { background: var(--glass-pick); color: var(--accent-ink); }
 .review-branch-list code { overflow: hidden; font: var(--text-control)/1.3 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
 .review-error { margin: 0; padding: 18px 12px; color: var(--danger-soft); font-size: var(--text-control); text-align: center; }
 .review-form { display: grid; gap: 14px; padding: 14px; }

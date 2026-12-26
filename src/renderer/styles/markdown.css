@@ -71,7 +71,7 @@ button.message-image-unavailable:hover { background: var(--surface-hover); color
 .markdown-body blockquote p { margin: 0; }
 .markdown-body hr { margin: 26px 0; border: 0; border-top: 1px solid var(--line); }
 .markdown-body code { border-radius: 5px; padding: 2px 5px; background: color-mix(in srgb, var(--code-surface) 70%, var(--canvas)); color: var(--code-ink); font: 0.85em/1.5 var(--mono); }
-.markdown-body pre { margin: 17px 0; border-color: transparent; border-radius: 10px; padding: 13px 16px; background: var(--surface); color: var(--code-ink); line-height: 1.65; white-space: pre; }
+.markdown-body pre { margin: 17px 0; border-color: transparent; border-radius: 14px; padding: 13px 16px; background: var(--surface); color: var(--code-ink); line-height: 1.65; white-space: pre; }
 .markdown-body pre code { padding: 0; background: transparent; color: inherit; font-size: inherit; }
 /** A table is one rounded sheet ruled between its rows only, under a quiet header, so the cells read before the grid does. */
 .markdown-body table { display: block; width: max-content; max-width: 100%; margin: 17px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; border-spacing: 0; border-collapse: separate; }
@@ -83,7 +83,7 @@ button.message-image-unavailable:hover { background: var(--surface-hover); color
 .copyable { position: relative; margin: 17px 0; }
 .markdown-body .copyable > pre, .markdown-body .copyable > table, .copyable > .mermaid-block { margin: 0; }
 /** A fenced block that names its language carries it in a strip along its top, where the copy button sits. */
-.copyable.code-block { overflow: hidden; border-radius: 10px; background: var(--surface); }
+.copyable.code-block { overflow: hidden; border-radius: 14px; background: var(--surface); }
 .code-block-head { display: flex; align-items: center; height: 36px; padding: 0 16px; border-bottom: 1px solid var(--line-soft); color: var(--quiet); font: 11px/1 var(--mono); letter-spacing: 0.02em; user-select: none; }
 .markdown-body .copyable.code-block > pre { border-radius: 0; background: transparent; }
 /* The wrapper hugs a narrow table so its button sits at the table's edge, not the column's. */

@@ -79,12 +79,13 @@
   cursor: pointer;
 }
 .thread-jump-row:hover { background: var(--wash); }
-.thread-jump-row.picked { background: var(--glass-pick); box-shadow: var(--glass-rim); color: var(--ink); }
+.thread-jump-row.picked { background: var(--glass-pick); color: var(--accent-ink); }
 .thread-jump-engine { flex: none; color: var(--quiet); }
 .thread-jump-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-jump-row .task-spinner { flex: none; width: 12px; height: 12px; }
 .thread-jump-project { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-meta); }
 .thread-jump-pull-request { flex: none; color: var(--muted); font-size: var(--text-meta); font-variant-numeric: tabular-nums; }
+.thread-jump-row.picked :is(.thread-jump-engine, .thread-jump-project, .thread-jump-pull-request) { color: inherit; }
 .thread-jump-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; color: var(--muted); font-size: var(--text-meta); }
 .thread-jump-empty p { margin: 0; }
 .thread-jump-heading { margin: 10px 0 4px; padding: 0 9px; color: var(--quiet); font-size: var(--text-meta); font-weight: 500; }

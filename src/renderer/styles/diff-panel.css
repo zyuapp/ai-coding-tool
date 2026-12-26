@@ -12,12 +12,12 @@
   .diff-toolbar:has(> .diff-compare) .diff-toolbar-actions { grid-column: 3; grid-row: 1; }
 }
 .diff-toolbar-lead { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.diff-mode-trigger { flex: none; display: flex; align-items: center; gap: 5px; min-height: 28px; border: 0; border-radius: 7px; padding: 3px 7px 3px 9px; background: var(--control-soft); color: var(--ink-dim); font: inherit; font-size: var(--text-menu); cursor: pointer; }
+.diff-mode-trigger { flex: none; display: flex; align-items: center; gap: 5px; min-height: 28px; border: 0; border-radius: 999px; padding: 3px 7px 3px 9px; background: var(--control-soft); color: var(--ink-dim); font: inherit; font-size: var(--text-menu); cursor: pointer; }
 .diff-mode-trigger svg { color: var(--quiet-strong); }
 .diff-mode-trigger > small { color: var(--muted); font-size: var(--text-meta); font-weight: 560; }
 .diff-mode-trigger:hover:not([aria-disabled="true"]), .diff-mode-trigger[aria-expanded="true"] { background: var(--surface-hover); color: var(--ink); }
 .diff-mode-trigger[aria-disabled="true"], .diff-side-trigger[aria-disabled="true"] { background: none; color: var(--quiet); cursor: default; }
-.diff-linked-commit { min-width: 0; display: flex; align-items: center; gap: 5px; min-height: 28px; border: 0; border-radius: 7px; padding: 3px 8px 3px 7px; background: var(--control-soft); color: var(--ink-dim); cursor: pointer; }
+.diff-linked-commit { min-width: 0; display: flex; align-items: center; gap: 5px; min-height: 28px; border: 0; border-radius: 999px; padding: 3px 8px 3px 7px; background: var(--control-soft); color: var(--ink-dim); cursor: pointer; }
 .diff-linked-commit > code { font: var(--text-meta) var(--mono); }
 .diff-linked-commit > svg { flex: none; color: var(--quiet-strong); }
 .diff-linked-commit:hover { background: var(--surface-hover); color: var(--ink-dim); }

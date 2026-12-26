@@ -85,6 +85,21 @@ export function unreviewedFileCount(diff: DiffState) {
 
 type DockRegistry = { panels: DockPanel[]; launchers: DockLauncher[] };
 
+/** The views the top bar keeps a key for, in the order it draws them. */
+const DOCK_KEYS = [DIFF_PANEL, "terminal", "browser", SIMULATOR_PANEL];
+
+/** The launchers the top bar shows. One goes back to the shell or page already open, where the add menu starts another. */
+export function dockKeys(launchers: readonly DockLauncher[], workspace: Pick<Workspace, "terminals" | "browserTabs" | "dockTab" | "actions">): DockLauncher[] {
+  const { selectDockTab, setDockOpen } = workspace.actions;
+  const opened: Record<string, readonly { id: string }[] | undefined> = { terminal: workspace.terminals, browser: workspace.browserTabs };
+  return DOCK_KEYS.flatMap((id) => {
+    const entry = launchers.find((launcher) => launcher.id === id);
+    if (!entry) return [];
+    const tab = opened[id]?.find((candidate) => candidate.id === workspace.dockTab) ?? opened[id]?.at(-1);
+    return [tab ? { ...entry, disabled: false, disabledReason: undefined, open: () => { void selectDockTab(tab.id); void setDockOpen(true); } } : entry];
+  });
+}
+
 /** The schedule of the dock's own thread, or of the thread tab it is about. */
 function automationPanel(workspace: Workspace, scheduled: Workspace["threadTabs"][number] | undefined) {
   const automation = scheduled ? scheduled.automation : workspace.automation;

@@ -52,7 +52,7 @@ test("manual update recovery keeps the macOS location and names the Linux artifa
 });
 
 test("desktop chrome keeps macOS inset controls", () => {
-  assert.deepEqual(windowFrameOptions("darwin"), { titleBarStyle: "hiddenInset" });
+  assert.equal(windowFrameOptions("darwin").titleBarStyle, "hiddenInset");
   assert.deepEqual(windowFrameOptions("linux"), {});
 });
 

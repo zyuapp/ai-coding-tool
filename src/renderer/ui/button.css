@@ -11,7 +11,7 @@
   justify-content: center;
   gap: 6px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 999px;
   padding: 0 10px;
   background: transparent;
   color: var(--ink-dim);
@@ -24,8 +24,8 @@
 }
 .btn > svg { flex: 0 0 auto; }
 .btn:where(a) { text-decoration: none; }
-.btn:where([data-size="sm"]) { min-height: 24px; border-radius: 7px; padding: 0 8px; }
-.btn:where([data-size="lg"]) { min-height: 32px; border-radius: 9px; padding: 0 13px; font-size: var(--text-control); }
+.btn:where([data-size="sm"]) { min-height: 24px; padding: 0 8px; }
+.btn:where([data-size="lg"]) { min-height: 32px; padding: 0 13px; font-size: var(--text-control); }
 .btn:where([data-icon-only]) { min-width: 28px; padding: 0; }
 .btn:where([data-icon-only][data-size="sm"]) { min-width: 24px; }
 .btn:where([data-icon-only][data-size="lg"]) { min-width: 32px; }
@@ -61,7 +61,7 @@
   flex: 0 0 auto;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 999px;
   padding: 0;
   background: transparent;
   color: var(--quiet-strong);
@@ -69,9 +69,9 @@
   user-select: none;
   transition: opacity 110ms ease-out, background var(--touch-time) var(--touch-ease), border-color 110ms ease-out, color 110ms ease-out, transform var(--touch-time) var(--touch-ease);
 }
-.icon-btn:where([data-size="xs"]) { width: 24px; height: 24px; border-radius: 7px; }
+.icon-btn:where([data-size="xs"]) { width: 24px; height: 24px; }
 .icon-btn:where([data-size="md"]) { width: 30px; height: 30px; }
-.icon-btn:where([data-size="lg"]) { width: 34px; height: 34px; border-radius: 9px; }
+.icon-btn:where([data-size="lg"]) { width: 34px; height: 34px; }
 .icon-btn:where([data-round]) { border-radius: 50%; }
 
 .icon-btn:where([data-variant="ghost"]):where(:hover:not(:disabled, [aria-disabled="true"])) { background: var(--surface-hover); color: var(--ink-dim); }
@@ -114,13 +114,13 @@
 @media (prefers-reduced-motion: reduce) { .btn, .icon-btn { transition: none; } }
 
 /** One axis of a few named modes: a recessed track the chosen segment sits raised in. */
-.segmented { display: flex; gap: 2px; border-radius: 9px; padding: 2px; background: var(--glass-sheen), var(--control-soft); box-shadow: var(--glass-rim); }
+.segmented { display: flex; gap: 2px; border-radius: 999px; padding: 2px; background: var(--glass-sheen), var(--control-soft); box-shadow: var(--glass-rim); }
 .segmented > button {
   display: flex;
   align-items: center;
   gap: 7px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 999px;
   padding: 5px 13px;
   background: transparent;
   color: var(--muted);

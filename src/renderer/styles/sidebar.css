@@ -1,5 +1,12 @@
 /** Not inherited, so dragging the width restyles the sidebar alone, not every row inside it. */
 @property --sidebar-width { syntax: "<length>"; inherits: false; initial-value: 280px; }
+/** The sidebar: one tall pane floating on the frame. Nothing passes behind it, so it has no blur of its own. */
+.sidebar, .settings-sidebar {
+  margin: var(--frame-gap) 0 var(--frame-gap) var(--frame-gap);
+  border-radius: var(--pane-radius);
+  background: var(--pane);
+  box-shadow: var(--glass-float-rim), var(--shadow-pane);
+}
 .sidebar {
   position: relative;
   width: var(--sidebar-width, 280px);
@@ -7,13 +14,17 @@
   max-width: 50vw;
   overflow: visible;
   flex: 0 0 auto;
-  padding: 0 3px 10px 10px;
+  padding: 0 10px 8px;
   display: flex;
   flex-direction: column;
-  transition: margin-left var(--panel-slide-time) var(--panel-slide-ease);
+  transition: margin-left var(--panel-slide-time) var(--panel-slide-ease), visibility 0s;
 }
 /** Hiding slides the sidebar off the left edge at its own width, so its contents never reflow. */
-.sidebar.hidden { margin-left: calc(-1 * var(--sidebar-width, 280px)); }
+.sidebar.hidden {
+  visibility: hidden;
+  margin-left: calc(-1 * var(--sidebar-width, 280px));
+  transition: margin-left var(--panel-slide-time) var(--panel-slide-ease), visibility 0s linear var(--panel-slide-time);
+}
 .sidebar.hidden .sidebar-resizer { display: none; }
 .sidebar-backdrop { display: none; }
 /** A separator's thin seam is its focus indicator; its full-height hit area needs no box. */
@@ -31,29 +42,31 @@
 .sidebar-resizer:hover::after, .sidebar-resizer:focus-visible:where(:root:not([data-focus-appearance="quiet"]) *)::after {
   content: "";
   position: absolute;
-  inset: 0 4px;
+  inset: var(--pane-radius) 3px;
+  width: 2px;
+  border-radius: 1px;
   background: var(--line-input);
 }
-.sidebar-resizer:focus-visible:where(:root:not([data-focus-appearance="quiet"]) *)::after { inset: 0 3.5px; background: var(--accent); }
+.sidebar-resizer:focus-visible:where(:root:not([data-focus-appearance="quiet"]) *)::after { background: var(--accent); }
 
 .traffic-space {
-  height: var(--window-strip);
+  /** As tall as puts its middle, and the traffic lights in it, level with the top bar's. */
+  height: calc(var(--chrome-head) - 2 * var(--frame-gap));
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
   /** The window's traffic lights own the left of this strip, so everything here stays clear of them, packed to the right. */
-  padding-left: max(0px, calc(var(--window-controls-inset) - 10px));
+  padding-left: max(0px, calc(var(--window-controls-inset) - var(--frame-gap) - 10px));
+  margin-right: -4px;
   container: sidebar-strip / inline-size;
   -webkit-app-region: drag;
 }
-.thread-nav { flex: none; display: flex; align-items: center; gap: 1px; -webkit-app-region: no-drag; }
-.computer-switch { -webkit-app-region: no-drag; }
-.computer-switch + .thread-nav::before { content: ""; width: 1px; height: 14px; margin: 0 5px 0 1px; background: var(--line); }
+.computer-switch, .traffic-space > .icon-btn { -webkit-app-region: no-drag; }
+.traffic-space .icon-btn { border-radius: 999px; color: var(--muted); }
 /** A pressed header switch takes the accent, so a narrowed list is never mistaken for the default. */
 .computer-switch-trigger.active { background: var(--accent-chip); box-shadow: var(--glass-rim); color: var(--accent-soft); }
-.new-task-button,
 .task-row {
   width: 100%;
   border: 0;
@@ -61,49 +74,28 @@
   text-align: left;
   cursor: pointer;
 }
-/** The window strip above plus this bar come to --chrome-head, so its lower edge meets the top bar's line. */
-.new-task-bar { display: flex; gap: 6px; height: calc(var(--chrome-head) - var(--window-strip)); margin: 0 3px; }
-.new-task-button {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  width: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--frame-control);
-  box-shadow: var(--glass-rim);
-  color: var(--ink-dim);
-  font: inherit;
-  font-size: var(--text-control);
-  font-weight: 500;
-  transition: background var(--touch-time) var(--touch-ease), transform var(--touch-time) var(--touch-ease);
-}
-.new-task-button:hover { background: var(--frame-control-hover); }
-.new-task-label { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/** Drawn as the field it opens. */
 .sidebar-search {
   flex: none;
-  min-width: calc(var(--chrome-head) - var(--window-strip));
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 9px;
+  gap: 7px;
+  height: 30px;
+  margin: 4px 0 2px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--frame-control);
-  box-shadow: var(--glass-rim);
-  color: var(--muted-strong);
+  color: var(--quiet-strong);
+  font: inherit;
+  font-size: var(--text-menu);
   cursor: pointer;
   transition: background 0.15s ease;
 }
 .sidebar-search:hover { background: var(--frame-control-hover); }
 .task-row:hover { background: var(--frame-row-hover); }
 
-.sidebar-scroll { min-height: 0; flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-block: 6px 12px; scroll-padding-block: 16px; mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
+.sidebar-scroll { min-height: 0; flex: 1; margin-right: -10px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-block: 6px 12px; scroll-padding-block: 16px; mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 .section-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(2, var(--row-slot));
@@ -120,10 +112,10 @@
   gap: 5px;
   max-width: 100%;
   height: 24px;
-  padding: 0 7px 0 8px;
+  padding: 0 8px 0 10px;
   border: 0;
-  border-radius: 7px;
-  background: var(--frame-control);
+  border-radius: 999px;
+  background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: var(--text-meta);
@@ -143,7 +135,7 @@
 /** The sidebar's headings share one shape: label, fold, and at most one action. */
 .activity-heading { grid-template-columns: minmax(0, 1fr) var(--row-slot); min-height: 30px; }
 /** Group labels sit a rung below the rows they hold; the fold shows on hover, and always while folded. */
-.activity-heading > .section-toggle { gap: 7px; color: var(--quiet); font-size: 11px; font-weight: 620; letter-spacing: 0.06em; text-transform: uppercase; }
+.activity-heading > .section-toggle { gap: 7px; color: var(--frame-meta); font-size: 11px; font-weight: 600; letter-spacing: 0; }
 .activity-heading > .section-toggle .section-chevron { width: 6px; height: 6px; opacity: 0; transition: transform 120ms ease, opacity 120ms ease; }
 .activity-heading:is(:hover, :focus-within) > .section-toggle .section-chevron,
 .activity-heading > .section-toggle[aria-expanded="false"] .section-chevron { opacity: 1; }
@@ -294,17 +286,17 @@
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  padding: 5px var(--row-inset) 5px 12px;
-  border-radius: 8px;
-  color: var(--ink-faint);
+  padding: 5px var(--row-inset) 5px 10px;
+  border-radius: 10px;
+  color: var(--ink-dim);
 }
 .task-row.active { background: var(--frame-row-selected); box-shadow: var(--glass-rim); color: var(--ink); }
 .task-row-text { min-width: 0; }
 .task-row-text > span, .task-row-text > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-row-text > span { font-size: var(--text-control); line-height: 1.3; }
-.task-row-text > small { margin-top: 3px; color: var(--frame-meta); font-size: var(--text-meta); }
+.task-row-text > span { font-size: var(--text-menu); font-weight: 510; line-height: 1.35; }
+.task-row-text > small { margin-top: 2px; color: var(--frame-meta); font-size: var(--text-meta); }
 /** A row carrying news for the user is set a weight above the rows already read, so the list is scanned by its type before its marks. */
-.task-row:has(.task-attention) .task-row-text > span { color: var(--ink); font-weight: 560; }
+.task-row:has(.task-attention) .task-row-text > span { color: var(--ink); font-weight: 620; }
 .task-row:hover:not(.offline) .task-row-text > small { color: var(--quiet-strong); }
 .task-row.active .task-row-text > small, .task-row.active .host-mark { color: var(--muted-strong); }
 
@@ -314,10 +306,10 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   border: 0;
-  border-radius: 9px;
-  padding: 7px 11px;
+  border-radius: 10px;
+  padding: 7px 10px;
   background: transparent;
   color: var(--muted);
   font-size: var(--text-control);

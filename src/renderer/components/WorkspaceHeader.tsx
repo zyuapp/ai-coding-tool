@@ -1,7 +1,8 @@
-import { LuClipboardList as ClipboardList, LuFocus as Focus, LuFolderOpen as FolderOpen, LuPanelLeft as PanelLeft, LuPanelRight as PanelRight, LuPencil as Pencil } from "react-icons/lu";
+import { LuChevronLeft as ChevronLeft, LuChevronRight as ChevronRight, LuClipboardList as ClipboardList, LuFocus as Focus, LuFolderOpen as FolderOpen, LuPanelLeft as PanelLeft, LuPanelRight as PanelRight, LuPencil as Pencil } from "react-icons/lu";
 import type { InstalledApp } from "../../contracts/ipc";
 import type { Thread } from "../../domain/thread";
 import { CommandButton } from "./CommandControl";
+import type { DockLauncher } from "./dock-registry";
 import { HostMark } from "./HostMark";
 import { OpenInMenu } from "./OpenInMenu";
 import { PopoverMenu } from "./PopoverMenu";
@@ -12,6 +13,9 @@ import type { ThreadRole } from "../../domain/thread-role";
 import { SweepBand } from "./SweepBand";
 import { Button, IconButton } from "../ui/Button";
 
+const BACK_TIP = shortcutTip("Back", "Mod+[");
+const FORWARD_TIP = shortcutTip("Forward", "Mod+]");
+
 type WorkspaceHeaderProps = {
   currentThread?: Thread;
   folder: string;
@@ -20,8 +24,14 @@ type WorkspaceHeaderProps = {
   /** The paired computer the thread lives on, for one that is not this computer's own. */
   host?: { id: string; name: string; offline: boolean; reconnecting?: boolean } | null;
   sidebarOpen: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  onGoBack: () => void;
+  onGoForward: () => void;
   sessionPanelOpen: boolean;
   rightDockOpen: boolean;
+  /** The right panel's views with a key of their own here, while the panel is not there to list them. */
+  dockKeys: readonly DockLauncher[];
   /** Zen mode, offered only on a thread with messages; `tip` names its keystroke. */
   zen: { available: boolean; tip: string; onEnter: () => void };
   workingSubagents: number;
@@ -56,19 +66,9 @@ type WorkspaceHeaderProps = {
 function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onSetOpenMenu, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll }: Pick<WorkspaceHeaderProps, "currentThread" | "folder" | "folderLabel" | "host" | "openMenu" | "onSetOpenMenu" | "onRenameThread" | "onForkThread" | "onArchiveThread" | "onSetPinned" | "onSetThreadRole" | "coordinators" | "onSetCoordinator" | "notifications" | "onSetMuted" | "stoppable" | "onStopAll">) {
   const name = useRenaming((threadId, value) => { if (value.trim()) onRenameThread(threadId, value); });
   return (
+    <>
     <div className="thread-heading-line">
       <h1>
-        {host && <>
-          <HostMark name={host.name} offline={host.offline} reconnecting={host.reconnecting} className="heading-host" />
-          {host.offline && (host.reconnecting
-            ? <span className="heading-host-state" role="status"><span className="text-sweep">Reconnecting…<SweepBand>Reconnecting…</SweepBand></span></span>
-            : <CommandButton variant="secondary" className="heading-host-state" command={{ type: "computers.reconnect", id: host.id }} data-tip={`Reconnect to ${host.name}`}>Reconnect</CommandButton>)}
-          <span className="heading-separator" aria-hidden="true">/</span>
-        </>}
-        {folder && <>
-          <span className="heading-project" data-tip={host ? `${folder} on ${host.name}` : folder}>{folderLabel}</span>
-          <span className="heading-separator" aria-hidden="true">/</span>
-        </>}
         {currentThread && name.editing === currentThread.id
           ? <RenameInput
               inputRef={name.input}
@@ -108,18 +108,37 @@ function ThreadHeading({ currentThread, folder, folderLabel, host, openMenu, onS
         })}
       />}
     </div>
+    {(host || folder) && <p className="heading-place">
+      {host && <>
+        <HostMark name={host.name} offline={host.offline} reconnecting={host.reconnecting} className="heading-host" />
+        {host.offline && (host.reconnecting
+          ? <span className="heading-host-state" role="status"><span className="text-sweep">Reconnecting…<SweepBand>Reconnecting…</SweepBand></span></span>
+          : <CommandButton variant="link" className="heading-host-state" command={{ type: "computers.reconnect", id: host.id }} data-tip={`Reconnect to ${host.name}`}>Reconnect</CommandButton>)}
+        {folder && <span className="heading-separator" aria-hidden="true">/</span>}
+      </>}
+      {folder && <span className="heading-project" data-tip={host ? `${folder} on ${host.name}` : folder}>{folderLabel}</span>}
+    </p>}
+    </>
   );
 }
 
-export function WorkspaceHeader({ currentThread, folder, folderLabel, host, sidebarOpen, sessionPanelOpen, rightDockOpen, zen, workingSubagents, openMenu, canOpenFolder, apps, onListApps, onSetOpenMenu, onOpenInApp, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll, onToggleSidebar, onToggleSessionPanel, onToggleRightDock, onChooseFolder }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({ currentThread, folder, folderLabel, host, sidebarOpen, canGoBack, canGoForward, onGoBack, onGoForward, sessionPanelOpen, rightDockOpen, dockKeys, zen, workingSubagents, openMenu, canOpenFolder, apps, onListApps, onSetOpenMenu, onOpenInApp, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll, onToggleSidebar, onToggleSessionPanel, onToggleRightDock, onChooseFolder }: WorkspaceHeaderProps) {
   const working = workingSubagents > 0 ? `${workingSubagents} ${workingSubagents === 1 ? "agent" : "agents"} working` : "";
   const openIn = { blocked: canOpenFolder ? null : "Worktree is still being created", apps, onListApps, onOpenInApp };
   return (
     <header className={`topbar ${sidebarOpen ? "" : "traffic-inset"}`.trimEnd()}>
-      <div className="task-heading">
-        <IconButton size="lg" label={`${sidebarOpen ? "Hide" : "Show"} sidebar`} tip={shortcutTip("Sidebar", "Mod+B")} pressed={sidebarOpen} onClick={onToggleSidebar}>
+      <div className="toolbar-group glass-pane">
+        <IconButton label={`${sidebarOpen ? "Hide" : "Show"} sidebar`} tip={shortcutTip("Sidebar", "Mod+B")} pressed={sidebarOpen} onClick={onToggleSidebar}>
           <PanelLeft size={18} aria-hidden="true" />
         </IconButton>
+        <IconButton className="thread-nav-key" label="Go back" tip={BACK_TIP} disabled={!canGoBack} onClick={onGoBack}>
+          <ChevronLeft size={18} aria-hidden="true" />
+        </IconButton>
+        <IconButton className="thread-nav-key" label="Go forward" tip={FORWARD_TIP} disabled={!canGoForward} onClick={onGoForward}>
+          <ChevronRight size={18} aria-hidden="true" />
+        </IconButton>
+      </div>
+      <div className="task-heading">
         <div>
           <ThreadHeading
             key={currentThread?.id ?? "draft"}
@@ -144,15 +163,14 @@ export function WorkspaceHeader({ currentThread, folder, folderLabel, host, side
           {!folder && <Button variant="soft" className="heading-choose-folder" data-tip="Choose a project folder" aria-label="Choose a project folder" icon={<FolderOpen size={14} aria-hidden="true" />} onClick={onChooseFolder}><span>Choose a project folder</span></Button>}
         </div>
       </div>
-      <div className="workspace-controls">
+      <div className="toolbar-group glass-pane">
         {folder && <OpenInMenu {...openIn} openMenu={openMenu} onSetOpenMenu={onSetOpenMenu} />}
         {folder && zen.available && (
-          <IconButton size="lg" className="zen-toggle" label="Enter zen mode" tip={zen.tip} onClick={zen.onEnter}>
+          <IconButton className="zen-toggle" label="Enter zen mode" tip={zen.tip} onClick={zen.onEnter}>
             <Focus size={18} aria-hidden="true" />
           </IconButton>
         )}
         <IconButton
-          size="lg"
           className="session-summary-toggle"
           label={`${sessionPanelOpen ? "Hide" : "Show"} session summary${working ? `, ${working}` : ""}`}
           tip={working ? `Session summary · ${working}` : "Session summary"}
@@ -162,7 +180,14 @@ export function WorkspaceHeader({ currentThread, folder, folderLabel, host, side
           <ClipboardList size={18} aria-hidden="true" />
           {workingSubagents > 0 && <span className="toggle-count">{workingSubagents}</span>}
         </IconButton>
-        <IconButton size="lg" label={`${rightDockOpen ? "Hide" : "Show"} right panel`} tip={shortcutTip("Right panel", "Mod+\\")} pressed={rightDockOpen} onClick={onToggleRightDock}>
+      </div>
+      <div className="toolbar-group glass-pane">
+        {!rightDockOpen && dockKeys.map((key) => (
+          <IconButton key={key.id} className="dock-key" label={key.title} tip={key.disabledReason ? `${key.title} · ${key.disabledReason}` : key.title} aria-disabled={key.disabled || undefined} onClick={key.disabled ? undefined : key.open}>
+            <key.icon size={18} aria-hidden="true" />
+          </IconButton>
+        ))}
+        <IconButton label={`${rightDockOpen ? "Hide" : "Show"} right panel`} tip={shortcutTip("Right panel", "Mod+\\")} pressed={rightDockOpen} onClick={onToggleRightDock}>
           <PanelRight size={18} aria-hidden="true" />
         </IconButton>
       </div>

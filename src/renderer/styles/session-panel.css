@@ -6,26 +6,22 @@
 .session-panel {
   position: absolute;
   z-index: 7;
-  top: 88px;
-  right: 22px;
-  width: min(260px, calc(100% - 44px));
-  max-height: calc(100% - 110px);
+  top: calc(var(--chrome-head) + 4px);
+  right: 14px;
+  width: min(264px, calc(100% - 28px));
+  max-height: calc(100% - var(--chrome-head) - 24px);
   overflow: auto;
-  border-radius: 12px;
+  border-radius: 20px;
   box-shadow: var(--shadow-composer);
   animation: panel-in 150ms ease-out;
 }
-.session-card { overflow: hidden; border-radius: 12px; }
+.session-card { overflow: hidden; border-radius: 20px; }
 .subagent-inspector {
-  --panel-header-height: calc(var(--chrome-head) - var(--frame-gap));
   min-width: 0;
   display: grid;
-  grid-template-rows: calc(var(--chrome-head) - var(--frame-gap)) minmax(0, 1fr);
+  grid-template-rows: var(--chrome-head) minmax(0, 1fr);
   overflow: hidden;
-  margin: var(--frame-gap) 0 0 var(--frame-gap);
-  border-radius: var(--page-radius);
   background: var(--sunken);
-  box-shadow: var(--shadow-page);
   grid-column: 2;
   grid-row: 1 / -1;
   animation: inspector-in 160ms ease-out;
@@ -70,13 +66,13 @@
 .side-chat-transcript .message-text { font-size: var(--text-content); }
 .side-chat-error { margin: 8px 14px 0; }
 /** The side chat lays its own rows out, so the composer takes the row it falls in rather than the workspace's third. */
-.composer-wrap.side, .composer-wrap.tab { grid-column: auto; grid-row: auto; padding: 10px 14px 0; background: none; }
-.composer-wrap.side .composer, .composer-wrap.tab .composer { border-radius: 14px; }
+.composer-wrap.side, .composer-wrap.tab { grid-column: auto; grid-row: auto; padding: 10px 14px 0; }
+.composer-wrap.side .composer, .composer-wrap.tab .composer { border-radius: 22px; }
 .composer-wrap.side .queued-row, .composer-wrap.tab .queued-row { grid-column: auto; grid-row: auto; }
 .composer-wrap.side textarea:disabled { cursor: not-allowed; }
 .composer-wrap.tab { padding-bottom: 14px; }
 /** With no note under it, a side chat's composer stands level with the main one beside it. */
-.side-chat:not(:has(> .side-chat-note)) > .composer-wrap.side { padding-bottom: 20px; }
+.side-chat:not(:has(> .side-chat-note)) > .composer-wrap.side { padding-bottom: 16px; }
 .side-chat-note { margin: 7px 17px 12px; color: var(--muted); font-size: var(--text-meta); }
 .inspector-scroll { min-height: 0; overflow: auto; }
 .subagent-inspector .agent-detail-heading { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 26px 24px 22px; }

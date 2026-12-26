@@ -21,12 +21,12 @@
 .search-field[data-clearable] input::-webkit-search-cancel-button { display: none; }
 .search-field-clear { flex: none; margin-right: 2px; }
 
-.search-field[data-variant="field"] { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--control-soft); }
+.search-field[data-variant="field"] { border: 1px solid var(--line-strong); border-radius: 999px; background: var(--control-soft); }
 .search-field[data-variant="field"] > .search-field-box { gap: 8px; padding: 0 10px; }
 .search-field[data-variant="field"] > .search-field-box > svg { color: var(--quiet-strong); }
 .search-field[data-variant="field"] input { padding: 8px 0; font-size: var(--text-control); }
 
-.search-field[data-variant="menu"] { height: 28px; border: 1px solid var(--line-glass); border-radius: 7px; background: var(--frame-field); }
+.search-field[data-variant="menu"] { height: 28px; border: 1px solid var(--line-glass); border-radius: 999px; background: var(--frame-field); }
 .search-field[data-variant="menu"] > .search-field-box { gap: 6px; padding: 0 8px; }
 .search-field[data-variant="menu"] input { height: 100%; font-size: var(--text-menu); }
 
@@ -49,7 +49,7 @@
 
 /* Select */
 .select { position: relative; display: inline-flex; min-width: 0; }
-.select > select { appearance: none; min-width: 0; max-width: 260px; margin: 0; border: 1px solid var(--line-strong); border-radius: 7px; padding: 8px 34px 8px 12px; background: var(--surface); box-shadow: var(--glass-rim); color: var(--ink); font: inherit; font-size: var(--text-meta); text-overflow: ellipsis; cursor: pointer; }
+.select > select { appearance: none; min-width: 0; max-width: 260px; margin: 0; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 34px 8px 14px; background: var(--surface); box-shadow: var(--glass-rim); color: var(--ink); font: inherit; font-size: var(--text-meta); text-overflow: ellipsis; cursor: pointer; }
 .select > select:disabled { cursor: default; }
 .select > select[aria-invalid="true"] { border-color: var(--danger-line); }
 .select > svg { position: absolute; top: 50%; right: 11px; transform: translateY(-50%); pointer-events: none; color: var(--muted); }

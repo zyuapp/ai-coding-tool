@@ -3,7 +3,7 @@
  * layout is under :where() so whoever places a menu can size and pad it with one class.
  */
 :where(.menu-popover) {
-  --menu-pad: 5px;
+  --menu-pad: 6px;
   position: absolute;
   z-index: 10;
   display: flex;
@@ -35,8 +35,8 @@
   min-height: 28px;
   margin: 0;
   border: 0;
-  border-radius: 6px;
-  padding: 4px 8px;
+  border-radius: 9px;
+  padding: 4px 9px;
   background: transparent;
   color: var(--ink-dim);
   font: inherit;
@@ -54,16 +54,16 @@
 .menu-shortcut, .menu-chevron { flex: none; color: var(--muted); }
 .menu-item:is([aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]) { color: var(--ink); }
 
-/** The row under the pointer or caret, the row whose list is open, and the row Enter takes while the caret is in the search all wear one wash. */
+/** The row under the pointer or caret, the row whose list is open, and the row Enter takes while the caret is in the search all wear the accent. */
 .menu-item:is(:hover, [aria-expanded="true"], [data-active]):not([aria-disabled="true"]),
 .menu-popover:has(.menu-search input:focus) .menu-item[data-default],
-.menu-item:focus-visible:not([aria-disabled="true"]):where(:root:not([data-focus-appearance="quiet"]) *) { background: var(--glass-pick); box-shadow: var(--glass-rim); color: var(--ink); outline: none; }
+.menu-item:focus-visible:not([aria-disabled="true"]):where(:root:not([data-focus-appearance="quiet"]) *) { background: var(--glass-pick); color: var(--accent-ink); outline: none; }
 .menu-item:is(:hover, [aria-expanded="true"], [data-active]):not([aria-disabled="true"]) :is(.menu-icon, .menu-description, .menu-shortcut, .menu-chevron),
 .menu-popover:has(.menu-search input:focus) .menu-item[data-default] :is(.menu-icon, .menu-description, .menu-shortcut, .menu-chevron),
 .menu-item:focus-visible:not([aria-disabled="true"]):where(:root:not([data-focus-appearance="quiet"]) *) :is(.menu-icon, .menu-description, .menu-shortcut, .menu-chevron) { color: currentColor; }
 .menu-item[data-danger] { color: var(--danger); }
 .menu-item[data-danger]:hover:not([aria-disabled="true"]),
-.menu-item[data-danger]:focus-visible:not([aria-disabled="true"]):where(:root:not([data-focus-appearance="quiet"]) *) { background: var(--glass-pick-danger); color: var(--danger); }
+.menu-item[data-danger]:focus-visible:not([aria-disabled="true"]):where(:root:not([data-focus-appearance="quiet"]) *) { background: var(--danger); color: var(--danger-ink); }
 /** A row that cannot be chosen keeps readable words in the quietest text colour, and still takes the keyboard so its reason shows. */
 .menu-item[aria-disabled="true"] { opacity: 1; color: var(--quiet); }
 .menu-item[aria-disabled="true"] :is(.menu-icon, .menu-description, .menu-shortcut, .menu-chevron) { color: var(--quiet); }
@@ -79,10 +79,10 @@
 .menu-search {
   flex: none;
   position: sticky;
-  top: calc(-1 * var(--menu-pad, 5px));
+  top: calc(-1 * var(--menu-pad, 6px));
   z-index: 1;
-  margin: calc(-1 * var(--menu-pad, 5px)) calc(-1 * var(--menu-pad, 5px)) 0;
-  border-radius: 9px 9px 0 0;
+  margin: calc(-1 * var(--menu-pad, 6px)) calc(-1 * var(--menu-pad, 6px)) 0;
+  border-radius: 13px 13px 0 0;
   padding: 6px 6px 4px;
   background: var(--surface-glass);
   backdrop-filter: var(--glass-menu-blur);
