@@ -97,7 +97,7 @@ function terminalTheme(): Record<string, string> {
     brightCyan: "--ansi-bright-cyan",
     brightWhite: "--ansi-bright-white",
   });
-  /** Solid, and the same as the viewport's own fill: xterm blends dim text wrongly over a clear ground. */
+  /** Solid, since xterm blends dim text wrongly over a clear ground. */
   const behind = colourPainter()?.([canvas], [ground]) ?? [0, 0, 0];
   return { ...colours, background: `rgb(${behind.join(", ")})` };
 }
@@ -128,11 +128,17 @@ export function restyleTerminalViews() {
   }
 }
 
+/** The surface takes the cells' own colour, so the padding round them cannot differ from it. */
+function paint(view: TerminalView, terminal: Terminal, theme: Record<string, string>) {
+  terminal.options.theme = theme;
+  view.container.style.background = theme.background ?? "";
+}
+
 /** Repaints every open shell after the theme changes, since xterm holds the colours it was built with. */
 export function repaintTerminalViews() {
   const theme = terminalTheme();
   for (const view of views.values()) {
-    if (view.terminal) view.terminal.options.theme = theme;
+    if (view.terminal) paint(view, view.terminal, theme);
   }
 }
 
@@ -184,8 +190,8 @@ async function terminalView(terminalId: string, computerId?: string): Promise<Te
     scrollback: SCROLLBACK_LINES,
     fontFamily: font.family,
     fontSize: font.size,
-    theme: terminalTheme(),
   });
+  paint(view, terminal, terminalTheme());
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   const search = new SearchAddon();
