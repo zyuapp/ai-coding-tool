@@ -61,10 +61,10 @@ function workspaceDesktop(host: ServiceDesktopHost) {
     onOpenProject: (listener) => events.on("workspace:open-project", listener),
     projectlessWorkspace: async () => (await host.workspaces().getProjectless()).workspace,
     commands: (workspaceId, engine) => host.reads.read({ kind: "commands", workspaceId, engine }, { workspace: workspaceId }),
-    changedFiles: async (workspaceId) => {
+    changedFiles: async (workspaceId, polled) => {
       try {
         const { changedFiles } = await import("./workspace/git-changes.mjs");
-        return await changedFiles(workspaceId, host.workspaces());
+        return await changedFiles(workspaceId, host.workspaces(), polled);
       } catch (error) {
         return { status: "error", message: failed(error) };
       }

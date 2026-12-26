@@ -5,7 +5,8 @@ import type { BranchesResult } from "./git.js";
 import type { ChangedFilesResult, CreatedWorktree, CreateWorktreeRequest, DiffPatchResult, DiffSummaryResult, ReleaseWorktreeRequest, WorkspaceId, WorktreeSnapshotResult } from "./ipc.js";
 
 type GitRuntime = {
-  changedFiles(workspaceId: WorkspaceId): Promise<ChangedFilesResult>;
+  /** `polled` may be answered from the last read when nothing in the checkout has changed since. */
+  changedFiles(workspaceId: WorkspaceId, polled?: boolean): Promise<ChangedFilesResult>;
   /** The files a comparison touches, with their counts. Cheap enough to read whenever a run ends. */
   diffSummary(workspaceId: WorkspaceId, range: DiffRange, ignoreWhitespace?: boolean): Promise<DiffSummaryResult>;
   /** One file's patch, read only once that file is drawn. A rename needs both of its paths. */

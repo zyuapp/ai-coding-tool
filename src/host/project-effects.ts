@@ -16,7 +16,7 @@ async function refreshEnvironment(first: EnvironmentRefreshEffect, host: EffectH
   try {
     while (effect) {
       try {
-        const result = await host.desktop.changedFiles(effect.workspaceId);
+        const result = await host.desktop.changedFiles(effect.workspaceId, !effect.followUp);
         await dispatch({ type: "environment.updated", workspaceId: effect.workspaceId, ...(effect.taskId ? { taskId: effect.taskId } : {}), ...(effect.runId ? { runId: effect.runId } : {}), result });
       } catch (error) {
         await dispatch({ type: "environment.updated", workspaceId: effect.workspaceId, result: { status: "error", message: errorMessage(error) } });

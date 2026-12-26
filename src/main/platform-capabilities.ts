@@ -44,6 +44,11 @@ export function runningAppImage(platform: NodeJS.Platform = process.platform, en
   return platform === "linux" ? environment.APPIMAGE || undefined : undefined;
 }
 
+/** macOS reports changes anywhere under a folder through one watch; Linux needs one for every folder in it. */
+export function watchesFolderTrees(platform: NodeJS.Platform = process.platform) {
+  return platform === "darwin";
+}
+
 /** iOS simulators run only on macOS. */
 export function simulatorSupported(platform: NodeJS.Platform = process.platform) {
   return platform === "darwin";

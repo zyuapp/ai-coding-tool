@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { test, describe } from "vitest";
+import { test, describe, vi } from "vitest";
 import { promisify } from "node:util";
 import { changedFiles, summarizeNumstat } from "../../../src/main/workspace/git-changes.mts";
 import { UnknownWorkspaceError } from "../../../src/main/workspace/workspace-service.mts";
@@ -202,4 +202,36 @@ test("an untracked file is only read again once it moves", async (t) => {
   assertAvailable(moved);
   assert.equal(moved.additions, 8, "a file that moved is counted again");
 });
+});
+
+test.skipIf(process.platform !== "darwin")("a poll reuses its answer until the checkout or its HEAD moves", async (t) => {
+  const project = await repository();
+  const root = path.join(project, "..", `${path.basename(project)}-linked`);
+  t.onTestFinished(async () => { await Promise.all([rm(project, { recursive: true, force: true }), rm(root, { recursive: true, force: true })]); });
+  await git(project, "worktree", "add", "--detach", root);
+  const poll = () => changedFiles("fixture", workspaces(root), true);
+  /** The system reports a change a moment after it lands, so a poll is repeated until it holds. */
+  const settled = async () => {
+    for (let before = await poll(); ; ) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const after = await poll();
+      if (after === before) return after;
+      before = after;
+    }
+  };
+
+  const first = await settled();
+  assertAvailable(first);
+  assert.equal(first.additions, 0);
+
+  await writeFile(path.join(root, "tracked.txt"), "one\ntwo\n");
+  const edited = await vi.waitUntil(async () => { const result = await poll(); return result !== first && result; });
+  assertAvailable(edited);
+  assert.equal(edited.additions, 1);
+
+  const beforeBranch = await settled();
+  await git(root, "switch", "-c", "feature");
+  const moved = await vi.waitUntil(async () => { const result = await poll(); return result !== beforeBranch && result.status === "available" && result.branch === "feature" && result; });
+  assertAvailable(moved);
+  assert.equal(moved.additions, 1);
 });

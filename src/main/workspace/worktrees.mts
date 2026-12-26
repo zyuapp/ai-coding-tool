@@ -28,6 +28,12 @@ export type CreatedWorktree = Omit<Worktree, "projectId">;
 
 const WORKTREE_INCLUDE_FILE = ".worktreeinclude";
 
+/**
+ * Git trusts an index only once it is a second newer than the files it lists. A checkout writes both
+ * in the same second, so until one status rewrites the index every read opens every file again.
+ */
+const INDEX_SETTLE_MS = 1_100;
+
 type WorktreeServiceOptions = {
   worktreesRoot: string;
   /** Roots the app used before, still its own: listed and manually removable, but never created in again. */
@@ -93,6 +99,7 @@ export class WorktreeService {
 
     const registration = await this.workspaces.registerWorktree(root);
     const at = Date.now();
+    setTimeout(() => void git(root, ["status", "--porcelain"]).catch(() => {}), INDEX_SETTLE_MS).unref();
     return { id, root: registration.workspace.root, workspaceId: registration.workspace.id, baseCommit, createdAt: at, lastUsedAt: at };
   }
 

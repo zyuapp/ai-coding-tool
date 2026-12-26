@@ -3,6 +3,7 @@ import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { ChangedFilesResult } from "../../contracts/ipc.js";
+import { watchCheckout } from "./checkout-watch.mjs";
 import { UnknownWorkspaceError, type WorkspaceService } from "./workspace-service.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -143,7 +144,8 @@ async function branchName(root: string) {
   }
 }
 
-export async function changedFiles(workspaceId: string, workspaces: Pick<WorkspaceService, "resolve">): Promise<ChangedFilesResult> {
+/** `polled` takes the last answer when nothing in the checkout has changed since, rather than running Git again. */
+export async function changedFiles(workspaceId: string, workspaces: Pick<WorkspaceService, "resolve">, polled = false): Promise<ChangedFilesResult> {
   let resolved;
   try {
     resolved = await workspaces.resolve(workspaceId);
@@ -155,19 +157,25 @@ export async function changedFiles(workspaceId: string, workspaces: Pick<Workspa
 
   try {
     const root = resolved.workspace.root;
+    const watch = polled ? await watchCheckout(root) : null;
+    /** A fetch into another checkout of the repository moves the baseline unseen, so an answer is only kept as long as one is. */
+    if (watch?.answer && Date.now() - watch.answer.at < BASE_TTL_MS) return watch.answer.result;
+    const seen = watch?.changes;
     const cached = comparisonBases.get(path.resolve(root));
     const resolving = cached ? undefined : resolveComparisonBase(root);
     const head = await headState(root);
     const base = await comparisonBase(root, head.commit, resolving);
     const [{ stdout: statusOutput }, { stdout: numstatOutput }] = await Promise.all([
       execFileAsync("git", ["--no-optional-locks", "status", "--porcelain=v1", "-z"], { cwd: root, timeout: 5_000 }),
-      execFileAsync("git", ["diff", "--numstat", "-z", base?.commit ?? "HEAD", "--"], { cwd: root, timeout: 5_000 }),
+      execFileAsync("git", ["--no-optional-locks", "diff", "--numstat", "-z", base?.commit ?? "HEAD", "--"], { cwd: root, timeout: 5_000 }),
     ]);
     const statusRecords = statusOutput.split("\0").filter(Boolean);
     const untracked = statusRecords.filter((record) => record.startsWith("?? ")).map((record) => record.slice(3));
     const totals = summarizeNumstat(numstatOutput);
     totals.additions += await untrackedLines(root, untracked);
-    return { status: "available", files: statusRecords, branch: head.branch, baseline: base?.ref ?? null, ...totals };
+    const result: ChangedFilesResult = { status: "available", files: statusRecords, branch: head.branch, baseline: base?.ref ?? null, ...totals };
+    if (watch && watch.changes === seen) watch.answer = { at: Date.now(), result };
+    return result;
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : String(error) };
   }
