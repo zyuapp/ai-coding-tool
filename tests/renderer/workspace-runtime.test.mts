@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test, vi } from "vitest";
 import "../support/renderer-dom.mts";
 import type { DesktopAPI, LoadedTaskStore, TaskStoreDelta } from "../../src/contracts/ipc.ts";
+import type { MobileView } from "../../src/contracts/mobile.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
 import type { EngineStatus } from "../../src/domain/agent-engine.ts";
 import { engineEffects } from "../../src/host/engine-effects.ts";
@@ -212,6 +213,31 @@ test("a phone waits for hydrated command acceptance and receives the reducer's r
   } finally {
     runtime.dispose();
   }
+});
+
+test("a phone's next thread still starts where and as what it chose after the app restarts", async () => {
+  desktop.loadTaskStore = async () => ({ ...store(), projects: [{ id: "one", root: "/one" }, { id: "two", root: "/two" }], lastFolder: "/one" });
+  async function asking(ask: (phone: (request: object) => ReturnType<typeof answerMobileRequest>) => Promise<void>) {
+    vi.mocked(subscribeWorkspaceRuntime).mockClear();
+    const runtime = createWorkspaceRuntime({ desktop: { ...desktop, ...noComputers }, storage: localStorage });
+    try {
+      await runtime.start();
+      const [host] = vi.mocked(subscribeWorkspaceRuntime).mock.calls[0];
+      const bridge = { state: runtime.getState, dispatch: runtime.dispatch, execute: runtime.execute, phones: host.phones, refresh: host.refreshPhones };
+      await ask((request) => answerMobileRequest(bridge, { type: "mobile.request", sessionId: "session", deviceId: "phone", requestId: "request", ...request } as Parameters<typeof answerMobileRequest>[1]));
+    } finally { runtime.dispose(); }
+  }
+  await asking(async (phone) => {
+    assert.ok((await phone({ op: "command", command: { type: "task.new", projectId: "two" } })).ok);
+    assert.ok((await phone({ op: "command", command: { type: "task.set-policy", policy: "plan" } })).ok);
+  });
+  await asking(async (phone) => {
+    const answer = await phone({ op: "snapshot" });
+    assert.ok(answer.ok);
+    const { draft } = answer.result as MobileView;
+    assert.equal(draft?.projectId, "two");
+    assert.equal(draft?.settings.policy, "plan");
+  });
 });
 
 test("preparation releases subsequent inputs before the first command's effects finish", async () => {

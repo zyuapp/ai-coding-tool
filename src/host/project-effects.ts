@@ -76,7 +76,7 @@ export const projectEffects = {
   "register-project": async (effect, { dispatch, desktop }) => {
     try {
       const workspace = await desktop.registerProject(effect.root);
-      await dispatch({ type: "project.registered", projectId: effect.projectId, workspace });
+      await dispatch({ type: "project.registered", projectId: effect.projectId, workspace, ...(effect.name === undefined ? {} : { name: effect.name }) });
     } catch (error) {
       await dispatch({ type: "project.register-failed", projectId: effect.projectId, message: errorMessage(error) });
     }

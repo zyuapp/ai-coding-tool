@@ -15,6 +15,7 @@ import type { AppCommand } from "../contracts/commands.js";
 import type { CommandDiscoveryResult } from "../contracts/ipc.js";
 import { isMobileQuery, isMobileRequest, type MobileQuery, type MobileRequest, type MobileResponse, type MobileView } from "../contracts/mobile.js";
 import { commandTakesThread, isPhoneCommand, isWorkspaceViewInput } from "../contracts/workspace-view-input.js";
+import { PHONE_DRAFT_FIELDS, type PhoneDraft } from "./phone-drafts.js";
 import type { RuntimeDesktop } from "./runtime-desktop.js";
 import type { MobileServerState } from "../domain/mobile.js";
 import { threadFileRoots, threadWorkspaceId, threadWorkspaceRoot } from "../application/thread-location.js";
@@ -310,13 +311,11 @@ async function answerEdit(host: MobileBridgeHost, command: Extract<AppCommand, {
 /** What a phone is refused with when it sends a new thread no words and no pictures. */
 export const MOBILE_NOTHING_TO_SEND = "Write a message to start the thread with.";
 
+/** What a phone is refused with when the project it picked for a new thread was removed before the message arrived. */
+export const MOBILE_PROJECT_GONE = "The project this was for is no longer on your computer. Pick another and send it again.";
+
 /** How long a phone's answer waits for a thread it started to open, or a folder it added to be read. */
 export const MOBILE_START_WAIT_MS = 5_000;
-
-const DRAFT_FIELDS = ["draftProjectId", "draftPolicy", "draftBranch", "draftWorktree", "draftWorktreeId", "draftRole", "draftEngine", "draftModel", "draftEffort", "draftFastMode"] as const;
-
-/** How a phone's next thread starts, which it picks apart from the window's own draft. */
-type PhoneDraft = Pick<WorkspaceState, (typeof DRAFT_FIELDS)[number]>;
 
 /** What one phone has on its screen. The window's own thread and draft are never read for it or moved by it. */
 type PhoneView = {
@@ -341,8 +340,13 @@ export type PhoneViews = {
   sessions: Map<string, { deviceId: string; listed: boolean; since: number }>;
 };
 
-export function noPhoneViews(): PhoneViews {
-  return { byDevice: new Map(), sessions: new Map() };
+/** No phone on any screen yet, each with the draft it left here before. */
+export function noPhoneViews(drafts: ReadonlyMap<string, PhoneDraft> = new Map()): PhoneViews {
+  return { byDevice: new Map([...drafts].map(([deviceId, draft]) => [deviceId, phoneOnDraft(draft)])), sessions: new Map() };
+}
+
+function phoneOnDraft(draft: PhoneDraft | null): PhoneView {
+  return { open: null, draft, prompt: "", starting: null, unsent: null, moves: 0 };
 }
 
 /** How long a session that asked for a view may go unnamed by the bridge's state before it is taken for gone. */
@@ -350,7 +354,7 @@ const UNLISTED_SESSION_MS = 60_000;
 
 function phoneOf(views: PhoneViews, deviceId: string): PhoneView {
   let phone = views.byDevice.get(deviceId);
-  if (!phone) views.byDevice.set(deviceId, phone = { open: null, draft: null, prompt: "", starting: null, unsent: null, moves: 0 });
+  if (!phone) views.byDevice.set(deviceId, phone = phoneOnDraft(null));
   return phone;
 }
 
@@ -367,7 +371,7 @@ function phoneSight(state: WorkspaceState, phone: Pick<PhoneView, "open" | "draf
   /** A phone that has picked nothing starts where the window's draft would, less the placement and part that draft was given. */
   const draft = phone.draft ?? { draftBranch: null, draftWorktree: false, draftWorktreeId: null, draftRole: null };
   const same = computers === state.computers && open === state.currentId
-    && DRAFT_FIELDS.every((field) => !(field in draft) || draft[field as keyof typeof draft] === state[field]);
+    && PHONE_DRAFT_FIELDS.every((field) => !(field in draft) || draft[field as keyof typeof draft] === state[field]);
   return same ? state : { ...state, ...draft, currentId: open, computers };
 }
 
@@ -386,7 +390,7 @@ function drafted(state: WorkspaceState, phone: PhoneView, command: AppCommand): 
   const transition = reduce(draft.currentId === null ? draft : { ...draft, currentId: null }, command);
   if (transition.result && !transition.result.ok) return transition.result;
   if (transition.state.actionError && transition.state.actionError !== state.actionError) return { ok: false, message: transition.state.actionError };
-  phone.draft = Object.fromEntries(DRAFT_FIELDS.map((field) => [field, transition.state[field]])) as PhoneDraft;
+  phone.draft = Object.fromEntries(PHONE_DRAFT_FIELDS.map((field) => [field, transition.state[field]])) as PhoneDraft;
   return { ok: true };
 }
 
@@ -416,6 +420,7 @@ async function startThread(host: MobileBridgeHost, phone: PhoneView, request: Mo
   const text = command.text ?? phone.prompt;
   if (!text.trim() && command.type === "task.send") return { ok: false, message: MOBILE_NOTHING_TO_SEND };
   const draft = phoneSight(host.state(), { open: null, draft: phone.draft });
+  if (draft.draftProjectId && !draft.projects.some((project) => project.id === draft.draftProjectId)) return { ok: false, message: MOBILE_PROJECT_GONE };
   const start: ThreadStart = {
     ...(draft.draftProjectId ? { project: draft.draftProjectId } : {}),
     ...(draft.draftWorktreeId ? { worktreeId: draft.draftWorktreeId } : draft.draftWorktree ? { worktree: true } : {}),

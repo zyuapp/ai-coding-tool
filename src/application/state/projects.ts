@@ -6,7 +6,6 @@ import type { Project } from "../../domain/project.js";
  */
 export type ProjectEdit = {
   projectId: string;
-  name?: string | null;
   saving: boolean;
   error: string | null;
 };

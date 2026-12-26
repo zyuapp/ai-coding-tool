@@ -14,6 +14,7 @@ import { createToastTimers } from "./toast-timers.js";
 import { createRuntimeHistory } from "./runtime-history.js";
 import { errorMessage } from "../contracts/errors.js";
 import { releaseThreadWaiters, type ThreadWaiter } from "./thread-requests.js";
+import { createPhoneDrafts } from "./phone-drafts.js";
 import { nextMobileViews, noPhoneViews, seenOnPhones } from "./mobile-bridge.js";
 import type { EnvironmentRefreshEffect } from "./effect-host.js";
 import { runWorkspaceEffect } from "./workspace-effects.js";
@@ -67,7 +68,8 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
   const persistence: PersistenceQueue = { persisted: null, pending: null, inFlight: null };
   const waiters = { current: [] as ThreadWaiter[] };
   const environmentRefreshes = { current: new Map<string, EnvironmentRefreshEffect | null>() };
-  const phones = noPhoneViews();
+  const phoneDrafts = createPhoneDrafts(host.storage, (message) => void dispatch({ type: "action.failed", message }));
+  const phones = noPhoneViews(phoneDrafts.saved);
   /** Settles once the store and drafts are in, before the current thread's history; never rejects. */
   const loaded = deferred();
   const drafts = createDraftPersistence(host.storage, () => state, dispatch);
@@ -85,6 +87,7 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
 
   function refreshPhones() {
     if (disposed) return;
+    phoneDrafts.save(phones.byDevice, state.remote.devices);
     for (const { sessionId, view } of nextMobileViews(phones, () => state)) desktop.publishMobileView(view, sessionId);
   }
 

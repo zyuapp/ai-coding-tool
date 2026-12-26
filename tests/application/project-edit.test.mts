@@ -24,14 +24,15 @@ test("moving a folder waits for it to open, then takes the project and its threa
   const state = workspace({ threads: [], lastFolder: "/work/ai-coding-tool" });
   const moving = reduce(state, { type: "project.edit", projectId: "project-1", name: "App", root: " /work/moved " });
 
-  assert.deepEqual(moving.effects, [{ type: "register-project", projectId: "project-1", root: "/work/moved" }]);
+  assert.deepEqual(moving.effects, [{ type: "register-project", projectId: "project-1", root: "/work/moved", name: "App" }]);
   assert.equal(moving.state.projects[0].root, "/work/ai-coding-tool", "nothing moves until the folder opens");
   assert.equal(moving.state.projects[0].name, undefined, "the name waits with it");
-  assert.deepEqual(moving.state.projectEdit, { projectId: "project-1", name: "App", saving: true, error: null });
+  assert.equal(moving.state.projectEdit, null, "a move asked for from elsewhere opens no editor here");
 
   const moved = reduce(moving.state, {
     type: "project.registered",
     projectId: "project-1",
+    name: "App",
     workspace: { id: "workspace-2", kind: "project", root: "/work/moved" },
   });
 
@@ -40,14 +41,15 @@ test("moving a folder waits for it to open, then takes the project and its threa
   assert.equal(moved.state.projects[0].workspaceId, "workspace-2");
   assert.equal(moved.state.projects[0].name, "App", "the name lands with the folder");
   assert.equal(moved.state.lastFolder, "/work/moved");
-  assert.equal(moved.state.projectEdit, null);
 });
 
 test("a folder that cannot be opened leaves the editor open with what went wrong", () => {
-  const moving = reduce(workspace(), { type: "project.edit", projectId: "project-1", name: "App", root: "/work/gone" });
+  const editing = reduce(workspace(), { type: "view.edit-project", projectId: "project-1" });
+  const moving = reduce(editing.state, { type: "project.edit", projectId: "project-1", name: "App", root: "/work/gone" });
+  assert.deepEqual(moving.state.projectEdit, { projectId: "project-1", saving: true, error: null });
   const failed = reduce(moving.state, { type: "project.register-failed", projectId: "project-1", message: "There is no folder at /work/gone." });
 
-  assert.deepEqual(failed.state.projectEdit, { projectId: "project-1", name: "App", saving: false, error: "There is no folder at /work/gone." });
+  assert.deepEqual(failed.state.projectEdit, { projectId: "project-1", saving: false, error: "There is no folder at /work/gone." });
   assert.equal(failed.state.projects[0].root, "/work/ai-coding-tool");
   assert.equal(failed.state.projects[0].name, undefined, "a name typed beside a folder that stayed put is not kept either");
 });

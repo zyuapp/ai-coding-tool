@@ -12,11 +12,11 @@ import { folderMovedIn, navigationOf, projectOpenedIn } from "./workspace-reduce
 export type ProjectEvent =
   | { type: "project.opened"; workspace: WorkspaceRecord; unlisted?: true }
   /** The folder a project was moved to, now open. The project keeps its id, so its threads move with it. */
-  | { type: "project.registered"; projectId: string; workspace: WorkspaceRecord }
+  | { type: "project.registered"; projectId: string; workspace: WorkspaceRecord; name?: string | null }
   | { type: "project.register-failed"; projectId: string; message: string };
 
 /** Opens a folder the user named rather than picked, which is the only thing that checks it is one. */
-export type RegisterProjectEffect = { type: "register-project"; projectId: string; root: string };
+export type RegisterProjectEffect = { type: "register-project"; projectId: string; root: string; name?: string | null };
 
 /** Everything that touches only the sidebar's folders: which there are, what they are called, where they point. */
 export type ProjectInput =
@@ -66,6 +66,11 @@ export function projectOpened(state: WorkspaceState, workspace: WorkspaceRecord,
   return { edits: [opened.projects, projectOpenedIn(navigationOf(state), opened.id, workspace.root)], clearsError: true };
 }
 
+/** The folder editor once a save of this folder has moved on: untouched unless this folder is the one open in it. */
+function editorAfter(state: WorkspaceState, projectId: string, next: ProjectsState["projectEdit"]): ProjectsState["projectEdit"] {
+  return state.projectEdit?.projectId === projectId ? next : state.projectEdit;
+}
+
 export function reduceProjects(state: WorkspaceState, input: ProjectInput): SliceTransition<ProjectsState> {
   switch (input.type) {
     case "project.opened":
@@ -77,23 +82,22 @@ export function reduceProjects(state: WorkspaceState, input: ProjectInput): Slic
       const root = input.root?.trim();
       /** Only a folder that differs from the one the project already has is worth opening again. */
       if (!root || sameRoot(root, project.root)) {
-        return { patch: { projects: nameProject(state.projects, project.id, input.name), projectEdit: null }, closesMenu: true, clearsError: true };
+        return { patch: { projects: nameProject(state.projects, project.id, input.name), projectEdit: editorAfter(state, project.id, null) }, closesMenu: true, clearsError: true };
       }
       return {
-        patch: { projectEdit: { projectId: project.id, ...(input.name === undefined ? {} : { name: input.name }), saving: true, error: null } },
-        effects: [{ type: "register-project", projectId: project.id, root }],
+        patch: { projectEdit: editorAfter(state, project.id, { projectId: project.id, saving: true, error: null }) },
+        /** A name typed beside the folder lands with it, so a directory that cannot be opened keeps both. */
+        effects: [{ type: "register-project", projectId: project.id, root, ...(input.name === undefined ? {} : { name: input.name }) }],
       };
     }
 
     case "project.registered": {
       const project = state.projects.find((item) => item.id === input.projectId);
-      if (!project) return { patch: { projectEdit: null } };
+      if (!project) return { patch: { projectEdit: editorAfter(state, input.projectId, null) } };
       const moved = state.projects.map((item) => item.id === project.id ? { ...item, root: input.workspace.root, workspaceId: input.workspace.id } : item);
-      /** A name typed beside the folder lands with it, so a directory that cannot be opened keeps both. */
-      const pendingName = state.projectEdit?.projectId === project.id ? state.projectEdit.name : undefined;
       const followed = state.lastFolder && sameRoot(state.lastFolder, project.root);
       return {
-        patch: { projects: nameProject(moved, project.id, pendingName), projectEdit: null },
+        patch: { projects: nameProject(moved, project.id, input.name), projectEdit: editorAfter(state, project.id, null) },
         ...(followed ? { edits: [folderMovedIn(navigationOf(state), input.workspace.root)] } : {}),
         closesMenu: true,
         clearsError: true,

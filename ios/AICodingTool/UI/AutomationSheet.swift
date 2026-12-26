@@ -77,13 +77,7 @@ struct AutomationSheet: View {
         } actions: {
             SheetConfirm(label: automation == nil ? "Create" : "Save", enabled: ready, onCancel: { dismiss() }, onConfirm: save)
         }
-        .onChange(of: automation) { if saving { dismiss() } }
-        .onChange(of: phone?.notice) { if phone?.notice != nil { saving = false } }
-        .task(id: saving) {
-            guard saving else { return }
-            try? await Task.sleep(for: .seconds(8))
-            if !Task.isCancelled { saving = false }
-        }
+        .closesOnceSaved(automation, saving: $saving)
         .presentationDetents([.large])
         .interactiveDismissDisabled(automation == nil ? !said.isEmpty : changed)
         .confirmationDialog("Remove this automation?", isPresented: $removing, titleVisibility: .visible) {

@@ -151,6 +151,7 @@ test("dedicated panel errors reject their commands without moving the error to a
     if (effect.type === "read-diff") await dispatch({ type: "diff.loaded", owner: effect.owner, workspaceId: effect.workspaceId, range: effect.range, result: { status: "error", message: "diff unavailable" } });
     if (effect.type === "engine.read") await dispatch({ type: "engine.failed", message: "engine unavailable" });
   });
+  await host.execute({ type: "view.edit-project", projectId: PROJECT.id }).completed;
   for (let attempt = 0; attempt < 2; attempt++) {
     assert.deepEqual(await host.execute({ type: "project.edit", projectId: PROJECT.id, root: "/missing" }).completed, { ok: false, message: "folder unavailable" });
     assert.equal(host.state().projectEdit?.error, "folder unavailable");

@@ -102,6 +102,7 @@ private struct FolderPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @State private var path: String
+    @State private var saving = false
 
     init(model: PhoneModel, project: MobileProject) {
         self.model = model
@@ -114,15 +115,17 @@ private struct FolderPage: View {
             .sheetPage("Folder", palette: palette)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(FolderPicker.folder(path).map { $0 == project.root } ?? true)
+                    Button("Save", action: save).disabled(saving || FolderPicker.folder(path).map { $0 == project.root } ?? true)
                 }
             }
+            .closesOnceSaved(project.root, saving: $saving)
     }
 
     private func save() {
-        guard let folder = FolderPicker.folder(path) else { return }
-        if folder != project.root { model.send(.projectEdit(projectId: project.id, root: folder)) }
-        dismiss()
+        guard !saving, let folder = FolderPicker.folder(path) else { return }
+        guard folder != project.root else { return dismiss() }
+        model.send(.projectEdit(projectId: project.id, root: folder))
+        if model.live { saving = true } else { dismiss() }
     }
 }
 

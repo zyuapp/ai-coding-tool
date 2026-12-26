@@ -60,6 +60,29 @@ private struct SheetNotice: ViewModifier {
     }
 }
 
+/// Holds a page open while what it sent is on its way: closed once `value` changes, and free to send again once the computer turns it down or goes quiet.
+private struct ClosesOnceSaved<Value: Equatable>: ViewModifier {
+    var value: Value
+    @Binding var saving: Bool
+    @Environment(\.phone) private var phone
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: value) { if saving { dismiss() } }
+            .onChange(of: phone?.notice) { if phone?.notice != nil { saving = false } }
+            .task(id: saving) {
+                guard saving else { return }
+                try? await Task.sleep(for: .seconds(8))
+                if !Task.isCancelled { saving = false }
+            }
+    }
+}
+
+extension View {
+    func closesOnceSaved(_ value: some Equatable, saving: Binding<Bool>) -> some View { modifier(ClosesOnceSaved(value: value, saving: saving)) }
+}
+
 /// The button that puts away a sheet whose choices take effect as they are made: the system's close glyph on iOS 26.
 struct SheetClose: ToolbarContent {
     var action: () -> Void
