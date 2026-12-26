@@ -29,6 +29,7 @@ extension View {
             .scrollContentBackground(.hidden)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(SheetNotice())
             .sheetGround(palette)
     }
 
@@ -47,6 +48,15 @@ extension View {
         } else {
             presentationBackground(palette.menu).preferredColorScheme(palette.scheme)
         }
+    }
+}
+
+/// The notice strip on a sheet, which covers the screen's own.
+private struct SheetNotice: ViewModifier {
+    @Environment(\.phone) private var phone
+
+    func body(content: Content) -> some View {
+        if let phone { content.notice(phone) } else { content }
     }
 }
 
@@ -408,6 +418,8 @@ struct MemberTranscript: View {
                 .padding(.vertical, Space.l)
             }
             .environment(\.pictureSource, PictureSource(taskId: member.id, store: model.pictures, connection: model.connection))
+            .threadLinks(model, taskId: member.id)
+            .hardTopEdge()
             .defaultScrollAnchor(.top, for: .alignment)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .onChange(of: read?.messages.count) { _, _ in reader.scrollTo("end", anchor: .bottom) }

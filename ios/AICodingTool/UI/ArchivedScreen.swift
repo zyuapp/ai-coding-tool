@@ -64,7 +64,7 @@ struct ArchivedScreen: View {
             }
         }
         .confirmationDialog("Delete \(count) for good?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Delete \(count.capitalized)", role: .destructive) { model.send(.taskClearArchive()) }
+            Button("Delete \(count.capitalized)", role: .destructive) { model.send(.taskClearArchive(localOnly: true)) }
         }
         .refreshable { await load() }
         .task(id: "\(model.view.archived ?? -1):\(model.live)") {

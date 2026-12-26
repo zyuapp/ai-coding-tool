@@ -26,7 +26,8 @@ function drivesSimulator(command: { taskId?: string; udid?: string; input: Simul
   return command.byUser === undefined && isString(command.taskId) && command.udid === undefined && !usesMacClipboard(command.input);
 }
 
-const usesSimulator: phone.PhoneRule = (command) => phone.isString(command.taskId) && command.byUser === true;
+const usesSimulator: phone.PhoneRule = (command) => phone.isString(command.taskId) && command.byUser === true
+  && (command.device === undefined || phone.isString(command.device)) && (command.udid === undefined || phone.isString(command.udid));
 /** The Mac's clipboard stays with whoever is in front of it. */
 const touchesSimulator: phone.PhoneRule = (command) => usesSimulator(command) && phone.isRecord(command.input) && !usesMacClipboard(command.input as SimulatorInput);
 

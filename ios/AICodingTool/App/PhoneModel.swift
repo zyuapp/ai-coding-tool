@@ -83,7 +83,7 @@ final class PhoneModel {
 
     var state: MobileClientState { connection.state }
     var view: MobileView { connection.state.view }
-    var live: Bool { state.connection == .live }
+    var live: Bool { connection.live }
     /// Commands only wait on the line while it is down; on a live one they are simply on their way.
     var waiting: Int { live ? 0 : state.outbox.count }
     var catalog: EngineCatalog { EngineCatalog(vocabulary: state.vocabulary, engines: view.engines) }
@@ -476,9 +476,19 @@ final class PhoneModel {
         default: nil
         }
         let key = command.taskId ?? "draft"
+        if command.kind == .attachmentsSend { giveBack(Enclosed(returned: command.json), to: key) }
         guard let words, !words.isEmpty, draft(for: key).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         keepDraft(words, for: key)
         refilled = (UUID(), key, false)
+    }
+
+    /// What went with the words goes back beside them, unless something else has been added there since.
+    private func giveBack(_ enclosed: Enclosed, to key: String) {
+        guard pickedImages[key] == nil, pickedFiles[key] == nil, quotes[key]?.isEmpty != false else { return }
+        let images = enclosed.pictures.compactMap(PickedImage.init(sent:))
+        pickedImages[key] = images.isEmpty ? nil : images
+        pickedFiles[key] = enclosed.files.isEmpty ? nil : enclosed.files.map { PickedFile(name: $0.name, data: $0.data) }
+        quotes[key] = enclosed.quotes
     }
 
     /// Spoken words follow whatever that draft holds, whether or not its thread is still on screen.

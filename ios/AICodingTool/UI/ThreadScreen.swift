@@ -339,7 +339,7 @@ struct ThreadScreen: View {
     /// What the computer turned down here: a message's words, or the question it answered or dismissed.
     private func returned(for taskId: String) -> ComposerReturned? {
         guard let returned = model.state.returned, returned.command.taskId == taskId else { return nil }
-        if returned.command.kind == .attachmentsSend { return .init(id: returned.requestId, text: returned.command.text ?? "", answer: nil, enclosed: Enclosed(returned: returned.command.json)) }
+        if returned.command.kind == .attachmentsSend { return .init(id: returned.requestId, text: returned.command.text ?? "", answer: nil) }
         if returned.command.kind == .taskSend, let text = returned.command.text { return .init(id: returned.requestId, text: text, answer: nil) }
         if returned.command.kind == .questionAnswer || returned.command.kind == .questionDismiss { return .init(id: returned.requestId, text: nil, answer: returned.command.questionId) }
         return nil
@@ -348,7 +348,7 @@ struct ThreadScreen: View {
     /// A new thread's words the computer turned down, such as while the last send from it was still starting.
     private var draftReturned: ComposerReturned? {
         guard let returned = model.state.returned, returned.command.taskId == nil else { return nil }
-        if returned.command.kind == .attachmentsSend { return .init(id: returned.requestId, text: returned.command.text ?? "", answer: nil, enclosed: Enclosed(returned: returned.command.json)) }
+        if returned.command.kind == .attachmentsSend { return .init(id: returned.requestId, text: returned.command.text ?? "", answer: nil) }
         let text = returned.command.kind == .viewSetPrompt ? returned.command.json["prompt"]?.stringValue : returned.command.kind == .taskSend ? returned.command.text : nil
         return text.map { .init(id: returned.requestId, text: $0, answer: nil) }
     }

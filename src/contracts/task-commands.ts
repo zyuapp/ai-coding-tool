@@ -33,7 +33,8 @@ export type TaskCommand =
   | { type: "task.select"; taskId: string }
   | { type: "task.archive"; taskId: string }
   | { type: "task.restore"; taskId: string }
-  | { type: "task.clear-archive" }
+  /** Empties the archive of the computer on screen, or only of the one that takes the command. */
+  | { type: "task.clear-archive"; localOnly?: boolean }
   | { type: "task.rename"; taskId: string; title: string }
   /** `null` takes the role off. With no thread yet, the role waits for the first message. */
   /** `sender` is a thread on another computer that asked, which only this app's own link says. */
@@ -241,12 +242,19 @@ const starts: phone.PhoneRule = (command) => (command.projectId === undefined ||
 const dismissesAll: phone.PhoneRule = (command) => (command.localOnly === undefined || typeof command.localOnly === "boolean")
   && (command.projectId === undefined || phone.isString(command.projectId));
 
+/** A phone lists this computer's threads, so what it does to all of them says to stop here. */
+const staysHere: phone.PhoneRule = (command) => command.localOnly === true;
+
+/** Longer than any branch name Git takes on a file system that holds it. */
+const MAX_BRANCH_NAME = 1_024;
+const checksOutBranch: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.branch, MAX_BRANCH_NAME) && (command.create === undefined || typeof command.create === "boolean");
+
 /** The longest title a phone may give a thread, which its rename field holds it to. */
 const MAX_TITLE_LENGTH = 1_000;
 
 const renames: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isBlankable(command.title, MAX_TITLE_LENGTH);
 
-const forks: phone.PhoneRule = (command) => phone.named(command) && (command.worktree === undefined || typeof command.worktree === "boolean");
+const forks: phone.PhoneRule = (command) => phone.namesThread(command) && (command.worktree === undefined || typeof command.worktree === "boolean");
 
 const setsPolicy: phone.PhoneRule = (command) => phone.named(command) && isExecutionPolicy(command.policy);
 
@@ -262,10 +270,8 @@ const setsWorktree: phone.PhoneRule = (command) => phone.named(command) && typeo
 const movesWorktree: phone.PhoneRule = (command) => phone.named(command) && isDestination(command.destination)
   && command.afterRun === undefined && command.sender === undefined && command.then === undefined;
 
-const namesQueued: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.messageId);
+const namesQueued: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.messageId);
 
-/** An edit names its thread, since the phone's composer takes the words for the thread it shows. */
-const editsQueued: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.messageId);
 
 /** An answer to a decision a thread raised, in the user's own words or an option's label. */
 const answersDecision: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.decisionId) && phone.isString(command.answer, MAX_ANSWER) && command.from === undefined && command.sender === undefined;
@@ -347,7 +353,7 @@ export const taskCommands = {
   "task.select": { fields: { taskId: text }, at: "select", leaves: true, phone: phone.namesThread },
   "task.archive": { fields: { taskId: text }, at: "thread", agent: namesThread, phone: phone.namesThread },
   "task.restore": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
-  "task.clear-archive": { fields: {}, at: "thread", phone: phone.always },
+  "task.clear-archive": { fields: { localOnly: optionalBoolean }, at: "own", phone: staysHere },
   "task.rename": { fields: { taskId: text, title: text }, at: "thread", phone: renames },
   "task.set-role": { fields: { taskId: optionalText, role: nullable(isThreadRole), sender: optional(remoteSender) }, at: "thread", agent: givesRole, phone: setsRole },
   "task.set-coordinator": { fields: { taskId: text, coordinatorId: nullableText }, at: "thread", phone: joins },
@@ -371,7 +377,7 @@ export const taskCommands = {
   "task.unsnooze": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   /** The reducer itself carries this to the computers shown in the sidebar. */
   "task.dismiss-all": { fields: { localOnly: optionalBoolean, projectId: optionalText }, at: "local", phone: dismissesAll },
-  "task.read-all": { fields: { localOnly: optionalBoolean }, at: "local", phone: (command) => command.localOnly === undefined || typeof command.localOnly === "boolean" },
+  "task.read-all": { fields: { localOnly: optionalBoolean }, at: "local", phone: staysHere },
   "task.move": { fields: { taskId: text, target: dropTarget }, at: "thread" },
   "task.fork": { fields: { taskId: optionalText, worktree: optionalBoolean, title: optional(startTitle) }, at: "thread", phone: forks },
   "task.set-policy": { fields: { taskId: optionalText, policy: policy }, at: "thread", phone: setsPolicy },
@@ -381,13 +387,13 @@ export const taskCommands = {
   "task.set-worktree": { fields: { taskId: optionalText, worktree: boolean }, at: "thread", phone: setsWorktree },
   "task.move-worktree": { fields: { taskId: optionalText, destination: isWorktreeDestination, afterRun: optional(literals(true)), sender: optional(remoteSender), then: optional(promptText) }, at: "thread", agent: movesToCheckout, phone: movesWorktree },
   "task.set-branch": { fields: { branch: nullableText, create: optionalBoolean }, at: "thread" },
-  "task.checkout-branch": { fields: { taskId: optionalText, branch: text, create: optionalBoolean }, at: "thread", phone: phone.named },
+  "task.checkout-branch": { fields: { taskId: optionalText, branch: text, create: optionalBoolean }, at: "thread", phone: checksOutBranch },
   "task.send": { fields: { taskId: optionalText, project: optionalText, text: optionalText, attachments: optional(array(runAttachment)), annotations: optional(array(annotation)), files: optional(array(attachedFile)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, branch: optional(startBranch), model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), typed: optional(literals(true)), policy: optional(isExecutionPolicy), fastMode: optionalBoolean }, at: "own", agent: agentSend, phone: sends },
   "attachments.send": { fields: { taskId: optionalText, steer: optionalBoolean, attachments: array(outgoingAttachment), files: optional(array(outgoingFile)), annotations: optional(array(annotation)), text: optionalText, start: optional(threadStart) }, at: "own", phone: sendsAttachments },
   "attachments.notice": { fields: { taskId: optionalText, message: nullableText }, at: "local" },
   "task.steer-queued": { fields: { taskId: optionalText, messageId: text }, at: "thread", phone: namesQueued },
   "task.drop-queued": { fields: { taskId: optionalText, messageId: text, ifWaiting: optional(literals(true)) }, at: "thread", phone: namesQueued },
-  "task.edit-queued": { fields: { taskId: optionalText, messageId: text }, at: "own", phone: editsQueued },
+  "task.edit-queued": { fields: { taskId: optionalText, messageId: text }, at: "own", phone: namesQueued },
 } satisfies Declarations<TaskCommand>;
 
 const namesSideChat: phone.PhoneRule = (command) => phone.isString(command.chatId);
@@ -395,5 +401,5 @@ const opensSideChat: phone.PhoneRule = (command) => phone.namesThread(command) &
 
 export const sideChatCommands = {
   "side-chat.open": { fields: { taskId: optionalText, chatId: text }, at: "thread", phone: opensSideChat },
-  "side-chat.close": { fields: { chatId: text }, at: "thread", phone: namesSideChat },
+  "side-chat.close": { fields: { chatId: text }, at: "own", phone: namesSideChat },
 } satisfies Declarations<SideChatCommand>;

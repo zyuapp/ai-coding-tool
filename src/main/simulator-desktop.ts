@@ -10,7 +10,7 @@ export function simulatorDesktop(simulator: typeof SimulatorHost): SimulatorPort
     shutdownSimulator: (udid) => simulator.shutdownSimulator(udid),
     simulatorInput: (udid, input) => simulator.simulatorInput(udid, input),
     describeSimulator: (udid, device) => simulator.describeSimulator(udid, device),
-    captureSimulator: (udid) => simulator.captureSimulator(udid),
+    captureSimulator: (udid, passing) => simulator.captureSimulator(udid, passing),
   };
 }
 

@@ -16,6 +16,9 @@ struct ChangesScreen: View {
     @State private var note = ""
     /// The comment being rewritten, whose lines are the ones picked.
     @State private var editing: String?
+    /// The thread the picked lines are in.
+    @State private var picking: String?
+    @State private var discarding = false
     @State private var side: Side?
     @State private var file: FileReference?
     @State private var tops = Tops()
@@ -60,6 +63,11 @@ struct ChangesScreen: View {
         if let thread { model.review(thread.id, change) }
     }
 
+    private func compare(_ range: DiffRange) {
+        keep()
+        change { $0.range = range }
+    }
+
     /// The comments made in this comparison, by file.
     private var placed: [String: [Annotation]] {
         Dictionary(grouping: comments.filter { if case .diff(range.key, _, _, _, _) = $0.anchor { true } else { false } }) { DiffPick($0)?.path ?? "" }
@@ -87,7 +95,9 @@ struct ChangesScreen: View {
                     Toggle(isOn: Binding(get: { wrap }, set: { value in withAnimation(.glide) { wrap = value } })) {
                         Label("Wrap Lines", systemImage: "text.word.spacing")
                     }
-                    Toggle(isOn: Binding(get: { !spacing }, set: { spacing = !$0 })) { Label("Hide Spacing Changes", systemImage: "paragraphsign") }
+                    if model.state.panels {
+                        Toggle(isOn: Binding(get: { !spacing }, set: { space(!$0) })) { Label("Hide Spacing Changes", systemImage: "paragraphsign") }
+                    }
                     Button { refresh() } label: { Label("Reload", systemImage: "arrow.clockwise") }
                 } label: {
                     Label("View Options", systemImage: "ellipsis")
@@ -97,6 +107,7 @@ struct ChangesScreen: View {
         }
         .task(id: "\(thread?.id ?? ""):\(range.key):\(spacing):\(reads):\(model.live)") { await readSummary() }
         .onChange(of: "\(range.key):\(spacing)") { clear() }
+        .onDisappear { keep() }
         .sheet(item: $side) { side in branchSheet(side).environment(\.palette, palette) }
         .sheet(item: $file) { file in FileViewer(file: file, connection: model.connection).environment(\.palette, palette) }
     }
@@ -144,7 +155,7 @@ struct ChangesScreen: View {
                                change { $0.setViewed(file, done) }
                                if done == shown { toggle(file, reader: reader) }
                            },
-                           onView: file.status == "deleted" || file.binary ? nil : { if let thread { self.file = FileReference(taskId: thread.id, path: file.path, line: nil) } })
+                           onView: !model.state.panels || file.status == "deleted" || file.binary ? nil : { if let thread { self.file = FileReference(taskId: thread.id, path: file.path, line: nil) } })
         }
     }
 
@@ -153,18 +164,18 @@ struct ChangesScreen: View {
     @ViewBuilder private var comparison: some View {
         VStack(spacing: Space.s) {
             if case .commit(let hash) = range {
-                CommitStrip(hash: hash) { change { $0.range = .uncommitted } }
+                CommitStrip(hash: hash) { compare(.uncommitted) }
             } else {
-                Picker("Comparison", selection: Binding(get: { range == .uncommitted ? Mode.uncommitted : .branch }, set: { mode in change { $0.range = mode == .branch ? branches : .uncommitted } })) {
+                Picker("Comparison", selection: Binding(get: { range == .uncommitted ? Mode.uncommitted : .branch }, set: { compare($0 == .branch ? branches : .uncommitted) })) {
                     Text("Uncommitted").tag(Mode.uncommitted)
                     Text("Branch").tag(Mode.branch)
                 }
                 .pickerStyle(.segmented)
                 if case .branches(let base, let compare) = range {
                     HStack(spacing: Space.s) {
-                        end("Compare", compare ?? "Working tree") { side = .compare }
+                        end("Compare", compare ?? "Working tree") { side = .compare }.disabled(!model.state.panels)
                         Image(systemName: "arrow.right").font(.footnote.weight(.semibold)).foregroundStyle(palette.quiet).accessibilityHidden(true)
-                        end("With", base) { side = .base }
+                        end("With", base) { side = .base }.disabled(!model.state.panels)
                     }
                 }
             }
@@ -202,10 +213,8 @@ struct ChangesScreen: View {
     }
 
     private func compareBranches(_ picked: DiffRange) {
-        change {
-            $0.branches = picked
-            $0.range = picked
-        }
+        change { $0.branches = picked }
+        compare(picked)
     }
 
     /// How much is ticked off, which leads to the next file that is not.
@@ -253,8 +262,8 @@ struct ChangesScreen: View {
                 } actions: {
                     if model.live, isFailure {
                         Button("Try Again") { refresh() }.foregroundStyle(palette.accent)
-                    } else if model.live, !spacing {
-                        Button("Show Spacing Changes") { spacing = true }.foregroundStyle(palette.accent)
+                    } else if model.live, !spacing, model.state.panels {
+                        Button("Show Spacing Changes") { space(true) }.foregroundStyle(palette.accent)
                     }
                 }
             }
@@ -268,9 +277,9 @@ struct ChangesScreen: View {
             DiffCommentBar(place: "\(Diff.split(pick.path).name) \(Diff.lines(rows[span]))", single: span.count == 1, note: $note, editing: editing != nil, onRemove: {
                 if let editing { model.unquote(editing, in: thread.id) }
                 clear()
-            }, onClear: clear) {
-                model.quote(Diff.comment(on: pick, rows: rows[span], range: range, note: note.trimmingCharacters(in: .whitespacesAndNewlines), id: editing ?? UUID().uuidString.lowercased()), in: thread.id)
-                clear()
+            }, onClear: { if unsaved { discarding = true } else { clear() } }) { comment(on: pick, rows[span]) }
+            .confirmationDialog("Discard this comment?", isPresented: $discarding, titleVisibility: .visible) {
+                Button("Discard", role: .destructive, action: clear)
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if !comments.isEmpty {
@@ -291,16 +300,44 @@ struct ChangesScreen: View {
 
     private func tap(_ row: DiffRow, in rows: [DiffRow], of file: DiffFileSummary) {
         guard model.state.panels, row.kind != .hunk else { return }
-        if editing != nil { clear() }
-        pick = pick.map { $0.tapping(row, path: file.path, in: rows) } ?? DiffPick(path: file.path, row: row.id)
-        if pick == nil { note = "" }
+        if editing != nil { keep() }
+        let next = pick.map { $0.tapping(row, path: file.path, in: rows) } ?? DiffPick(path: file.path, row: row.id)
+        if next == nil || pick != nil && next?.path != pick?.path { keep() }
+        pick = next
+        picking = thread?.id
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
     private func edit(_ comment: Annotation) {
+        keep()
         pick = DiffPick(comment)
+        picking = thread?.id
         note = comment.note
         editing = comment.id
+    }
+
+    /// Whether the note holds words its comment does not.
+    private var unsaved: Bool {
+        let words = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !words.isEmpty && words != comments.first { $0.id == editing }?.note
+    }
+
+    private func comment(on pick: DiffPick, _ lines: ArraySlice<DiffRow>) {
+        if let picking {
+            model.quote(Diff.comment(on: pick, rows: lines, range: range, note: note.trimmingCharacters(in: .whitespacesAndNewlines), id: editing ?? UUID().uuidString.lowercased()), in: picking)
+        }
+        clear()
+    }
+
+    /// Makes the comment being written one, before what it is on leaves the screen.
+    private func keep() {
+        guard unsaved, let pick, let rows = rows(pick.path), let span = pick.span(in: rows) else { return clear() }
+        comment(on: pick, rows[span])
+    }
+
+    private func space(_ shown: Bool) {
+        keep()
+        spacing = shown
     }
 
     private func clear() {
@@ -371,7 +408,7 @@ struct ChangesScreen: View {
             read(file, force: false)
             return
         }
-        if pick?.path == file.path { clear() }
+        if pick?.path == file.path { keep() }
         if let top = tops.y.removeValue(forKey: file.path), top < 0 { reader.scrollTo(file.path, anchor: .top) }
     }
 

@@ -26,11 +26,9 @@ export type ReviewCommand =
   | { type: "review.set-step"; step: "targets" | "base" | "commit" | "custom" }
   | { type: "review.start"; taskId?: string; target: ReviewTarget };
 
-const cancels: phone.PhoneRule = phone.named;
-
 const decides: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.runId) && phone.isString(command.approvalId) && typeof command.allow === "boolean";
 
-const stopsProcess: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.processId);
+const stopsProcess: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.processId);
 
 const addressesQuestion: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.runId)
   && phone.isString(command.requestId) && phone.isString(command.questionId);
@@ -40,7 +38,7 @@ const answers: phone.PhoneRule = (command) => addressesQuestion(command)
 
 export const runControlCommands = {
   "resource.resume": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
-  "run.cancel": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: cancels },
+  "run.cancel": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: phone.namesThread },
   "run.compact": { fields: { taskId: optionalText }, at: "thread", phone: phone.namesThread },
   "question.set-answer": { fields: { taskId: text, runId: text, requestId: text, questionId: text, text }, at: "thread" },
   "question.answer": { fields: { taskId: text, runId: text, requestId: text, questionId: text, text: optionalText }, at: "thread", phone: answers },

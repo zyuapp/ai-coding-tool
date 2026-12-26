@@ -51,7 +51,8 @@ function drivesBrowser(command: { taskId?: string; tabId?: string; url?: string;
 /** A phone answers for the thread that asked, whatever the window has open. */
 const decidesSite: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.approvalId) && typeof command.allow === "boolean";
 
-const usesBrowser: phone.PhoneRule = (command) => phone.isString(command.taskId) && command.byUser === true;
+const usesBrowser: phone.PhoneRule = (command) => phone.isString(command.taskId) && command.byUser === true
+  && (command.tabId === undefined || phone.isString(command.tabId)) && (command.url === undefined || phone.isString(command.url, MAX_URL_LENGTH));
 const touchesPage: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.tabId);
 
 export const browserCommands = {
@@ -64,8 +65,8 @@ export const browserCommands = {
   "browser.act": { fields: { taskId: optionalText, tabId: optionalText, action: isBrowserAction }, at: "panel", agent: drivesBrowser },
   "browser.gesture": { fields: { taskId: text, tabId: text, gesture: isBrowserGesture }, at: "panel", phone: touchesPage },
   "browser.decide": { fields: { taskId: optionalText, allow: boolean, approvalId: text }, at: "panel", phone: decidesSite },
-  "browser.forget-origin": { fields: { origin: text }, at: "panel", phone: (command) => phone.isString(command.origin, MAX_URL_LENGTH) },
-  "browser.clear-data": { fields: {}, at: "panel", phone: phone.always },
+  "browser.forget-origin": { fields: { origin: text }, at: "local", phone: (command) => phone.isString(command.origin, MAX_URL_LENGTH) },
+  "browser.clear-data": { fields: {}, at: "local", phone: phone.always },
 } satisfies Declarations<BrowserCommand>;
 
 export const browserImportCommands = {

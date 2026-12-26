@@ -102,7 +102,7 @@ const reads: { [K in Kind]: Read<K> } = {
     received: (value) => isTerminalOutputRead(value) ? value : refuse("terminal output"),
   },
   "terminal-page": {
-    here: (query) => readTerminalPage(query.terminalId, query.seen),
+    here: (query) => readTerminalPage(query.terminalId, query.seen, query.fit),
     received: (value) => isTerminalPage(value) ? value : refuse("terminal"),
   },
   directories: {

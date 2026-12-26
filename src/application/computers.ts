@@ -191,14 +191,16 @@ type Route<C extends AppCommand> = (state: WorkspaceState, input: C, active: Pai
 /**
  * A command as the computer holding its thread can take it: a list of suggestions to start or turn
  * down goes to a build that takes them only one at a time as one command each, which is what Start
- * all and Dismiss all sent before they named the list, and a model goes without its engine to a
- * build that reads the engine from the model.
+ * all and Dismiss all sent before they named the list, a model goes without its engine to a build
+ * that reads the engine from the model, and a restart goes without its thread to one that always
+ * shows the new shell.
  */
 function asHolderTakes(holder: PairedComputer, input: AppCommand): WorkspaceInput[] {
   if (input.type === "coordination.set-thread-model" && input.engine !== undefined && !supportsComputerCommand(holder.capabilities, input)) {
     const { engine: _engine, ...named } = input;
     return [named];
   }
+  if (input.type === "terminal.restart" && input.taskId !== undefined && !supportsComputerCommand(holder.capabilities, input)) return [{ type: input.type, terminalId: input.terminalId }];
   if ((input.type !== "proposal.start" && input.type !== "proposal.dismiss") || !input.proposalIds || supportsComputerCommand(holder.capabilities, input)) return [input];
   const { proposalIds, ...one } = input;
   return proposalIds.map((proposalId) => ({ ...one, proposalId }));
@@ -304,7 +306,7 @@ const PLACED: { [At in Exclude<CommandPlacement, "own">]: Route<PlacedCommand<At
   terminal: (state, input) => {
     if (holdsTerminal(state, input.terminalId)) return LOCAL;
     const holder = terminalHolder(state, input.terminalId);
-    return holder ? toward(holder, (computer) => forwarded(computer, [input])) : { kind: "refuse", message: "That terminal is no longer available." };
+    return holder ? toward(holder, (computer) => forwarded(computer, asHolderTakes(computer, input))) : { kind: "refuse", message: "That terminal is no longer available." };
   },
   select: (state, input) => toward(computerOfThread(state, input.taskId), (holder) => selecting(state, holder, [{ type: "task.select", taskId: input.taskId }])),
 };
@@ -327,6 +329,9 @@ const OWN: { [Type in Exclude<PlacedCommand<"own">["type"], "project.add">]: Rou
     if (edit.message.attachments.length || edit.message.files?.length) return { kind: "refuse", message: QUEUED_ATTACHMENTS_ELSEWHERE };
     return forwarded(holder, [{ type: "task.drop-queued", taskId, messageId: input.messageId }], { also: true });
   }),
+  "task.clear-archive": (_state, input, active) => input.localOnly ? LOCAL : toward(active, (holder) => forwarded(holder, [input])),
+  /** A side chat closes on the computer that holds it, whichever is on screen. */
+  "side-chat.close": (state, input) => toward(computerOfThread(state, input.chatId), (holder) => forwarded(holder, [input])),
   /** Whether the user is looking is this window's to know and the other computer's to act on. */
   "view.set-focused": (_state, input, active) => active?.status === "connected" ? forwarded(active, [input], { also: true }) : LOCAL,
   /** A file or folder is opened on the machine that has it, which is not this one. */

@@ -104,22 +104,22 @@ export function isAnnotationList(value: unknown): value is Annotation[] {
   return isBoundedList(value, isAnnotation);
 }
 
-const annotates: phone.PhoneRule = (command) => phone.named(command)
+const annotates: phone.PhoneRule = (command) => phone.namesThread(command)
   && phone.isString(command.quote, MAX_QUOTE_LENGTH)
   && (command.note === undefined || phone.isBlankable(command.note, MAX_QUOTE_LENGTH))
   && (command.anchor === undefined || isAnchor(command.anchor));
 
-const notesAnnotation: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.annotationId) && phone.isBlankable(command.note, MAX_QUOTE_LENGTH);
+const notesAnnotation: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.annotationId) && phone.isBlankable(command.note, MAX_QUOTE_LENGTH);
 
-const removesAnnotation: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.annotationId);
+const removesAnnotation: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.annotationId);
 
-const recallsAnnotations: phone.PhoneRule = (command) => phone.named(command) && isBoundedList(command.annotations, isAnnotation);
+const recallsAnnotations: phone.PhoneRule = (command) => phone.namesThread(command) && isBoundedList(command.annotations, isAnnotation);
 
-const pastes: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.text, phone.MAX_PROMPT_LENGTH);
+const pastes: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.text, phone.MAX_PROMPT_LENGTH);
 
-const removesPaste: phone.PhoneRule = (command) => phone.named(command) && phone.isString(command.pasteId);
+const removesPaste: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.pasteId);
 
-const recallsPastes: phone.PhoneRule = (command) => phone.named(command) && isBoundedList(command.pastes, isPastedText);
+const recallsPastes: phone.PhoneRule = (command) => phone.namesThread(command) && isBoundedList(command.pastes, isPastedText);
 
 export const annotationCommands = {
   "annotation.add": { fields: { taskId: optionalText, quote: text, note: optionalText, anchor: optional(isAnnotationAnchor) }, at: "local", phone: annotates },

@@ -81,9 +81,15 @@ export function reduceTerminal(state: WorkspaceState, input: TerminalInput): Sli
       const dock = dockFor(state, owner);
       const old = dock.terminals.find((terminal) => terminal.id === input.terminalId)!;
       const terminal: TerminalSession = { id: crypto.randomUUID(), title: terminalTitle(old.cwd), cwd: old.cwd, taskId: old.taskId, status: "running" };
-      const replaced = editDock(docksOf(state), owner, { terminals: dock.terminals.map((item) => item === old ? terminal : item), terminalId: terminal.id });
+      const terminals = dock.terminals.map((item) => item === old ? terminal : item);
+      const effects: TerminalEffect[] = [{ type: "terminal.close", terminalId: old.id }, { type: "terminal.start", terminalId: terminal.id, cwd: old.cwd }];
+      if (input.taskId !== undefined) {
+        const inPlace = <T>(id: T) => id === old.id ? terminal.id : id;
+        return { clearsError: true, edits: [editDock(docksOf(state), owner, { terminals, terminalId: inPlace(dock.terminalId), tab: inPlace(dock.tab) })], effects };
+      }
+      const replaced = editDock(docksOf(state), owner, { terminals, terminalId: terminal.id });
       const focused = focusDockTabIn(showDockTabIn(replaced, owner, terminal.id), owner, terminal.id);
-      return { clearsError: true, edits: [focused.docks], effects: [{ type: "terminal.close", terminalId: old.id }, { type: "terminal.start", terminalId: terminal.id, cwd: old.cwd }, ...focused.effects] };
+      return { clearsError: true, edits: [focused.docks], effects: [...effects, ...focused.effects] };
     }
 
     /** Keystrokes and the size the shell believes it has. Neither is state, so only the effect happens. */

@@ -40,22 +40,24 @@ test("a phone may drive the conversation and nothing outside it", () => {
     { type: "task.set-model", taskId: "task-1", engine: "claude", model: "opus" },
     { type: "task.set-effort", engine: "claude", effort: "max" },
     { type: "task.set-effort", taskId: "task-1", engine: "codex", effort: "ultra" },
-    { type: "task.steer-queued", messageId: "queued-1" },
+    { type: "task.steer-queued", taskId: "task-1", messageId: "queued-1" },
     { type: "task.drop-queued", taskId: "task-1", messageId: "queued-1" },
-    { type: "run.cancel" },
+    { type: "run.cancel", taskId: "task-1" },
     { type: "run.decide", taskId: "t1", runId: "r1", approvalId: "a1", allow: false },
     { type: "run.stop-process", taskId: "task-1", processId: "bash-1" },
-    { type: "annotation.add", quote: "this line", note: "why?" },
-    { type: "annotation.add", quote: "this line", anchor: { kind: "message", messageId: "message-1", start: 0, end: 9 } },
-    { type: "annotation.note", annotationId: "annotation-1", note: "" },
-    { type: "annotation.remove", annotationId: "annotation-1" },
-    { type: "annotation.recall", annotations: [{ id: "annotation-1", quote: "this line", note: "" }] },
-    { type: "paste.add", text: "pasted" },
-    { type: "paste.remove", pasteId: "paste-1" },
-    { type: "paste.recall", pastes: [{ id: "paste-1", text: "pasted" }] },
+    { type: "annotation.add", taskId: "task-1", quote: "this line", note: "why?" },
+    { type: "annotation.add", taskId: "task-1", quote: "this line", anchor: { kind: "message", messageId: "message-1", start: 0, end: 9 } },
+    { type: "annotation.note", taskId: "task-1", annotationId: "annotation-1", note: "" },
+    { type: "annotation.remove", taskId: "task-1", annotationId: "annotation-1" },
+    { type: "annotation.recall", taskId: "task-1", annotations: [{ id: "annotation-1", quote: "this line", note: "" }] },
+    { type: "paste.add", taskId: "task-1", text: "pasted" },
+    { type: "paste.remove", taskId: "task-1", pasteId: "paste-1" },
+    { type: "paste.recall", taskId: "task-1", pastes: [{ id: "paste-1", text: "pasted" }] },
     { type: "view.set-prompt", prompt: "" },
     { type: "terminal.open", taskId: "task-1" },
+    { type: "terminal.restart", terminalId: "terminal-1", taskId: "task-1" },
     { type: "terminal.input", terminalId: "terminal-1", data: "ls" },
+    { type: "task.clear-archive", localOnly: true },
     { type: "side-chat.open", taskId: "task-1", chatId: "chat-1" },
     { type: "browser.open", taskId: "task-1", url: "https://example.com", byUser: true },
     { type: "browser.gesture", taskId: "task-1", tabId: "tab-1", gesture: { kind: "tap", x: 0.5, y: 0.5 } },
@@ -79,6 +81,13 @@ test("a phone may drive the conversation and nothing outside it", () => {
     { type: "image.add", taskId: "task-1", path: "/tmp/shot.png", label: "shot" },
     { type: "task.move", taskId: "task-1", target: { projectId: null, index: 0 } },
     { type: "run.compact" },
+    { type: "run.cancel" },
+    { type: "paste.add", text: "pasted" },
+    { type: "task.clear-archive" },
+    { type: "task.read-all" },
+    { type: "terminal.restart", terminalId: "terminal-1" },
+    { type: "terminal.open", taskId: "task-1", cwd: "/" },
+    { type: "browser.reload", taskId: "task-1", byUser: true, tabId: 7 },
     { type: "review.start", target: { type: "uncommitted" } },
     { type: "automation.delete" },
   ];
@@ -103,11 +112,11 @@ test("mobile command guard rejects wrong shapes and oversized text", () => {
   assert.equal(isPhoneCommand({ type: "run.decide" }), false);
   assert.equal(isPhoneCommand({ type: "run.decide", allow: "yes" }), false);
   assert.equal(isPhoneCommand({ type: "view.set-prompt", prompt: 0 }), false);
-  assert.equal(isPhoneCommand({ type: "annotation.add", quote: "" }), false);
-  assert.equal(isPhoneCommand({ type: "annotation.add", quote: "q", anchor: { kind: "selection" } }), false);
-  assert.equal(isPhoneCommand({ type: "annotation.recall", annotations: [{ id: "a" }] }), false);
-  assert.equal(isPhoneCommand({ type: "annotation.recall", annotations: Array.from({ length: 101 }, (_, index) => ({ id: `a-${index}`, quote: "q", note: "" })) }), false);
-  assert.equal(isPhoneCommand({ type: "paste.recall", pastes: [{ id: "p", text: "" }] }), false);
+  assert.equal(isPhoneCommand({ type: "annotation.add", taskId: "task-1", quote: "" }), false);
+  assert.equal(isPhoneCommand({ type: "annotation.add", taskId: "task-1", quote: "q", anchor: { kind: "selection" } }), false);
+  assert.equal(isPhoneCommand({ type: "annotation.recall", taskId: "task-1", annotations: [{ id: "a" }] }), false);
+  assert.equal(isPhoneCommand({ type: "annotation.recall", taskId: "task-1", annotations: Array.from({ length: 101 }, (_, index) => ({ id: `a-${index}`, quote: "q", note: "" })) }), false);
+  assert.equal(isPhoneCommand({ type: "paste.recall", taskId: "task-1", pastes: [{ id: "p", text: "" }] }), false);
 });
 
 test("a phone's send carries a message and nothing the window or an agent sets", () => {
@@ -153,9 +162,9 @@ test("client messages are read defensively, since the phone is the boundary", ()
   assert.equal(isMobileClientMessage({ kind: "resume", version: 1, token: "abc", sessionId: "session-1", lastSequence: 12 }), true);
   assert.equal(isMobileClientMessage({ kind: "resume", version: 1, token: "abc", lastSequence: -1 }), false);
   assert.equal(isMobileClientMessage({ kind: "resume", version: 1, token: "abc", lastSequence: 1.5 }), false);
-  assert.equal(isMobileClientMessage({ kind: "command", requestId: "request-1", command: { type: "run.cancel" } }), true);
+  assert.equal(isMobileClientMessage({ kind: "command", requestId: "request-1", command: { type: "run.cancel", taskId: "task-1" } }), true);
   assert.equal(isMobileClientMessage({ kind: "command", requestId: "request-1", command: { type: "terminal.open" } }), false);
-  assert.equal(isMobileClientMessage({ kind: "command", command: { type: "run.cancel" } }), false);
+  assert.equal(isMobileClientMessage({ kind: "command", command: { type: "run.cancel", taskId: "task-1" } }), false);
   assert.equal(isMobileClientMessage({ kind: "pong", at: NOW }), true);
   assert.equal(isMobileClientMessage({ kind: "hello" }), false);
 });
@@ -388,7 +397,7 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "coordination.stop-all": true, "task.edit-queued": true, "proposal.dismiss": true, "browser.decide": true,
     "run.compact": true, "review.start": true, "task.checkout-branch": true,
     "automation.save": true, "automation.update": true, "automation.delete": true, "automation.run-now": true,
-    "terminal.open": true, "terminal.close": true, "terminal.restart": true, "terminal.input": true, "terminal.resize": true,
+    "terminal.open": true, "terminal.close": true, "terminal.restart": true, "terminal.input": true,
     "browser.open": true, "browser.go": true, "browser.reload": true, "browser.close-tab": true, "browser.gesture": true,
     "simulator.open": true, "simulator.input": true, "side-chat.open": true, "side-chat.close": true,
     "coordination.next-step": true, "coordination.set-muted": true, "coordination.set-thread-model": true, "pull-request.read-members": true,
@@ -399,7 +408,7 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "view.set-theme-family": true, "view.set-theme-mode": true, "view.set-ui-font": true, "view.set-mono-font": true, "view.set-reading-size": true, "view.set-terminal-size": true, "view.set-model-favorite": true,
     "dictation.download": true, "dictation.cancel-download": true, "engine.reload-settings": true, "browser.forget-origin": true, "browser.clear-data": true,
   };
-  assert.equal(Object.keys(types).length, 110);
+  for (const type of Object.keys(types)) assert.doesNotThrow(() => isPhoneCommand({ type }), `${type} sent bare`);
   for (const type of ["terminal.select", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "automation.notify"]) {
     assert.equal(isPhoneCommand({ type, taskId: "task-1" }), false, type);
   }

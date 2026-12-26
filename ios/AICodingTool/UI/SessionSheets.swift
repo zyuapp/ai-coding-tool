@@ -147,10 +147,12 @@ struct BranchSheet: View {
             SheetClose { dismiss() }
         }
         .presentationDetents([.medium, .large])
-        .task { await read() }
+        .task(id: model.live) { await read() }
     }
 
     private func read() async {
+        guard branches == nil else { return }
+        problem = nil
         do {
             branches = try await model.connection.query(.branches(taskId: taskId)).decode(BranchesResult.self)
         } catch {

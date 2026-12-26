@@ -24,7 +24,7 @@ import { REMOTE_UNSUPPORTED } from "../contracts/computer-capabilities.js";
 import { errorMessage } from "../contracts/errors.js";
 import type { EffectHandlers, EffectHost } from "./effect-host.js";
 import { terminalHolder } from "../application/computers.js";
-import { ownerOfBrowserTab } from "../application/workspace-dock.js";
+import { ownerOfBrowserTab, ownerOfTerminal } from "../application/workspace-dock.js";
 import type { MobileSimulators } from "../contracts/mobile-panels.js";
 import type { HostModule } from "./host-module.js";
 import type { RuntimeSubscriptionHost } from "./runtime-subscriptions.js";
@@ -37,6 +37,9 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 
 /** What a phone is refused with when it asks to review a thread that has no checkout. */
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
+
+/** What a phone is refused with when it asks for a shell in no dock it shows. */
+export const MOBILE_NO_TERMINAL = "That terminal is no longer available.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
 type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "commits" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "captureBrowserPage" | "fitBrowserPage" | "captureSimulator" | "listSimulators" | "phoneShot" | "loadSubagentActivity">;
@@ -89,9 +92,9 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
   if (query.kind === "tool-input") return toolInput(host, query);
   if (query.kind === "subagent") return subagentLog(host, reader, query);
   if (query.kind === "workflow") return workflowSteps(host, query);
-  if (query.kind === "terminal") return reader.terminalPage(query.terminalId, query.seen, terminalHolder(host.state(), query.terminalId)?.id);
+  if (query.kind === "terminal") return terminalLines(host, reader, query);
   if (query.kind === "page") return pageShot(host, reader, query);
-  if (query.kind === "simulator") return reader.phoneShot(await reader.captureSimulator(query.udid), query.seen);
+  if (query.kind === "simulator") return reader.phoneShot(await reader.captureSimulator(query.udid, true), query.seen);
   if (query.kind === "simulators") return simulators(reader);
   if (query.kind === "commands") return composerCommands(host, reader, query.taskId, phone);
   if (query.kind === "branches" && query.taskId === undefined) {
@@ -167,11 +170,31 @@ async function sentImage(host: MobileBridgeHost, reader: MobileBridgeReader, que
 
 export const MOBILE_FILE_ELSEWHERE = "That file is on another computer. Open it there.";
 
+/** The computer holding a shell in the dock of a thread a phone reaches, or null for one in no such dock. */
+function reachedTerminal(state: WorkspaceState, terminalId: string): { computerId?: string } | null {
+  const holder = terminalHolder(state, terminalId);
+  const owner = ownerOfTerminal(holder?.state ?? state, terminalId);
+  return owner !== undefined && phoneReachesThread(state, owner) ? { computerId: holder?.id } : null;
+}
+
+async function terminalLines(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "terminal" }>) {
+  const reached = reachedTerminal(host.state(), query.terminalId);
+  return reached && reader.terminalPage(query.terminalId, { ...(query.seen ? { seen: query.seen } : {}), ...(query.fit ? { fit: query.fit } : {}) }, reached.computerId);
+}
+
+/** Whether words name a file by its whole path, rather than as the start or the end of another's. */
+function namesPath(text: string, path: string): boolean {
+  for (let at = text.indexOf(path); at !== -1; at = text.indexOf(path, at + 1)) {
+    if (!/[\w./~-]$/.test(text.slice(Math.max(0, at - 1), at)) && !/^(?:[\w/-]|\.\w)/.test(text.slice(at + path.length, at + path.length + 2))) return true;
+  }
+  return false;
+}
+
 /** Only a file the thread's own messages name is read from outside its folders. */
 async function threadFile(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "file" }>) {
   const { state, thread, remote } = await threadWithHistory(host, query.taskId);
   if (remote) throw new Error(MOBILE_FILE_ELSEWHERE);
-  const named = thread.messages.some((message) => message.kind === "assistant" ? message.text.includes(query.path) : message.files?.some((file) => file.path === query.path));
+  const named = thread.messages.some((message) => message.kind === "assistant" ? namesPath(message.text, query.path) : message.files?.some((file) => file.path === query.path));
   return reader.readFile(threadFileRoots(state, thread), query.path, named);
 }
 
@@ -211,8 +234,10 @@ const PAGE_SETTLE_MS = 400;
 async function pageShot(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "page" }>) {
   const owner = ownerOfBrowserTab(host.state(), query.tabId);
   if (!owner) return null;
-  await reader.fitBrowserPage(query.tabId, host.state().activeRuns[owner] ? undefined : query.fit);
-  const shot = await reader.captureBrowserPage(query.tabId, false, PAGE_SETTLE_MS);
+  const { activeRuns, sideChats } = host.state();
+  const running = activeRuns[owner] !== undefined || sideChats.some((chat) => chat.sourceThreadId === owner && activeRuns[chat.id] !== undefined);
+  await reader.fitBrowserPage(query.tabId, running ? undefined : query.fit);
+  const shot = await reader.captureBrowserPage(query.tabId, false, PAGE_SETTLE_MS, undefined, true);
   return shot && reader.phoneShot(shot, query.seen);
 }
 
@@ -497,6 +522,7 @@ async function answerCommand(host: MobileBridgeHost, phone: PhoneView, request: 
   const taskId = "taskId" in command ? command.taskId : undefined;
   phone.unsent = null;
   if (taskId !== undefined && !phoneReachesThread(host.state(), taskId)) return { ok: false, message: `No thread has the ID ${taskId}.` };
+  if ("terminalId" in command && !reachedTerminal(host.state(), command.terminalId)) return { ok: false, message: MOBILE_NO_TERMINAL };
   if (command.type === "task.edit-queued") return answerEdit(host, command, request.answerBy);
   if (command.type === "task.select") return openThread(host, phone, command.taskId);
   if (command.type === "task.new") {

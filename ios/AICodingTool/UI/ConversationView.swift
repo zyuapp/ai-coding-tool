@@ -12,7 +12,6 @@ struct ConversationView: View {
     /// tool run is never held: older calls landing above it join it under another key.
     @State private var heldTop: (key: String, omitted: Int)?
     @State private var quoting: Quoting?
-    @State private var file: FileReference?
     @State private var step: ToolStep?
 
     private struct Quoting: Identifiable {
@@ -22,25 +21,6 @@ struct ConversationView: View {
 
     private var anchor: String {
         "\(thread.id):\(thread.messages.count):\(thread.messages.last?.at ?? 0):\(thread.streamingTail?.utf16.count ?? -1):\(thread.queued.count):\(thread.status)"
-    }
-
-    /// Opens what a link names: a thread or a file here, a page in the browser.
-    private func follow(_ url: URL) -> OpenURLAction.Result {
-        switch MessageLink(url: url) {
-        case .thread(let id):
-            guard id != thread.id else { return .handled }
-            let entry = model.view.groups.lazy.flatMap(\.threads).first { $0.id == id }
-            model.openThread(id, title: entry?.title ?? "Thread", project: entry?.projectName)
-            return .handled
-        case .file(let path, let line):
-            if model.state.panels { file = FileReference(taskId: thread.id, path: path, line: line) }
-            return .handled
-        case .commit(let hash):
-            model.enter(commit: hash)
-            return .handled
-        case .web, nil:
-            return .systemAction
-        }
     }
 
     var body: some View {
@@ -115,7 +95,7 @@ struct ConversationView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .environment(\.pictureSource, PictureSource(taskId: thread.id, store: model.pictures, connection: model.connection))
-            .environment(\.openURL, OpenURLAction(handler: follow))
+            .threadLinks(model, taskId: thread.id)
             .environment(\.knownCommits, thread.reviewable ? model.commits[thread.id] ?? [] : [])
             .task(id: "\(thread.id):\(transcript.messages.count):\(model.live)") {
                 if thread.reviewable { await model.findCommits(thread.id, in: transcript.messages) }
@@ -125,9 +105,6 @@ struct ConversationView: View {
             }
             .sheet(item: $step) { step in
                 ToolStepSheet(step: step, connection: model.connection).environment(\.palette, palette)
-            }
-            .sheet(item: $file) { file in
-                FileViewer(file: file, connection: model.connection).environment(\.palette, palette)
             }
             .hardTopEdge()
             .defaultScrollAnchor(.top, for: .alignment)

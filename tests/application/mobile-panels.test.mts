@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
+import { dockFor, emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
 import type { MobileSubagentRead } from "../../src/contracts/mobile-background.ts";
 import type { MobileQuery } from "../../src/contracts/mobile.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
@@ -29,15 +29,17 @@ function asking(overrides: Partial<WorkspaceState>, read: Partial<NonNullable<Mo
 test("a phone reads a file outside the thread's folders only when a message of the thread names it", async () => {
   const reads: unknown[][] = [];
   const ask = asking({
-    threads: [task("task-1", { projectId: "app", messages: [message("assistant", "See [the log](/var/log/app.log)"), message("user", "Read this", { files: [{ id: "f", name: "a.txt", path: "/kept/a.txt" }] })] })],
+    threads: [task("task-1", { projectId: "app", messages: [message("assistant", "See [the log](/var/log/app.log)."), message("user", "Read this", { files: [{ id: "f", name: "a.txt", path: "/kept/a.txt" }] })] })],
     projects: [{ id: "app", root: "/code/app", workspaceId: "ws-app" }],
   }, { readFile: async (...args) => { reads.push(args); return { status: "text", path: args[1], text: "", truncated: false }; } });
-  for (const path of ["src/a.ts", "/var/log/app.log", "/kept/a.txt", "/etc/passwd"]) assert.equal((await ask({ kind: "file", taskId: "task-1", path })).ok, true);
+  for (const path of ["src/a.ts", "/var/log/app.log", "/kept/a.txt", "/etc/passwd", "/var/log/app", "/log/app.log"]) assert.equal((await ask({ kind: "file", taskId: "task-1", path })).ok, true);
   assert.deepEqual(reads, [
     [["/code/app"], "src/a.ts", false],
     [["/code/app"], "/var/log/app.log", true],
     [["/code/app"], "/kept/a.txt", true],
     [["/code/app"], "/etc/passwd", false],
+    [["/code/app"], "/var/log/app", false],
+    [["/code/app"], "/log/app.log", false],
   ]);
 });
 
@@ -70,4 +72,17 @@ test("a phone reads the end of a subagent's whole log, stored part first, and no
   assert.equal(await read({ limit: 2, seen: end!.mark }), null);
   subagents["task-1"] = [{ ...subagent, status: "completed" }];
   assert.partialDeepStrictEqual(await read({ limit: 2, seen: end!.mark }), { status: "completed" });
+});
+
+test("a phone reads a shell only where a thread it can open has it, on the computer holding it", async () => {
+  const shell = (id: string) => ({ ...dockFor({ docks: {} }, id), terminals: [{ id, title: "zsh", cwd: "/", taskId: null, status: "running" as const }] });
+  const elsewhere: WorkspaceState = { ...emptyWorkspaceState(), threads: [task("led", { remoteLead: { threadId: "lead", title: "Lead", computer: "mac" } }), task("stranger")], docks: { led: shell("far"), stranger: shell("hidden") } };
+  const reads: unknown[][] = [];
+  const base = emptyWorkspaceState();
+  const ask = asking({
+    threads: [task("lead", { role: "coordinator" })], docks: { lead: shell("here"), draft: shell("drafted") },
+    computers: { ...base.computers, paired: [{ id: "linux", name: "Linux", host: "linux", status: "connected", error: null, pairedAt: 1, state: elsewhere }] },
+  }, { terminalPage: async (...args) => { reads.push(args); return null; } });
+  for (const terminalId of ["here", "drafted", "far", "hidden", "gone"]) assert.equal((await ask({ kind: "terminal", terminalId })).ok, true);
+  assert.deepEqual(reads, [["here", {}, undefined], ["far", {}, "linux"]]);
 });

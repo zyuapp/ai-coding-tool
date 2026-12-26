@@ -41,6 +41,9 @@ export type TerminalRun = {
 /** What a viewer already holds of a terminal, by the page it read last. */
 export type TerminalSeen = { sequence: number; top: number; cols: number; alternate: boolean };
 
+/** The size a phone reads a terminal at, kept while it reads. `by` is that one view of it, so two phones do not take turns. */
+export type TerminalFit = { cols: number; rows: number; by: string };
+
 export type TerminalCursor = { line: number; column: number };
 
 /** A terminal's lines, drawn for a viewer that runs no terminal of its own. */
@@ -77,6 +80,12 @@ export function isTerminalSeen(value: unknown): value is TerminalSeen {
   if (!value || typeof value !== "object") return false;
   const seen = value as TerminalSeen;
   return isIndex(seen.sequence) && isIndex(seen.top) && isTerminalDimension(seen.cols) && typeof seen.alternate === "boolean";
+}
+
+export function isTerminalFit(value: unknown): value is TerminalFit {
+  if (!value || typeof value !== "object") return false;
+  const fit = value as TerminalFit;
+  return isTerminalDimension(fit.cols) && isTerminalDimension(fit.rows) && typeof fit.by === "string" && fit.by.length > 0 && fit.by.length <= 64;
 }
 
 export function isTerminalPage(value: unknown): value is TerminalPage | null {

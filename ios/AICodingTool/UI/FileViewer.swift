@@ -21,6 +21,8 @@ struct FileViewer: View {
     @State private var problem: String?
     @State private var source = false
     @State private var attempt = 0
+    /// A file this one links to.
+    @State private var linked: FileReference?
 
     private var markdown: Bool { ["md", "markdown", "mdx"].contains((file.name as NSString).pathExtension.lowercased()) }
 
@@ -82,7 +84,10 @@ struct FileViewer: View {
             }
         }
         .tint(palette.accent)
-        .task(id: attempt) {
+        .environment(\.openURL, OpenURLAction(handler: follow))
+        .sheet(item: $linked) { FileViewer(file: $0, connection: connection).environment(\.palette, palette) }
+        .task(id: "\(attempt):\(connection.live)") {
+            guard content == nil else { return }
             problem = nil
             do {
                 content = try await connection.query(.file(taskId: file.taskId, path: file.path)).decode(FileContent.self)
@@ -90,6 +95,18 @@ struct FileViewer: View {
             } catch {
                 problem = error.localizedDescription
             }
+        }
+    }
+
+    /// A link names another file from where this one is.
+    private func follow(_ url: URL) -> OpenURLAction.Result {
+        switch MessageLink(url: url) {
+        case .file(let path, let line):
+            let folder = (file.path as NSString).deletingLastPathComponent
+            linked = FileReference(taskId: file.taskId, path: path.hasPrefix("/") || path.hasPrefix("~") ? path : (folder as NSString).appendingPathComponent(path), line: line)
+            return .handled
+        case .thread, .commit: return .discarded
+        case .web, nil: return .systemAction
         }
     }
 

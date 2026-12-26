@@ -9,11 +9,14 @@ struct AutomationSheet: View {
     var onRemove: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
+    @Environment(\.phone) private var phone
     @State private var schedule: Schedule
     @State private var prompt: String
     @State private var surfaceWhen: String
     @State private var endsWhen: String
     @State private var removing = false
+    /// Sent, with the computer yet to say it took it.
+    @State private var saving = false
 
     init(automation: MobileAutomation?, onSave: @escaping (AutomationPlan) -> Void, onUpdate: @escaping (AutomationPatch) -> Void, onRun: @escaping () -> Void, onRemove: @escaping () -> Void) {
         self.automation = automation
@@ -37,7 +40,7 @@ struct AutomationSheet: View {
         return rescheduled || said != automation.prompt || surface != automation.surfaceWhen ?? "" || ends != automation.endsWhen ?? ""
     }
     private var ready: Bool {
-        !said.isEmpty && changed && !schedule.text.isEmpty && !(schedule.repeats == .once && rescheduled && schedule.moment <= Date())
+        !said.isEmpty && changed && schedule.complete && !saving && !(schedule.repeats == .once && rescheduled && schedule.moment <= Date())
     }
 
     var body: some View {
@@ -73,6 +76,13 @@ struct AutomationSheet: View {
             .scrollDismissesKeyboard(.interactively)
         } actions: {
             SheetConfirm(label: automation == nil ? "Create" : "Save", enabled: ready, onCancel: { dismiss() }, onConfirm: save)
+        }
+        .onChange(of: automation) { if saving { dismiss() } }
+        .onChange(of: phone?.notice) { if phone?.notice != nil { saving = false } }
+        .task(id: saving) {
+            guard saving else { return }
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { saving = false }
         }
         .presentationDetents([.large])
         .interactiveDismissDisabled(automation == nil ? !said.isEmpty : changed)
@@ -180,8 +190,9 @@ struct AutomationSheet: View {
         DatePicker("At", selection: $schedule.time, displayedComponents: .hourAndMinute).tint(palette.accent).sheetRow()
     }
 
+    /// The sheet stays until the computer has taken the schedule, since it may turn one down. With the line down it is sent later.
     private func save() {
-        dismiss()
+        if phone?.live == true { saving = true } else { dismiss() }
         guard let automation else {
             return onSave(AutomationPlan(prompt: said, schedule: schedule.text, surfaceWhen: surface.isEmpty ? nil : surface, endsWhen: ends.isEmpty ? nil : ends))
         }

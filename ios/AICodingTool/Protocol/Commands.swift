@@ -43,7 +43,7 @@ extension PhoneCommand {
     static func archive(_ taskId: String) -> PhoneCommand { .taskArchive(taskId: taskId) }
     static func rename(_ taskId: String, title: String) -> PhoneCommand { .taskRename(taskId: taskId, title: title) }
     static func dismiss(_ taskId: String) -> PhoneCommand { .taskDismiss(taskId: taskId) }
-    static func dismissAll(projectId: String?) -> PhoneCommand { .taskDismissAll(projectId: projectId) }
+    static func dismissAll(projectId: String?) -> PhoneCommand { .taskDismissAll(localOnly: true, projectId: projectId) }
     static func fork(_ taskId: String, worktree: Bool) -> PhoneCommand { .taskFork(taskId: taskId, worktree: worktree ? true : nil) }
     static func setPolicy(_ taskId: String?, policy: String) -> PhoneCommand { .taskSetPolicy(taskId: taskId, policy: policy) }
     static func setModel(_ taskId: String?, engine: String, model: String?) -> PhoneCommand { .taskSetModel(taskId: taskId, engine: engine, model: model) }

@@ -58,7 +58,7 @@ struct SubagentPage: View {
         }
         .sheetPage("Subagent", palette: palette)
         .toolbar { StopItem(item: item, onStop: onStop) }
-        .task(id: "\(item.live):\(limit)") {
+        .task(id: "\(item.live):\(limit):\(connection.live)") {
             await reread(live: item.live) {
                 let answer = try await connection.query(.subagent(taskId: taskId, id: item.id, limit: limit, seen: read?.mark))
                 if answer != .null { read = try answer.decode(MobileSubagentRead.self) }
@@ -125,7 +125,7 @@ struct WorkflowPage: View {
         }
         .sheetPage("Workflow", palette: palette)
         .toolbar { StopItem(item: item, onStop: onStop) }
-        .task(id: item.live) {
+        .task(id: "\(item.live):\(connection.live)") {
             await reread(live: item.live) {
                 read = try await connection.query(.workflow(taskId: taskId, id: item.id, agent: nil)).decode(MobileWorkflowRead.self)
                 problem = nil
@@ -222,7 +222,7 @@ private struct WorkflowAgentPage: View {
             .padding(.vertical, Space.l)
         }
         .sheetPage("Agent", palette: palette)
-        .task(id: workflow.live) {
+        .task(id: "\(workflow.live):\(connection.live)") {
             await reread(live: workflow.live) {
                 read = try await connection.query(.workflow(taskId: taskId, id: workflow.id, agent: agent.index)).decode(MobileWorkflowRead.self).agent
                 problem = nil

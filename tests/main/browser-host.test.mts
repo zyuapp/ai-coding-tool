@@ -153,7 +153,8 @@ test("screenshot capture discards changed documents and preserves authorized cap
   assert.ok(shot);
   assert.equal(shot.width, 100);
   const { readFile } = await import("node:fs/promises");
-  assert.deepEqual(await readFile(shot.path), bytes);
+  for (let polled = 0; polled < 25; polled += 1) await browser.capturePage(id, false, 0, undefined, true);
+  assert.deepEqual(await readFile(shot.path), bytes, "a phone watching the page leaves a run's picture alone");
   change = true;
   await assert.rejects(browser.capturePage(id, false, 0, "task"), /approval/);
 });

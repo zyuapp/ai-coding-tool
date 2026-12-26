@@ -24,7 +24,7 @@ export function browserDesktop(browser: typeof BrowserHost, imports: typeof Brow
     fitBrowserPage: async (tabId, fit) => browser.fitPage(tabId, fit),
     readBrowserPage: (tabId, textLimit, timeoutMs, taskId) => browser.readPage(tabId, textLimit, timeoutMs, taskId),
     inspectBrowserPage: (tabId, inspection, taskId) => browser.inspectPage(tabId, inspection, taskId),
-    captureBrowserPage: (tabId, fullPage, timeoutMs, taskId) => browser.capturePage(tabId, fullPage, timeoutMs, taskId),
+    captureBrowserPage: (tabId, fullPage, timeoutMs, taskId, passing) => browser.capturePage(tabId, fullPage, timeoutMs, taskId, passing),
     clearBrowserData: () => browser.clearData(),
     listBrowserImportSources: () => imports.listImportSources(),
     listBrowserImportSites: (sourceId) => reading(imports.listImportSites(sourceId)),

@@ -1,7 +1,4 @@
-import { mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import { BaseWindow, BrowserWindow, session, WebContentsView, type Rectangle, type Session } from "electron";
 import type { BrowserPageEvent } from "../contracts/ipc.js";
 import type {
@@ -23,6 +20,7 @@ import type {
 import { cookieOnSite } from "../domain/browser-import.js";
 import type { FindResults } from "../domain/find.js";
 import { chromeHeaders, chromeIdentity } from "./browser-headers.js";
+import { shotFolder } from "./shot-folder.js";
 import type { WindowCapability } from "./window-capability.js";
 
 /**
@@ -45,8 +43,6 @@ const MAX_SNAPSHOT_ELEMENTS = 1_000;
 const PARKED_VIEWPORT: Rectangle = { x: 0, y: 0, width: 1_200, height: 800 };
 /** Chromium will not draw a picture larger than this, and a long page is cut off rather than refused. */
 const MAX_SHOT_PIXELS = 8_000;
-/** How many pictures the folder keeps. A new one past this deletes the oldest, so a long run is bounded. */
-const MAX_SHOTS = 20;
 /** Developer diagnostics stay useful without letting a noisy page retain memory without limit. */
 const MAX_DIAGNOSTIC_ENTRIES = 200;
 const MAX_DIAGNOSTIC_TEXT = 4_000;
@@ -248,7 +244,7 @@ export function stopBrowserHost() {
   tabByContents.clear();
   pendingRequests.clear();
   configurePermissions({ origins: [], autonomousTaskIds: [] });
-  discardShots();
+  shots.discard();
 }
 
 function boundedPush<T>(entries: T[], entry: T) {
@@ -276,14 +272,6 @@ function finishRequest(id: number, result: { url: string; status?: number; error
     ...(result.error ? { error: result.error.slice(0, MAX_DIAGNOSTIC_TEXT) } : {}),
     ...(result.fromCache === undefined ? {} : { fromCache: result.fromCache }),
   });
-}
-
-/** Pictures only serve the run that asked for them, so none outlives the window they were taken in. */
-function discardShots() {
-  const home = shotHome;
-  shotHome = null;
-  shots.length = 0;
-  if (home) void home.then((directory) => rm(directory, { recursive: true, force: true })).catch(() => undefined);
 }
 
 function report(tabId: string, event: Omit<BrowserPageEvent, "tabId">) {
@@ -655,23 +643,13 @@ async function waitForPage(tab: Tab, inspection: Extract<BrowserInspection, { op
   };
 }
 
-/** Where pictures of pages are kept, made on the first capture and removed with the host. */
-let shotHome: Promise<string> | null = null;
-const shots: string[] = [];
+/** Pictures only serve who asked for them, so none outlives the window they were taken in. */
+const shots = shotFolder("aicodingtool-shots-");
 
-function shotDirectory() {
-  return shotHome ??= mkdtemp(path.join(tmpdir(), "aicodingtool-shots-"));
-}
-
-/** Keeps the folder bounded. A caller that has yet to open its file still has the newest ones. */
-async function writeShot(bytes: Buffer) {
-  const file = path.join(await shotDirectory(), `${randomUUID()}.png`);
+async function writeShot(bytes: Buffer, passing?: boolean) {
+  const file = await shots.next();
   await writeFile(file, bytes);
-  shots.push(file);
-  while (shots.length > MAX_SHOTS) {
-    const oldest = shots.shift();
-    if (oldest) await unlink(oldest).catch(() => undefined);
-  }
+  await shots.took(file, passing);
   return file;
 }
 
@@ -747,7 +725,7 @@ function drawPage(tab: Tab, fullPage: boolean) {
 }
 
 /** Waits for the page to settle, then writes a picture of it. Null when that tab is gone by then. */
-export async function capturePage(tabId: string, fullPage: boolean, timeoutMs: number, taskId?: string): Promise<BrowserShot | null> {
+export async function capturePage(tabId: string, fullPage: boolean, timeoutMs: number, taskId?: string, passing?: boolean): Promise<BrowserShot | null> {
   const tab = await settled(tabId, timeoutMs);
   if (!tab) return null;
   const contents = tab.view.webContents;
@@ -755,7 +733,7 @@ export async function capturePage(tabId: string, fullPage: boolean, timeoutMs: n
   const epoch = tab.epoch;
   const drawn = await drawPage(tab, fullPage);
   samePage(tab, epoch, taskId);
-  return { tabId, url: contents.getURL(), title: contents.getTitle(), path: await writeShot(drawn.bytes), width: drawn.width, height: drawn.height };
+  return { tabId, url: contents.getURL(), title: contents.getTitle(), path: await writeShot(drawn.bytes, passing), width: drawn.width, height: drawn.height };
 }
 
 export async function act(tabId: string, action: BrowserAction, taskId?: string): Promise<string> {

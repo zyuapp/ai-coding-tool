@@ -4,7 +4,7 @@ import type { Terminal } from "@xterm/headless";
 import type { TerminalDataEvent, TerminalReadOptions, TerminalScreenSnapshot, TerminalText } from "../contracts/ipc.js";
 import { serializeTerminal } from "./terminal-snapshot.js";
 import { terminalLineLimit, terminalTitle, withinReadBudget, type TerminalUpdate } from "../domain/terminal.js";
-import { isTerminalDimension, MAX_TERMINAL_INPUT, type TerminalOutputRead, type TerminalPage, type TerminalSeen } from "../contracts/terminal.js";
+import { isTerminalDimension, MAX_TERMINAL_INPUT, type TerminalFit, type TerminalOutputRead, type TerminalPage, type TerminalSeen } from "../contracts/terminal.js";
 import { terminalPage } from "./terminal-page.js";
 import { TerminalOutputBuffer } from "./terminal-output-buffer.js";
 import type { TerminalPort } from "../contracts/terminal-port.js";
@@ -24,6 +24,8 @@ import type { WindowCapability } from "./window-capability.js";
 const FLUSH_MS = 16;
 /** The most one flush carries. Anything past it is dropped from the front, with a line saying so. */
 const MAX_FLUSH_BYTES = 512 * 1024;
+/** How long a shell keeps the size of a phone that has stopped reading it, which reads it at least once a second. */
+const FIT_MS = 8_000;
 const SCROLLBACK_LINES = 5_000;
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;
@@ -47,6 +49,8 @@ type Session = {
   cursorHidden: boolean;
   /** The sequence by which the program last wiped the history, which numbers its lines anew. */
   wipedAt: number;
+  /** The phone view it is sized for, and the size it goes back to once that stops reading. */
+  fitted: { by: string; cols: number; rows: number; timer: NodeJS.Timeout } | null;
 };
 
 const sessions = new Map<string, Session>();
@@ -123,7 +127,7 @@ export function startTerminal(terminalId: string, cwd: string) {
     return;
   }
   const screen = new loaded.xterm.Terminal({ cols: DEFAULT_COLS, rows: DEFAULT_ROWS, scrollback: SCROLLBACK_LINES, allowProposedApi: true });
-  const session: Session = { id: terminalId, cwd, pty: null, screen, pending: "", timer: null, sequence: 0, output: null, readers: new Set(), cursorHidden: false, wipedAt: 0 };
+  const session: Session = { id: terminalId, cwd, pty: null, screen, pending: "", timer: null, sequence: 0, output: null, readers: new Set(), cursorHidden: false, wipedAt: 0, fitted: null };
   sessions.set(terminalId, session);
   for (const final of ["h", "l"]) {
     screen.parser.registerCsiHandler({ prefix: "?", final }, (params) => {
@@ -166,13 +170,40 @@ export function resizeTerminal(terminalId: string, cols: number, rows: number) {
   if (!isTerminalDimension(cols) || !isTerminalDimension(rows)) throw new Error("Invalid terminal size.");
   const session = sessions.get(terminalId);
   if (!session) return;
+  if (!session.fitted) return resize(session, cols, rows);
+  Object.assign(session.fitted, { cols, rows });
+  /** The window has drawn itself at the size it asked for, so it is told the one the shell still has. */
+  if (session.screen.cols !== cols || session.screen.rows !== rows) publishSize(session);
+}
+
+function resize(session: Session, cols: number, rows: number) {
   if (session.screen.cols === cols && session.screen.rows === rows) return;
   flush(session);
   session.screen.resize(cols, rows);
   session.pty?.resize(cols, rows);
+  publishSize(session);
+}
+
+function publishSize(session: Session) {
+  flush(session);
   session.sequence += 1;
   session.output?.reset();
-  publishData({ terminalId, data: "", sequence: session.sequence, size: { cols, rows } });
+  publishData({ terminalId: session.id, data: "", sequence: session.sequence, size: { cols: session.screen.cols, rows: session.screen.rows } });
+}
+
+/** Gives the shell a phone's size until that phone stops reading it. A second phone waits for the first to stop. */
+function fitTo(session: Session, fit: TerminalFit) {
+  if (session.fitted && session.fitted.by !== fit.by) return;
+  const { cols, rows } = session.fitted ?? session.screen;
+  if (session.fitted) clearTimeout(session.fitted.timer);
+  const timer = setTimeout(() => {
+    const back = session.fitted;
+    session.fitted = null;
+    if (back) resize(session, back.cols, back.rows);
+  }, FIT_MS);
+  timer.unref?.();
+  session.fitted = { by: fit.by, cols, rows, timer };
+  resize(session, fit.cols, fit.rows);
 }
 
 export function closeTerminal(terminalId: string) {
@@ -183,6 +214,7 @@ export function closeTerminal(terminalId: string) {
   for (const gone of session.readers) gone();
   session.readers.clear();
   if (session.timer) clearTimeout(session.timer);
+  if (session.fitted) clearTimeout(session.fitted.timer);
   session.pty?.kill();
   session.screen.dispose();
 }
@@ -208,9 +240,10 @@ export async function terminalSnapshot(terminalId: string): Promise<TerminalScre
 }
 
 /** The lines a viewer has yet to see, waiting a moment for some when it has seen them all. */
-export async function readTerminalPage(terminalId: string, seen?: TerminalSeen): Promise<TerminalPage | null> {
+export async function readTerminalPage(terminalId: string, seen?: TerminalSeen, fit?: TerminalFit): Promise<TerminalPage | null> {
   const session = sessions.get(terminalId);
   if (!session) return null;
+  if (fit) fitTo(session, fit);
   session.output ??= new TerminalOutputBuffer();
   if (seen?.sequence === session.sequence) await session.output.wait();
   if (sessions.get(terminalId) !== session) return null;
@@ -283,7 +316,7 @@ export function terminalDesktop(events: DesktopEvents, reads: ComputerReads): Te
     resizeTerminal: async (terminalId, cols, rows) => resizeTerminal(terminalId, cols, rows),
     closeTerminal: async (terminalId) => closeTerminal(terminalId),
     readTerminal: (terminalId, options) => readTerminal(terminalId, { lines: terminalLineLimit(options.lines), ...(options.match ? { match: options.match } : {}) }),
-    terminalPage: (terminalId, seen, computerId) => reads.read({ kind: "terminal-page", terminalId, ...(seen ? { seen } : {}) }, { computer: computerId }),
+    terminalPage: (terminalId, view, computerId) => reads.read({ kind: "terminal-page", terminalId, ...view }, { computer: computerId }),
     onTerminalEvent: (listener) => events.on("terminal:event", listener),
   };
 }

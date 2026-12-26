@@ -69,6 +69,7 @@ struct BrowserScreen: View {
                 await watch.follow(model) { .page(tabId: page.id, seen: $0, fit: fit) }
             }
             .onAppear {
+                chosen = page?.id
                 typist.send = { text in touch { .insert(text: text) } }
                 address = Self.host(page?.url ?? "")
                 if page == nil { editing = true }
@@ -132,7 +133,7 @@ struct BrowserScreen: View {
             step("Back", "chevron.left", enabled: page?.canGoBack == true) { go(-1) }
             step("Forward", "chevron.right", enabled: page?.canGoForward == true) { go(1) }
             HStack(spacing: 0) {
-                TextField("Web address", text: $address, selection: $selection)
+                TextField("Web address", text: $address, selection: $selection.within(address))
                     .focused($editing)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)

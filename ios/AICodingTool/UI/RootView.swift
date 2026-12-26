@@ -14,6 +14,7 @@ struct RootView: View {
         let palette = Palette.resolve(theme, systemDark: systemScheme == .dark)
         content
             .environment(\.palette, palette)
+            .environment(\.phone, model)
             .tint(palette.ink)
             .preferredColorScheme(theme.mode == "auto" ? nil : palette.scheme)
             .onChange(of: model.view.theme) { _, next in
@@ -51,6 +52,18 @@ struct RootView: View {
             }
             .onChange(of: model.path) { _, _ in model.pathChanged() }
         }
+    }
+}
+
+private struct PhoneKey: EnvironmentKey {
+    static let defaultValue: PhoneModel? = nil
+}
+
+extension EnvironmentValues {
+    /// The phone's model, for what any screen or sheet shows of it.
+    var phone: PhoneModel? {
+        get { self[PhoneKey.self] }
+        set { self[PhoneKey.self] = newValue }
     }
 }
 

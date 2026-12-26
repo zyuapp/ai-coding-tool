@@ -1332,7 +1332,7 @@ enum MobileQuery: Equatable, Sendable {
     case workflow(taskId: String, id: String, agent: Int?)
     case find(taskId: String, text: String)
     case worktrees
-    case terminal(terminalId: String, seen: TerminalSeen?)
+    case terminal(terminalId: String, seen: TerminalSeen?, fit: TerminalFit?)
     case page(tabId: String, seen: String?, fit: BrowserFit?)
     case simulator(udid: String, seen: String?)
     case simulators
@@ -1359,7 +1359,7 @@ enum MobileQuery: Equatable, Sendable {
         case .workflow(let taskId, let id, let agent): JSONValue.fields(["kind": .string("workflow"), "taskId": JSONValue.string(taskId), "id": JSONValue.string(id), "agent": agent.map { JSONValue.number(Double($0)) }])
         case .find(let taskId, let text): JSONValue.fields(["kind": .string("find"), "taskId": JSONValue.string(taskId), "text": JSONValue.string(text)])
         case .worktrees: JSONValue.fields(["kind": .string("worktrees")])
-        case .terminal(let terminalId, let seen): JSONValue.fields(["kind": .string("terminal"), "terminalId": JSONValue.string(terminalId), "seen": seen.map { $0.json }])
+        case .terminal(let terminalId, let seen, let fit): JSONValue.fields(["kind": .string("terminal"), "terminalId": JSONValue.string(terminalId), "seen": seen.map { $0.json }, "fit": fit.map { $0.json }])
         case .page(let tabId, let seen, let fit): JSONValue.fields(["kind": .string("page"), "tabId": JSONValue.string(tabId), "seen": seen.map { JSONValue.string($0) }, "fit": fit.map { $0.json }])
         case .simulator(let udid, let seen): JSONValue.fields(["kind": .string("simulator"), "udid": JSONValue.string(udid), "seen": seen.map { JSONValue.string($0) }])
         case .simulators: JSONValue.fields(["kind": .string("simulators")])
@@ -1560,6 +1560,19 @@ struct TerminalSeen: Codable, Equatable, Sendable {
 extension TerminalSeen {
     var json: JSONValue {
         JSONValue.fields(["sequence": JSONValue.number(Double(sequence)), "top": JSONValue.number(Double(top)), "cols": JSONValue.number(Double(cols)), "alternate": JSONValue.bool(alternate)])
+    }
+}
+
+/// The size a phone reads a terminal at, kept while it reads. `by` is that one view of it, so two phones do not take turns.
+struct TerminalFit: Codable, Equatable, Sendable {
+    var cols: Int
+    var rows: Int
+    var by: String
+}
+
+extension TerminalFit {
+    var json: JSONValue {
+        JSONValue.fields(["cols": JSONValue.number(Double(cols)), "rows": JSONValue.number(Double(rows)), "by": JSONValue.string(by)])
     }
 }
 

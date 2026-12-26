@@ -51,7 +51,7 @@ const CONFIG: Config = {
   /** Fields the contract requires that the phone still reads as optional, since older computers leave them out. */
   optionalOnPhone: ["MobileView.upkeep", "MobileView.dictation", "MobileView.usage"],
   /** Plain numbers outside this contract that the phone reads as whole. */
-  integers: ["DiffFileSummary.additions", "DiffFileSummary.deletions", "DiffSummaryResult.available.additions", "DiffSummaryResult.available.deletions", ...["TerminalSeen", "TerminalPage"].flatMap((type) => ["sequence", "top", "cols"].map((field) => `${type}.${field}`)), "TerminalPage.rows", "TerminalPage.from", "TerminalCursor.line", "TerminalCursor.column", "MobileTerminal.exitCode", "TerminalRun.cells", "BrowserFit.width", "BrowserFit.height", "terminal.resize.cols", "terminal.resize.rows"],
+  integers: ["DiffFileSummary.additions", "DiffFileSummary.deletions", "DiffSummaryResult.available.additions", "DiffSummaryResult.available.deletions", ...["TerminalSeen", "TerminalPage"].flatMap((type) => ["sequence", "top", "cols"].map((field) => `${type}.${field}`)), "TerminalPage.rows", "TerminalPage.from", "TerminalCursor.line", "TerminalCursor.column", "MobileTerminal.exitCode", "TerminalRun.cells", "BrowserFit.width", "BrowserFit.height", "TerminalFit.cols", "TerminalFit.rows"],
   /** Fields the phone has no use for, which it neither reads nor requires. */
   ignored: ["DiffSummaryResult.available.ignoreWhitespace", "DiffSummaryResult.unknown.workspaceId", "DiffPatchResult.too-large.limit"],
   /** Fields a phone's command may never carry, which its rule on the computer refuses. */

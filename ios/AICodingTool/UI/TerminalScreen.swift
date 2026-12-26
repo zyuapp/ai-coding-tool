@@ -9,9 +9,9 @@ final class TerminalReader {
     private(set) var problem: String?
     /// Whether the computer runs no such shell.
     private(set) var gone = false
-    /// The size the shell had before this phone fitted it to its own screen.
-    @ObservationIgnored private var arrived: (cols: Int, rows: Int)?
-    @ObservationIgnored private var fit: (cols: Int, rows: Int)?
+    /// The size this screen has room for, which the shell keeps for as long as it is read here.
+    private(set) var fit: TerminalFit?
+    @ObservationIgnored private let by = UUID().uuidString
     @ObservationIgnored private var fitting: Task<Void, Never>?
     @ObservationIgnored private let model: PhoneModel
     /// The most one `terminal.input` carries, kept under what the computer takes.
@@ -36,14 +36,13 @@ final class TerminalReader {
                 continue
             }
             do {
-                let page = try await model.connection.query(.terminal(terminalId: terminalId, seen: held.seen)).decode(TerminalPage?.self)
+                let page = try await model.connection.query(.terminal(terminalId: terminalId, seen: held.seen, fit: fit)).decode(TerminalPage?.self)
+                if Task.isCancelled { return }
                 problem = nil
                 missing = page == nil ? missing + 1 : 0
                 gone = missing >= Self.patience
                 if let page, page.sequence != held.seen?.sequence || page.cols != held.seen?.cols || page.rows != held.rows {
-                    if arrived == nil { arrived = (page.cols, page.rows) }
                     held.take(page)
-                    resize()
                 }
                 try? await Task.sleep(for: page == nil ? .milliseconds(400) : Self.pause)
             } catch {
@@ -56,10 +55,10 @@ final class TerminalReader {
 
     func type(_ text: String) { if model.live { typist.type(text) } }
 
-    func press(_ key: SpecialKey) {
-        guard model.live else { return }
+    func press(_ key: SpecialKey, times: Int = 1) {
+        guard model.live, times > 0 else { return }
         typist.flush()
-        send(key.terminal(applicationKeys: held.applicationKeys))
+        send(String(repeating: key.terminal(applicationKeys: held.applicationKeys), count: min(times, 200)))
     }
 
     func paste(_ text: String) {
@@ -72,26 +71,18 @@ final class TerminalReader {
 
     /// Fits the shell to this phone's screen, once the screen has stopped changing.
     func fit(cols: Int, rows: Int) {
-        fit = (cols, rows)
-        resize()
-    }
-
-    private func resize() {
-        guard arrived != nil, let fit, held.seen?.cols != fit.cols || held.rows != fit.rows else { return }
+        let next = TerminalFit(cols: cols, rows: rows, by: by)
         fitting?.cancel()
+        guard fit != nil else { return fit = next }
         fitting = Task {
             try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled, model.live else { return }
-            model.send(.terminalResize(terminalId: terminalId, cols: fit.cols, rows: fit.rows))
+            if !Task.isCancelled, fit != next { fit = next }
         }
     }
 
-    /// Gives the shell back the size it had, so the window on the computer reads as it did.
     func leave() {
         fitting?.cancel()
         typist.flush()
-        guard let arrived, !gone, model.live, held.seen?.cols != arrived.cols || held.rows != arrived.rows else { return }
-        model.send(.terminalResize(terminalId: terminalId, cols: arrived.cols, rows: arrived.rows))
     }
 }
 
@@ -115,7 +106,7 @@ struct TerminalScreen: View {
     var body: some View {
         Group {
             if let terminal {
-                TerminalPane(model: model, terminal: terminal).id(terminal.id)
+                TerminalPane(model: model, terminal: terminal) { restart(terminal) }.id(terminal.id)
             } else {
                 ContentUnavailableView {
                     Label(before == nil ? "No Terminal" : "Starting a Shell", systemImage: "terminal")
@@ -147,19 +138,28 @@ struct TerminalScreen: View {
         } message: { _ in
             Text("What it is running ends now.")
         }
-        .onAppear { if terminals.isEmpty, model.live { start() } }
+        .onAppear {
+            if let terminal { chosen = terminal.id } else if model.live { start() }
+        }
         .onChange(of: terminals.map(\.id)) { _, ids in
             guard let before, let added = ids.first(where: { !before.contains($0) }) else { return }
             chosen = added
             self.before = nil
         }
-        .onChange(of: model.state.returned?.requestId) { if model.state.returned?.command.kind == .terminalOpen { before = nil } }
+        .onChange(of: model.state.returned?.requestId) { if [.terminalOpen, .terminalRestart].contains(model.state.returned?.command.kind) { before = nil } }
     }
 
     private func start() {
         guard let thread else { return }
         before = Set(terminals.map(\.id))
         model.send(.terminalOpen(taskId: thread.id))
+    }
+
+    /// The fresh shell takes the old one's place here too.
+    private func restart(_ terminal: MobileTerminal) {
+        guard let thread else { return }
+        before = Set(terminals.map(\.id))
+        model.send(.terminalRestart(terminalId: terminal.id, taskId: thread.id))
     }
 
     private var menu: some View {
@@ -174,7 +174,7 @@ struct TerminalScreen: View {
             Section {
                 Button { start() } label: { Label("New Terminal", systemImage: "plus") }
                 if let terminal {
-                    Button { model.send(.terminalRestart(terminalId: terminal.id)) } label: { Label("Restart Shell", systemImage: "arrow.clockwise") }
+                    Button { restart(terminal) } label: { Label("Restart Shell", systemImage: "arrow.clockwise") }
                     Button(role: .destructive) { if terminal.running { closing = terminal } else { model.send(.terminalClose(terminalId: terminal.id)) } } label: { Label("Close Terminal", systemImage: "xmark") }
                 }
             }
@@ -189,6 +189,7 @@ struct TerminalScreen: View {
 private struct TerminalPane: View {
     var model: PhoneModel
     var terminal: MobileTerminal
+    var onRestart: () -> Void
     @State private var reader: TerminalReader
     @State private var typing = false
     @State private var controlling = false
@@ -198,9 +199,10 @@ private struct TerminalPane: View {
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var phase
 
-    init(model: PhoneModel, terminal: MobileTerminal) {
+    init(model: PhoneModel, terminal: MobileTerminal, onRestart: @escaping () -> Void) {
         self.model = model
         self.terminal = terminal
+        self.onRestart = onRestart
         _reader = State(initialValue: TerminalReader(terminalId: terminal.id, model: model))
     }
 
@@ -210,7 +212,7 @@ private struct TerminalPane: View {
             onFit: { reader.fit(cols: $0, rows: $1) },
             onTap: { typing = true },
             onHold: { if !reader.held.lines.isEmpty { reading = true } },
-            onScroll: { lines in for _ in 0..<abs(lines) { reader.press(lines > 0 ? .up : .down) } },
+            onScroll: { lines in reader.press(lines > 0 ? .up : .down, times: abs(lines)) },
             onZoom: { fontSize = min(22, max(7, ($0 * 2).rounded() / 2)) }
         )
         .overlay { if reader.held.seen == nil, !reader.gone { Spinner(size: 18) } }
@@ -224,9 +226,15 @@ private struct TerminalPane: View {
             }
             .background(palette.sunken)
         }
-        .task(id: phase == .active) { if phase == .active { await reader.follow() } }
+        .task(id: Watch(active: phase == .active, fit: reader.fit)) { if phase == .active { await reader.follow() } }
         .onDisappear { reader.leave() }
         .sheet(isPresented: $reading) { OutputSheet(title: terminal.name, text: reader.held.text) }
+    }
+
+    /// What a read of the shell depends on, begun again when either changes.
+    private struct Watch: Equatable {
+        var active: Bool
+        var fit: TerminalFit?
     }
 
     /// Why nothing can be typed, with the way back when there is one.
@@ -241,7 +249,7 @@ private struct TerminalPane: View {
         HStack(spacing: Space.m) {
             Text(note).font(.subheadline).foregroundStyle(palette.inkDim).frame(maxWidth: .infinity, alignment: .leading)
             if !terminal.running || reader.gone {
-                Button("Restart") { model.send(.terminalRestart(terminalId: terminal.id)) }
+                Button("Restart", action: onRestart)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.accent)
                     .frame(minHeight: 44)

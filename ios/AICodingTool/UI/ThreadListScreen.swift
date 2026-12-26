@@ -142,7 +142,7 @@ struct ThreadListScreen: View {
                 .pickerStyle(.inline)
             }
             if unread {
-                Button { model.send(.taskReadAll()) } label: { Label("Mark All as Read", systemImage: "envelope.open") }
+                Button { model.send(.taskReadAll(localOnly: true)) } label: { Label("Mark All as Read", systemImage: "envelope.open") }
             }
         } label: {
             if filters { Label("Filter by Project", systemImage: "line.3.horizontal.decrease") } else { Label("More", systemImage: "ellipsis") }

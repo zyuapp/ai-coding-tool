@@ -16,25 +16,34 @@ const NOTE_LIMIT = 300;
 /** The subagent with `log` as its whole log, or null when `seen` is what the phone already holds. */
 export function subagentRead(subagent: Subagent, log: readonly SubagentActivity[], limit = AGENT_STEPS, seen?: string): MobileSubagentRead | null {
   const steps = log.slice(-limit);
-  const mark = [subagent.status, subagent.stopping ?? "", subagent.model ?? "", subagent.summary?.length ?? 0, subagent.totalTokens ?? 0, log.length, log.at(-1)?.text.length ?? 0, limit].join(":");
+  const facts = factsOf([
+    ["Model", subagent.model],
+    ["Effort", subagent.effort === undefined ? undefined : effortLabel(subagent.effort)],
+    ["Type", subagent.agentType],
+    ["Tokens", subagent.totalTokens?.toLocaleString("en-US")],
+    ["Last tool", subagent.lastToolName],
+  ]);
+  const mark = markOf([subagent.description, subagent.status, facts, subagent.prompt, subagent.summary, log.length, log.at(-1)?.text, limit]);
   if (mark === seen) return null;
   return {
     mark,
     title: subagent.description,
     status: subagent.status,
     detail: subagentStatusLabel(subagent.status),
-    facts: factsOf([
-      ["Model", subagent.model],
-      ["Effort", subagent.effort === undefined ? undefined : effortLabel(subagent.effort)],
-      ["Type", subagent.agentType],
-      ["Tokens", subagent.totalTokens?.toLocaleString("en-US")],
-      ["Last tool", subagent.lastToolName],
-    ]),
+    facts,
     ...(subagent.prompt ? { prompt: clipText(subagent.prompt, AGENT_TEXT_LIMIT) } : {}),
     ...(subagent.summary ? { summary: clipText(subagent.summary, AGENT_TEXT_LIMIT) } : {}),
     steps: steps.map(({ id, kind, title, text }) => ({ id, kind, ...(title ? { title } : {}), text: clipText(text, AGENT_TEXT_LIMIT) })),
     omitted: log.length - steps.length,
   };
+}
+
+/** A short mark that changes when anything in `parts` does. */
+function markOf(parts: unknown[]): string {
+  const text = JSON.stringify(parts);
+  let hash = 5_381;
+  for (let index = 0; index < text.length; index += 1) hash = (Math.imul(hash, 33) ^ text.charCodeAt(index)) >>> 0;
+  return `${hash.toString(36)}:${text.length}`;
 }
 
 export function workflowRead(workflow: Workflow, at: number, index?: number): MobileWorkflowRead {

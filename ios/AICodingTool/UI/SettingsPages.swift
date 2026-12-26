@@ -208,14 +208,32 @@ private struct AppearancePage: View {
     }
 
     private func size(_ label: String, _ value: Int, in range: ClosedRange<Int>, set: @escaping (Int) -> Void) -> some View {
-        Stepper(value: Binding(get: { value }, set: set), in: range) {
+        SizeStepper(label: label, value: value, range: range, set: set).sheetRow()
+    }
+}
+
+/// A size kept on the computer, which steps from the last one asked for while the computer has yet to answer.
+private struct SizeStepper: View {
+    var label: String
+    var value: Int
+    var range: ClosedRange<Int>
+    var set: (Int) -> Void
+    @State private var asked: Int?
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Stepper(value: Binding(get: { asked ?? value }, set: { asked = $0; set($0) }), in: range) {
             HStack {
                 Text(label).foregroundStyle(palette.ink)
                 Spacer(minLength: 8)
-                Text("\(value) px").foregroundStyle(palette.muted).monospacedDigit()
+                Text("\(asked ?? value) px").foregroundStyle(palette.muted).monospacedDigit()
             }
         }
-        .sheetRow()
+        .task(id: asked) {
+            guard asked != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { asked = nil }
+        }
     }
 }
 

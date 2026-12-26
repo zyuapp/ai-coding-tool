@@ -45,7 +45,7 @@ struct FindSheet: View {
             SheetClose { dismiss() }
         }
         .presentationDetents([.large])
-        .task(id: needle) { await find() }
+        .task(id: "\(model.live):\(needle)") { await find() }
     }
 
     private func find() async {
@@ -148,6 +148,8 @@ private struct FoundPage: View {
                 .padding(.vertical, Space.l)
             }
             .environment(\.pictureSource, PictureSource(taskId: taskId, store: model.pictures, connection: model.connection))
+            .threadLinks(model, taskId: taskId)
+            .hardTopEdge()
             .onChange(of: page?.start) { _, start in
                 guard let page, let start, let block = Format.transcriptBlocks(page.messages, omitted: start).first(where: { holds($0, start: start) }) else { return }
                 Task { @MainActor in reader.scrollTo(block.id, anchor: .center) }
@@ -159,7 +161,9 @@ private struct FoundPage: View {
         .sheet(item: $step) { step in
             ToolStepSheet(step: step, connection: model.connection).environment(\.palette, palette)
         }
-        .task {
+        .task(id: model.live) {
+            guard page == nil else { return }
+            problem = nil
             do {
                 page = try await model.connection.query(.history(taskId: taskId, before: found.index + 1 + Self.after)).decode(MobileThreadHistory.self)
             } catch is CancellationError {

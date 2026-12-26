@@ -3,16 +3,25 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The composer sits above the keyboard and never scrolls with the transcript. Return inserts a
-/// newline; sending is the button, or Command-Return on a hardware keyboard.
 /// A command of this thread's the computer turned down: a message's words, or the question it answered or dismissed.
 struct ComposerReturned: Equatable {
     var id: String
     var text: String?
     var answer: String?
-    var enclosed = Enclosed()
 }
 
+extension Binding<TextSelection?> {
+    /// Where the caret stands in `text`. A field traps on a place past the end, which one kept from longer words is.
+    func within(_ text: String) -> Self {
+        Binding {
+            if case .selection(let range)? = wrappedValue?.indices, range.upperBound > text.endIndex { return nil }
+            return wrappedValue
+        } set: { wrappedValue = $0 }
+    }
+}
+
+/// The composer sits above the keyboard and never scrolls with the transcript. Return inserts a
+/// newline; sending is the button, or Command-Return on a hardware keyboard.
 struct ComposerView<Above: View>: View {
     var model: PhoneModel
     var draftKey: String
@@ -85,13 +94,6 @@ struct ComposerView<Above: View>: View {
     private var queueing: Bool { running && typed }
     private var canTalk: Bool { model.canDictate && !blocked }
     private var usage: MobileComposerUsage? { model.view.usage?.composer }
-    /// Where the caret stands in the draft. The field traps on a place past the end, which one kept from a longer draft is.
-    private var caret: Binding<TextSelection?> {
-        Binding {
-            if case .selection(let range)? = selection?.indices, range.upperBound > draft.endIndex { return nil }
-            return selection
-        } set: { selection = $0 }
-    }
     /// The `/word` at the caret, when there is a menu to read.
     private var commandToken: SlashToken? {
         commandScope == nil ? nil : token { SlashCommands.token(in: draft, caret: $0) }
@@ -289,7 +291,6 @@ struct ComposerView<Above: View>: View {
             given = next.id
             lastSent = nil
             if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = text }
-            giveBack(next.enclosed)
         }
     }
 
@@ -300,7 +301,7 @@ struct ComposerView<Above: View>: View {
                 AttachmentStrip(images: Binding { images } set: { images = $0 }, files: Binding { files } set: { files = $0 }, quotes: quotes, onUnquote: { model.unquote($0.id, in: draftKey) }, onMarkUp: { marking = $0 })
             }
             if !blocked {
-                TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: caret, axis: .vertical)
+                TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: $selection.within(draft), axis: .vertical)
                     .lineLimit(1...7)
                     .focused($focused)
                     .foregroundStyle(palette.ink)
@@ -754,17 +755,6 @@ struct ComposerView<Above: View>: View {
                     fileNote = error.localizedDescription
                 }
             }
-        }
-    }
-
-    /// Puts back what a send the computer turned down was carrying.
-    private func giveBack(_ enclosed: Enclosed) {
-        guard images.isEmpty, files.isEmpty, quotes.isEmpty else { return }
-        files = enclosed.files.map { PickedFile(name: $0.name, data: $0.data) }
-        for quote in enclosed.quotes { model.quote(quote, in: draftKey) }
-        for source in enclosed.pictures {
-            guard let comma = source.firstIndex(of: ","), let image = Data(base64Encoded: String(source[source.index(after: comma)...])).flatMap(UIImage.init(data:)) else { continue }
-            add(image)
         }
     }
 

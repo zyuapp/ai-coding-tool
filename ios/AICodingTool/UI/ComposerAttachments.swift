@@ -21,6 +21,17 @@ struct PickedImage: Identifiable {
         source.firstIndex(of: ",").flatMap { Data(base64Encoded: String(source[source.index(after: $0)...])) }.flatMap(UIImage.init(data:))
     }
 
+    /// One already made to be sent, from its data URL.
+    init?(sent source: String) {
+        guard let comma = source.firstIndex(of: ","), let image = Data(base64Encoded: String(source[source.index(after: comma)...])).flatMap(UIImage.init(data:)) else { return nil }
+        self.init(shrunk: image, source: source)
+    }
+
+    private init(shrunk: UIImage, source: String) {
+        thumbnail = shrunk.preparingThumbnail(of: CGSize(width: 168, height: 168 * shrunk.size.height / max(shrunk.size.width, 1))) ?? shrunk
+        self.source = source
+    }
+
     /// `jpeg` says the computer takes one, which it is sent when that is smaller than the PNG, as a photo's is many times over.
     static func make(from data: Data, jpeg: Bool) async -> PickedImage? {
         guard let original = UIImage(data: data) else { return nil }
@@ -41,8 +52,7 @@ struct PickedImage: Identifiable {
                 let photo = jpeg ? shrunk.jpegData(compressionQuality: 0.8).flatMap { $0.count < png.count ? $0 : nil } : nil
                 let source = "data:image/\(photo == nil ? "png" : "jpeg");base64,\((photo ?? png).base64EncodedString())"
                 if source.utf8.count <= maxSourceLength {
-                    let thumbnail = shrunk.preparingThumbnail(of: CGSize(width: 168, height: 168 * size.height / max(size.width, 1))) ?? shrunk
-                    return PickedImage(thumbnail: thumbnail, source: source)
+                    return PickedImage(shrunk: shrunk, source: source)
                 }
                 side *= 0.75
             }

@@ -21,8 +21,8 @@ type BrowserRuntime = {
   readBrowserPage(tabId: string, textLimit: number, timeoutMs: number, taskId?: string): Promise<BrowserSnapshot | null>;
   /** Reads recent diagnostics or waits for a condition in one page. */
   inspectBrowserPage(tabId: string, inspection: BrowserInspection, taskId?: string): Promise<BrowserInspectionResult | null>;
-  /** Waits the same way, then writes a picture of the page to a file. Null when that tab is gone. */
-  captureBrowserPage(tabId: string, fullPage: boolean, timeoutMs: number, taskId?: string): Promise<BrowserShot | null>;
+  /** Waits the same way, then writes a picture of the page to a file. Null when that tab is gone. A `passing` one is read at once and soon deleted. */
+  captureBrowserPage(tabId: string, fullPage: boolean, timeoutMs: number, taskId?: string, passing?: boolean): Promise<BrowserShot | null>;
   clearBrowserData(): Promise<void>;
   /** Other browsers' profiles on this machine, the sites one holds cookies for, and copying those cookies in. */
   listBrowserImportSources(): Promise<BrowserImportSource[]>;

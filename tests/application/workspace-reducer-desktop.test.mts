@@ -195,6 +195,10 @@ test("restarting a shell starts a new one in its folder, in its tab, and kills t
   assert.equal(dock(restarted.state).tab, fresh.id);
   assert.deepEqual(restarted.effects.slice(0, 2), [{ type: "terminal.close", terminalId: one.id }, { type: "terminal.start", terminalId: fresh.id, cwd: "/repo" }]);
 
+  const away = reduce(second.state, { type: "terminal.restart", terminalId: one.id, taskId: "task-1" });
+  assert.partialDeepStrictEqual(dock(away.state), { tab: two.id, terminalId: two.id });
+  assert.deepEqual(away.effects.map((effect) => effect.type), ["terminal.close", "terminal.start"], "one that names its thread takes neither the dock nor the keyboard");
+
   assert.equal(reduce(second.state, { type: "terminal.restart", terminalId: "gone" }).state, second.state, "a shell already gone is left alone");
 });
 

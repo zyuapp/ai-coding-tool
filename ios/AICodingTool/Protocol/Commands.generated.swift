@@ -96,7 +96,6 @@ extension PhoneCommand {
         case terminalClose = "terminal.close"
         case terminalInput = "terminal.input"
         case terminalOpen = "terminal.open"
-        case terminalResize = "terminal.resize"
         case terminalRestart = "terminal.restart"
         case usageDismissWarning = "usage.dismiss-warning"
         case usageRead = "usage.read"
@@ -179,7 +178,7 @@ extension PhoneCommand {
     static func simulatorOpen(taskId: String? = nil, device: String? = nil, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.simulatorOpen, ["taskId": taskId.map { JSONValue.string($0) }, "device": device.map { JSONValue.string($0) }, "byUser": byUser.map { JSONValue.bool($0) }]) }
     static func taskArchive(taskId: String) -> PhoneCommand { PhoneCommand(.taskArchive, ["taskId": JSONValue.string(taskId)]) }
     static func taskCheckoutBranch(taskId: String? = nil, branch: String, create: Bool? = nil) -> PhoneCommand { PhoneCommand(.taskCheckoutBranch, ["taskId": taskId.map { JSONValue.string($0) }, "branch": JSONValue.string(branch), "create": create.map { JSONValue.bool($0) }]) }
-    static func taskClearArchive() -> PhoneCommand { PhoneCommand(.taskClearArchive) }
+    static func taskClearArchive(localOnly: Bool? = nil) -> PhoneCommand { PhoneCommand(.taskClearArchive, ["localOnly": localOnly.map { JSONValue.bool($0) }]) }
     static func taskDismiss(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.taskDismiss, ["taskId": taskId.map { JSONValue.string($0) }]) }
     static func taskDismissAll(localOnly: Bool? = nil, projectId: String? = nil) -> PhoneCommand { PhoneCommand(.taskDismissAll, ["localOnly": localOnly.map { JSONValue.bool($0) }, "projectId": projectId.map { JSONValue.string($0) }]) }
     static func taskDropQueued(taskId: String? = nil, messageId: String, ifWaiting: Bool = false) -> PhoneCommand { PhoneCommand(.taskDropQueued, ["taskId": taskId.map { JSONValue.string($0) }, "messageId": JSONValue.string(messageId), "ifWaiting": ifWaiting ? .bool(true) : nil]) }
@@ -208,8 +207,7 @@ extension PhoneCommand {
     static func terminalClose(terminalId: String) -> PhoneCommand { PhoneCommand(.terminalClose, ["terminalId": JSONValue.string(terminalId)]) }
     static func terminalInput(terminalId: String, data: String) -> PhoneCommand { PhoneCommand(.terminalInput, ["terminalId": JSONValue.string(terminalId), "data": JSONValue.string(data)]) }
     static func terminalOpen(taskId: String? = nil, cwd: String? = nil) -> PhoneCommand { PhoneCommand(.terminalOpen, ["taskId": taskId.map { JSONValue.string($0) }, "cwd": cwd.map { JSONValue.string($0) }]) }
-    static func terminalResize(terminalId: String, cols: Int, rows: Int) -> PhoneCommand { PhoneCommand(.terminalResize, ["terminalId": JSONValue.string(terminalId), "cols": JSONValue.number(Double(cols)), "rows": JSONValue.number(Double(rows))]) }
-    static func terminalRestart(terminalId: String) -> PhoneCommand { PhoneCommand(.terminalRestart, ["terminalId": JSONValue.string(terminalId)]) }
+    static func terminalRestart(terminalId: String, taskId: String? = nil) -> PhoneCommand { PhoneCommand(.terminalRestart, ["terminalId": JSONValue.string(terminalId), "taskId": taskId.map { JSONValue.string($0) }]) }
     static func usageDismissWarning(warning: String) -> PhoneCommand { PhoneCommand(.usageDismissWarning, ["warning": JSONValue.string(warning)]) }
     static func usageRead() -> PhoneCommand { PhoneCommand(.usageRead) }
     static func viewSetAppendedSkill(engine: String, name: String, on: Bool) -> PhoneCommand { PhoneCommand(.viewSetAppendedSkill, ["engine": JSONValue.string(engine), "name": JSONValue.string(name), "on": JSONValue.bool(on)]) }

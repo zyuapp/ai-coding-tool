@@ -41,7 +41,9 @@ struct ToolStepSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .task {
+        .task(id: connection.live) {
+            guard preview == nil else { return }
+            problem = nil
             do {
                 let text = try await connection.query(.toolInput(taskId: step.taskId, index: step.index, at: step.at)).decode(ToolInput.self).text
                 if text.isEmpty { problem = "Nothing more was recorded of this step." } else { preview = ApprovalPreview(detail: text) }

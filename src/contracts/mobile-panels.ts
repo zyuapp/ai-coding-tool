@@ -8,7 +8,7 @@ import type { Count } from "./mobile.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import { isCommitHashes } from "../domain/message-artifacts.js";
 import type { FileContent } from "./file-port.js";
-import { isTerminalSeen, type TerminalPage, type TerminalSeen } from "./terminal.js";
+import { isTerminalFit, isTerminalSeen, type TerminalFit, type TerminalPage, type TerminalSeen } from "./terminal.js";
 import type { SimulatorOrientation } from "../domain/simulator.js";
 import { isBrowserFit, type BrowserFit } from "../domain/browser.js";
 
@@ -127,8 +127,11 @@ export type MobilePanelQuery =
   | { kind: "find"; taskId: string; text: string }
   /** The checkouts the app keeps, as `worktree.refresh` last read them. Answers a `MobileWorktrees`. */
   | { kind: "worktrees" }
-  /** A terminal's lines since those `seen`, answered once there are some or a moment has passed. Answers {@link MobileTerminalPage} or null. */
-  | { kind: "terminal"; terminalId: string; seen?: TerminalSeen }
+  /**
+   * A terminal's lines since those `seen`, answered once there are some or a moment has passed. Answers
+   * {@link MobileTerminalPage} or null. `fit` gives the shell the phone's own size while the phone reads it.
+   */
+  | { kind: "terminal"; terminalId: string; seen?: TerminalSeen; fit?: TerminalFit }
   /**
    * What a browser tab shows. Answers {@link MobileShot}, or null for a tab with no page loaded.
    * `fit` has the page laid out at the phone's own size, unless a run is under way in its thread or the
@@ -140,6 +143,9 @@ export type MobilePanelQuery =
   /** Answers {@link MobileSimulators}. */
   | { kind: "simulators" };
 
+/** The most of a subagent's log one read carries. */
+const MAX_STEPS = 2_000;
+
 const PANEL_QUERIES: { [Kind in MobilePanelQuery["kind"]]: (query: Record<string, unknown>) => boolean } = {
   branches: (query) => query.taskId === undefined || isString(query.taskId),
   commits: (query) => isString(query.taskId) && isCommitHashes(query.hashes),
@@ -147,11 +153,11 @@ const PANEL_QUERIES: { [Kind in MobilePanelQuery["kind"]]: (query: Record<string
   attachment: (query) => isString(query.taskId) && isString(query.messageId) && isCount(query.index) && (query.preview === undefined || typeof query.preview === "boolean"),
   file: (query) => isString(query.taskId) && isString(query.path, MAX_PATH_LENGTH),
   "tool-input": (query) => isString(query.taskId) && isCount(query.index) && typeof query.at === "number",
-  subagent: (query) => isString(query.taskId) && isString(query.id) && (query.limit === undefined || isCount(query.limit) && query.limit > 0) && (query.seen === undefined || isString(query.seen)),
+  subagent: (query) => isString(query.taskId) && isString(query.id) && (query.limit === undefined || isCount(query.limit) && query.limit > 0 && query.limit <= MAX_STEPS) && (query.seen === undefined || isString(query.seen)),
   workflow: (query) => isString(query.taskId) && isString(query.id) && (query.agent === undefined || isCount(query.agent)),
   find: (query) => isString(query.taskId) && isString(query.text),
   worktrees: () => true,
-  terminal: (query) => isString(query.terminalId) && (query.seen === undefined || isTerminalSeen(query.seen)),
+  terminal: (query) => isString(query.terminalId) && (query.seen === undefined || isTerminalSeen(query.seen)) && (query.fit === undefined || isTerminalFit(query.fit)),
   page: (query) => isString(query.tabId) && (query.seen === undefined || isString(query.seen)) && (query.fit === undefined || isBrowserFit(query.fit)),
   simulator: (query) => isString(query.udid) && (query.seen === undefined || isString(query.seen)),
   simulators: () => true,

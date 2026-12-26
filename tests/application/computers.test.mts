@@ -340,7 +340,7 @@ test("each command goes where its placement says while another computer's thread
     if (at === "local") assert.deepEqual(routeInput(state, input), { kind: "local" }, type);
     if (at === "thread") assert.deepEqual(routeInput(state, input), { kind: "computer", computer: linux, inputs: [input] }, type);
     if (at === "panel") assert.deepEqual(routeInput(state, input), { kind: "refuse", message: PANEL_ELSEWHERE }, type);
-    if (at === "thread" && type !== "task.clear-archive" && workspaceCommandDefinitions().find((definition) => definition.type === type)!.fields.includes("taskId")) {
+    if (at === "thread" && workspaceCommandDefinitions().find((definition) => definition.type === type)!.fields.includes("taskId")) {
       assert.deepEqual(routeInput(state, { type, taskId: "local" } as AppCommand), { kind: "local" }, `${type} naming a thread here`);
     }
   }
@@ -353,6 +353,9 @@ test("each command goes where its placement says while another computer's thread
     assert.deepEqual(routeInput(home, { type, taskId: "local" }), { kind: "local" }, type);
   }
   assert.deepEqual(routeInput(state, { type: "terminal.input", terminalId: "gone", data: "x" }), { kind: "refuse", message: "That terminal is no longer available." });
+  const archive = { type: "task.clear-archive" } as const;
+  assert.deepEqual(routeInput(state, archive), { kind: "computer", computer: linux, inputs: [archive] });
+  for (const here of [{ ...archive, localOnly: true }, { type: "side-chat.close", chatId: "local" }] as const) assert.deepEqual(routeInput(state, here), { kind: "local" }, `${here.type} from a phone`);
 });
 
 test("the sidebar lists every computer's threads, tagged, and the filter narrows them", () => {

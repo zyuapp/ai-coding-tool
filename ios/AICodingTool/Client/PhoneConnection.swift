@@ -9,6 +9,7 @@ import UIKit
 @Observable
 final class PhoneConnection {
     private(set) var state: MobileClientState
+    var live: Bool { state.connection == .live }
     /// The computer this connection dials: one of `computers`, or one being paired.
     private(set) var origin: URL?
     /// Every computer this phone is paired with. The connection talks to one at a time.

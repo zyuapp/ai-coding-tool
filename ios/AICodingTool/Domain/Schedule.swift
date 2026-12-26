@@ -75,6 +75,9 @@ struct Schedule: Equatable {
         hour = on
     }
 
+    /// Whether it says when: a cron expression has five fields, or is one of its nicknames.
+    var complete: Bool { repeats != .custom || Self.nicknames[text] != nil || text.split(whereSeparator: \.isWhitespace).count == 5 }
+
     /// What the computer's scheduler reads.
     var text: String {
         switch repeats {

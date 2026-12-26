@@ -1,22 +1,19 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, unlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { app, clipboard } from "electron";
 import { ORIENTATION_CODES, untilted, type SimulatorAvailability, type SimulatorDevice, type SimulatorDeviceState, type SimulatorElement, type SimulatorFrame, type SimulatorInput, type SimulatorOrientation, type SimulatorShot, type SimulatorSnapshot } from "../domain/simulator.js";
 import { simulatorSupported } from "./platform-capabilities.js";
 import { FrameReader, type HelperMessage } from "./simulator-frames.js";
+import { shotFolder } from "./shot-folder.js";
 import type { WindowCapability } from "./window-capability.js";
 
 const run = promisify(execFile);
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const BOOT_TIMEOUT_MS = 240_000;
-const MAX_SHOTS = 20;
 /** Roles worth listing even with nothing to say, since they are what a tap lands on. */
 const ACTIONABLE_ROLES = new Set(["AXButton", "AXTextField", "AXSecureTextField", "AXTextArea", "AXSearchField", "AXSwitch", "AXCheckBox", "AXSlider", "AXLink", "AXCell", "AXMenuItem", "AXPopUpButton", "AXTab", "AXRadioButton", "AXIncrementor", "AXKey"]);
 
@@ -33,8 +30,7 @@ let unavailable: string | null = null;
 let nextRequest = 1;
 let nextSnapshot = 1;
 let foundXcode: Promise<Xcode | null> | null = null;
-let shotHome: Promise<string> | null = null;
-const shots: string[] = [];
+const shots = shotFolder("aicodingtool-simulator-");
 const watchers = new Map<string, number>();
 const snapshots = new Map<string, Snapshot>();
 const moves = new Map<string, Moves>();
@@ -517,16 +513,11 @@ export async function describeSimulator(udid: string, device: string): Promise<S
   };
 }
 
-export async function captureSimulator(udid: string): Promise<SimulatorShot> {
+export async function captureSimulator(udid: string, passing?: boolean): Promise<SimulatorShot> {
   await upright(udid);
-  shotHome ??= mkdtemp(path.join(tmpdir(), "aicodingtool-simulator-"));
-  const file = path.join(await shotHome, `${randomUUID()}.png`);
+  const file = await shots.next();
   const result = await request({ op: "screenshot", udid, path: file });
-  shots.push(file);
-  while (shots.length > MAX_SHOTS) {
-    const oldest = shots.shift();
-    if (oldest) await unlink(oldest).catch(() => undefined);
-  }
+  await shots.took(file, passing);
   return { path: file, width: Number(result.width), height: Number(result.height) };
 }
 
@@ -563,10 +554,7 @@ function stopSimulatorHost() {
   snapshots.clear();
   helper?.child.kill();
   helper = null;
-  const home = shotHome;
-  shotHome = null;
-  shots.length = 0;
-  if (home) void home.then((folder) => rm(folder, { recursive: true, force: true })).catch(() => undefined);
+  shots.discard();
 }
 
 /** Devices this app started go down with it, finishing after the app has gone. */

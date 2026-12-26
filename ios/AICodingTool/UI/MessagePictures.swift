@@ -135,7 +135,7 @@ struct PictureSource {
         PictureStore.Key(taskId: taskId, messageId: messageId, href: picture.href, sent: picture.sent, preview: preview)
     }
 
-    var live: Bool { connection.state.connection == .live }
+    var live: Bool { connection.live }
 }
 
 private struct PictureSourceKey: EnvironmentKey {

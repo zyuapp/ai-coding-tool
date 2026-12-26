@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test, afterAll, beforeAll } from "vitest";
+import { test, afterAll, beforeAll, vi } from "vitest";
 import { closeTerminal, readTerminal, readTerminalPage, startTerminal, startTerminalHost, stopTerminalHost, terminalSnapshot, readTerminalOutput, resizeTerminal, writeTerminal } from "../../src/main/terminal-host.ts";
 import type { TerminalDataEvent, TerminalText } from "../../src/contracts/ipc.ts";
 import type { TerminalPage } from "../../src/contracts/terminal.ts";
@@ -251,4 +251,19 @@ test("a viewer that keeps what it read and adds each page holds the lines the sc
   writeTerminal("paged", "printf '\\033[3J\\033[2J\\033[H'; i=0; while [ $i -lt 90 ]; do echo new-$i; i=$((i+1)); done; echo new-end\r");
   await shows("new-end");
   assert.ok(!held.includes("row-0") && held.includes("new-0"), "a wiped history takes the lines a viewer held with it");
+});
+
+test("a shell takes a phone's size while the phone reads it, then the one its window last asked for", async (t) => {
+  const { data } = host();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  t.onTestFinished(() => { stopTerminalHost(); vi.useRealTimers(); });
+  startTerminal("fitted", process.cwd());
+  const read = async (cols: number, by: string) => (await readTerminalPage("fitted", undefined, { cols, rows: 20, by }))?.cols;
+  assert.equal(await read(40, "phone"), 40);
+  assert.equal(await read(44, "phone"), 44, "a phone that turned");
+  assert.equal(await read(60, "another"), 44, "a second phone waits its turn");
+  resizeTerminal("fitted", 100, 30);
+  assert.deepEqual(data.at(-1)?.size, { cols: 44, rows: 20 }, "the window is told the size the shell still has");
+  await vi.advanceTimersByTimeAsync(8_100);
+  assert.partialDeepStrictEqual(await terminalSnapshot("fitted"), { cols: 100, rows: 30 });
 });
