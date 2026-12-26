@@ -19,22 +19,28 @@ function setActive(active: boolean) {
   });
 }
 
-test("a working mark turns once a second, and rests while another app is in front", async () => {
+test("working marks turn in step, and rest while another app is in front", async () => {
   const view = await mount(React.createElement(WorkingMark));
-  const notch = () => Number(query<HTMLElement>(view.container, ".task-spinner").style.getPropertyValue("--notch"));
-  const start = notch();
-  await pass(3_000);
-  assert.equal(notch(), start + 3);
+  await pass(500);
+  const later = await mount(React.createElement(WorkingMark));
+  const step = (mounted = view) => query<HTMLElement>(mounted.container, ".task-spinner").style.getPropertyValue("--step");
+  assert.equal(step(later), step(), "a mark that mounts later joins the others");
+  const start = step();
+  await pass(200);
+  assert.notEqual(step(), start);
+  assert.equal(step(later), step());
 
   await setActive(false);
-  const rested = notch();
-  await pass(5_000);
-  assert.equal(notch(), rested);
+  const rested = step();
+  await pass(200);
+  assert.equal(step(), rested);
 
   await setActive(true);
-  await pass(1_000);
-  assert.ok(notch() > rested, "coming back sets it turning again");
+  await pass(200);
+  assert.notEqual(step(), rested, "coming back sets it turning again");
+  await later.unmount();
   await view.unmount();
+  assert.equal(vi.getTimerCount(), 0, "nothing keeps ticking once no mark is left");
 });
 
 test("the caret rests once typing pauses, and the next key wakes it", () => {

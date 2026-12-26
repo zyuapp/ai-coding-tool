@@ -125,32 +125,29 @@ pre {
 .run-status { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 28px; color: var(--muted); font-size: var(--text-meta); line-height: 1; }
 .thinking-row, .compacting-row, .retrying-row, .waiting-row, .limit-row { margin-bottom: 28px; }
 .waiting-row > svg { flex: none; color: var(--muted-strong); }
-/** A marble of glass: the accent circles inside it as light, under a highlight that stays put. */
-.run-bead, .task-spinner {
-  position: relative;
-  flex: none;
-  overflow: hidden;
-  border-radius: 50%;
-  background: rgb(from var(--accent-text) r g b / 0.16);
-  box-shadow: var(--glass-rim), 0 0 7px rgb(from var(--accent-text) r g b / 0.28);
-}
+/** A ring of six beads. The light under them steps from one to the next and fades behind itself. */
+.run-bead, .task-spinner { position: relative; flex: none; }
 .run-bead { width: 14px; height: 14px; }
 :is(.run-bead, .task-spinner)::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: conic-gradient(from 0deg, transparent 20%, var(--accent-text) 78%, transparent);
-  transform: rotate(calc(var(--notch, 0) * 45deg));
+  background: conic-gradient(from -30deg,
+    var(--accent-text) 60deg,
+    rgb(from var(--accent-text) r g b / 0.18) 0 180deg,
+    rgb(from var(--accent-text) r g b / 0.3) 0 240deg,
+    rgb(from var(--accent-text) r g b / 0.5) 0 300deg,
+    rgb(from var(--accent-text) r g b / 0.75) 0);
+  mask:
+    radial-gradient(circle at 50% 13.5%, #000 11.5%, transparent 14%),
+    radial-gradient(circle at 81.6% 31.75%, #000 11.5%, transparent 14%),
+    radial-gradient(circle at 81.6% 68.25%, #000 11.5%, transparent 14%),
+    radial-gradient(circle at 50% 86.5%, #000 11.5%, transparent 14%),
+    radial-gradient(circle at 18.4% 68.25%, #000 11.5%, transparent 14%),
+    radial-gradient(circle at 18.4% 31.75%, #000 11.5%, transparent 14%);
+  transform: rotate(calc(var(--step, 0) * 60deg));
 }
-:is(.run-bead, .task-spinner)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 26%, rgb(255 255 255 / 0.75), transparent 34%), radial-gradient(circle at 50% 50%, transparent 36%, rgb(0 0 0 / 0.22) 100%);
-}
-.run-bead.held { background: rgb(from var(--warning) r g b / 0.2); box-shadow: var(--glass-rim); }
-.run-bead.held::before { background: radial-gradient(circle at 62% 74%, var(--warning), rgb(from var(--warning) r g b / 0.35) 72%); }
+.run-bead.held::before { background: var(--warning); }
 .thinking-elapsed { color: var(--quiet-strong); font-variant-numeric: tabular-nums; }
 /* Stopping a run reads the same here as on a workflow or subagent. */
 /** A band of brighter ink travels across the letters, so a wait reads as motion in the word itself. */

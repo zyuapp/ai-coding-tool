@@ -1,10 +1,11 @@
-import type { CSSProperties, HTMLAttributes } from "react";
+import type { HTMLAttributes } from "react";
 import type { IconBaseProps, IconType } from "react-icons";
 import { useBeat } from "../second-clock";
+import { turnMark } from "../working-turn";
 
-/** The marble that says work is running: it turns one notch a second. */
+/** The ring of beads that says work is running: a light runs round it once a second. */
 export function WorkingMark({ className = "task-spinner", ...props }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...props} className={className} style={{ "--notch": useBeat() } as CSSProperties} />;
+  return <span {...props} ref={turnMark} className={className} />;
 }
 
 /** An icon for something under way, which dims every other second. */

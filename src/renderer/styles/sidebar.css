@@ -257,7 +257,6 @@
 }
 .task-rename.invalid { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 .task-rename.invalid::placeholder { color: var(--muted); }
-/** Looping indicators move in 50 ms steps: between steps nothing changes, so Chromium draws no frame. */
 .task-spinner { width: 14px; height: 14px; }
 .task-attention {
   flex: none;

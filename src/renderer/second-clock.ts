@@ -49,9 +49,8 @@ function subscribeInUse(listener: () => void) {
 }
 
 /**
- * Seconds counted since the page loaded, for a mark that moves while work runs. It rests while
- * another app is in front. An endless CSS animation, stepped or not, makes Chromium draw the whole
- * window on every display refresh; a beat costs the one frame the counts already redraw in.
+ * Seconds counted since the page loaded, for an icon that dims while work runs. It rests while
+ * another app is in front, and costs only the one frame the counts already redraw in.
  */
 export function useBeat() {
   return useSyncExternalStore(subscribeInUse, () => second(now) - loadedAt);
