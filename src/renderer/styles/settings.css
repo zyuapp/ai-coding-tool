@@ -234,6 +234,7 @@
 }
 .font-select > button:hover { border-color: var(--line-bright); background: var(--control-hover); }
 .font-select > button svg { flex: none; color: var(--quiet-strong); }
+:is(.font-select-popover, .theme-select-popover) { scroll-margin-block: 20px; }
 .font-select-popover { z-index: 6; top: calc(100% + 6px); right: 0; width: 300px; }
 .font-select-list { max-height: 264px; }
 .settings-filter { margin-bottom: 14px; }

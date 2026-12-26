@@ -101,6 +101,11 @@ function opensList(event: KeyboardEvent) {
   return true;
 }
 
+/** Scrolls the page until all of the popover holding `inside` shows, since it opens past the foot of a short window. */
+function keepInView(inside: HTMLElement | null) {
+  inside?.closest("[data-popover-menu]")?.scrollIntoView?.({ block: "nearest" });
+}
+
 /**
  * Every family as one control: a button wearing the theme the window is in, and a popover of tiles
  * the search narrows. A tile carries its own theme, so it is drawn in the colours it offers.
@@ -118,6 +123,7 @@ function ThemeSelect({ current, onChoose }: { current: Theme; onChoose: (family:
     if (!open) return;
     search.current?.focus();
     chosen.current?.scrollIntoView({ block: "nearest" });
+    keepInView(search.current);
   }, [open]);
 
   function close() {
@@ -238,6 +244,8 @@ function FontSelect({ axis, label, chosen, onChoose }: {
   const listKeys = useListKeys();
 
   useEffect(() => { if (open) search.current?.focus(); }, [open]);
+  /** The list grows once this machine's families are read. */
+  useEffect(() => { if (open) keepInView(search.current); }, [open, installed]);
 
   function close() {
     setOpen(false);
