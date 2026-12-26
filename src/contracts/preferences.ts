@@ -26,8 +26,8 @@ export type ViewPreferences = {
   captureSound: boolean;
   /** Whether grabbing a window brings AI Coding Tool forward, so the caption can be typed where the shot landed. */
   captureFocus: boolean;
-  /** The one project the activity lists are narrowed to. Every project when absent. */
-  activityProject?: string;
+  /** The projects the activity lists are narrowed to. Every project when absent. */
+  activityProjects?: string[];
   /** The simulator last picked or opened, which a Simulator panel shows when its dock has none. */
   simulatorDevice?: string;
   /** Which of the sidebar's lists are unfolded. */

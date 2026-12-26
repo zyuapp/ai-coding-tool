@@ -28,6 +28,13 @@ test("older snapshots acquire defaults without changing the replica patches are 
   assert.deepEqual(removed.docks.old?.terminals, []);
 });
 
+test("a host whose sidebar filters are still single choices is read, not refused", () => {
+  const { picked: _picked, ...computers } = emptyWorkspaceState().computers;
+  const { activityProjects: _activityProjects, ...state } = emptyWorkspaceState();
+  const host = createRemoteWorkspaceReader()({ ...state, activityProject: "web", computers: { ...computers, filter: "linux" } });
+  assert.deepEqual([host.computers.picked, host.activityProjects], [[], []]);
+});
+
 test("compatible snapshots and unchanged branches preserve references, including unfamiliar fields", () => {
   const read = createRemoteWorkspaceReader();
   const wire = { ...emptyWorkspaceState(), future: { enabled: true } };

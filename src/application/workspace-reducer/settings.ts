@@ -24,7 +24,7 @@ import { withAppendedSkill } from "../../domain/skills.js";
 
 export const SETTINGS_INPUTS = [
   "view.set-theme", "view.set-theme-family", "view.set-theme-mode", "view.system-scheme", "view.set-ui-font", "view.set-mono-font",
-  "view.set-reading-size", "view.set-terminal-size", "view.set-activity-project", "view.set-sidebar-open",
+  "view.set-reading-size", "view.set-terminal-size", "view.set-activity-projects", "view.set-sidebar-open",
   "view.focus-composer", "view.set-shortcut", "view.reset-shortcuts", "view.capture-shortcut", "shortcut.captured", "shortcut.unavailable",
   "view.inspect-subagent", "subagent.activity.loaded", "view.set-capture-options", "view.set-chrome-browser", "view.set-computer-use",
   "view.set-memory-protection", "view.set-idle-compaction", "view.set-browser-tools", "view.set-notifications", "view.set-appended-skill", "view.set-session-panel-open", "view.set-settings-open", "view.set-usage-computer", "view.set-subagent-group",
@@ -62,7 +62,7 @@ export type SettingsEdit = SettingsChange;
 export function settingsOf(state: SettingsState): SettingsEdit {
   return new SettingsChange(ownFields<SettingsState>(state, {
     sections: true, subagentGroups: true, theme: true, themeMode: true, uiFont: true, monoFont: true, readingSize: true, terminalSize: true,
-    activityProject: true, sidebarOpen: true, sessionPanelOpen: true, captureSound: true, captureFocus: true, chromeBrowser: true, computerUse: true,
+    activityProjects: true, sidebarOpen: true, sessionPanelOpen: true, captureSound: true, captureFocus: true, chromeBrowser: true, computerUse: true,
     memoryProtection: true, idleCompaction: true, appendedSkills: true, browserTools: true, notifications: true, settingsOpen: true, settingsSection: true, settingsFocus: true, usageComputer: true, favoriteModels: true,
     recentProjects: true, shortcuts: true, capturingShortcut: true, desktopShortcutUnavailable: true,
   }));
@@ -124,12 +124,6 @@ function inspectSubagent(state: WorkspaceState, taskId: string | null, subagentI
   return effects;
 }
 
-/** Keeps one remembered choice, and writes nothing when it already holds. */
-function setPreference<Key extends "activityProject" | "sidebarOpen">(state: SettingsState, key: Key, value: SettingsState[Key]): SliceTransition<SettingsState> {
-  if (state[key] === value) return {};
-  return { patch: { [key]: value } as OwnPatch<SettingsState>, persists: true };
-}
-
 /** The preferences as `patch` leaves them, saved ahead of what else the change asks. */
 function savedWith(state: WorkspaceState, patch: OwnPatch<SettingsState>): WorkspaceEffect[] {
   return persistView(afterward(state, { patch }));
@@ -186,11 +180,15 @@ export function reduceSettings(state: WorkspaceState, input: SettingsInput): Sli
       return { patch: { terminalSize: size }, persists: true };
     }
 
-    case "view.set-activity-project":
-      return setPreference(state, "activityProject", input.projectId);
+    case "view.set-activity-projects": {
+      const activityProjects = [...new Set(input.projectIds)];
+      if (activityProjects.length === state.activityProjects.length && activityProjects.every((id) => state.activityProjects.includes(id))) return {};
+      return { patch: { activityProjects }, persists: true };
+    }
 
     case "view.set-sidebar-open":
-      return setPreference(state, "sidebarOpen", input.open);
+      if (state.sidebarOpen === input.open) return {};
+      return { patch: { sidebarOpen: input.open }, persists: true };
 
     case "view.set-usage-computer": {
       const usageComputer = pairedId(state.computers, input.computerId);

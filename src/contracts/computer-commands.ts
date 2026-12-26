@@ -1,5 +1,5 @@
 import { computerAddress, type ComputerFilter } from "../domain/computers.js";
-import { optionalText, text, type Declarations, type Validator } from "./command-declaration.js";
+import { array, optionalText, text, type Declarations, type Validator } from "./command-declaration.js";
 
 /**
  * Other computers running this app, reached over the tailnet the way a phone reaches this one.
@@ -17,8 +17,8 @@ export type ComputerCommand =
   | { type: "computers.rename"; name: string }
   /** What this computer calls a paired one. Empty goes back to what that computer calls itself. */
   | { type: "computers.label"; id: string; name: string }
-  /** Which computers' threads the sidebar draws. */
-  | { type: "computers.filter"; filter: ComputerFilter };
+  /** Which computers' threads the sidebar draws, or none named for every one. */
+  | { type: "computers.filter"; computers: ComputerFilter };
 
 /** A host, with an optional port, already in the form it is dialled in. */
 const hostAddress: Validator<string> = (value): value is string => typeof value === "string" && computerAddress(value) === value;
@@ -31,5 +31,5 @@ export const computerCommands = {
   "computers.reconnect": { fields: { id: optionalText }, at: "local" },
   "computers.rename": { fields: { name: text }, at: "local" },
   "computers.label": { fields: { id: text, name: text }, at: "local" },
-  "computers.filter": { fields: { filter: text }, at: "local" },
+  "computers.filter": { fields: { computers: array(text) }, at: "local" },
 } satisfies Declarations<ComputerCommand>;

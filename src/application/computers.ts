@@ -422,11 +422,14 @@ function reachable(computer: PairedComputer): WorkspaceState | null {
   return computer.status === "connected" ? computer.state : null;
 }
 
-/** Which computers the sidebar's filter lets through. */
-export function shownComputers(computers: ComputersState): PairedComputer[] {
-  if (computers.filter === "this") return [];
-  if (computers.filter === "all") return computers.paired;
-  return computers.paired.filter((computer) => computer.id === computers.filter);
+/** Which paired computers the sidebar's filter lets through. */
+export function shownComputers({ picked, paired }: ComputersState): PairedComputer[] {
+  return picked.length ? paired.filter((computer) => picked.includes(computer.id)) : paired;
+}
+
+/** Whether the sidebar's filter lets this computer's own threads through. */
+export function showsThisComputer({ picked }: ComputersState): boolean {
+  return !picked.length || picked.includes("this");
 }
 
 /** One row's tag: which computer holds it, whether that computer can be reached, and whether it is being dialled again. */

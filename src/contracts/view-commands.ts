@@ -8,7 +8,7 @@ import { isSidebarSection, type SidebarSection } from "../domain/sidebar.js";
 import { isThemeMode, type ThemeMode } from "../domain/theme.js";
 import { isAgentEngine, isModelId, type AgentEngine, type AgentModel } from "../domain/agent-engine.js";
 import { isSubagentGroup, type SubagentGroup } from "../domain/run.js";
-import { boolean, literals, nullable, nullableText, number, object, optional, optionalBoolean, optionalText, record, step, text, type Declarations } from "./command-declaration.js";
+import { array, boolean, literals, nullable, nullableText, number, object, optional, optionalBoolean, optionalText, record, step, text, type Declarations } from "./command-declaration.js";
 import * as phone from "./phone-commands.js";
 import { isSkillName } from "../domain/skills.js";
 import { startTitle } from "./task-commands.js";
@@ -77,8 +77,8 @@ export type ViewCommand =
   /** The two sizes that follow the user, in px, clamped to the range each one offers. */
   | { type: "view.set-reading-size"; size: number }
   | { type: "view.set-terminal-size"; size: number }
-  /** Narrows the activity lists to one project, or null for every project. */
-  | { type: "view.set-activity-project"; projectId: string | null }
+  /** Narrows the activity lists to the projects named, or none for every project. */
+  | { type: "view.set-activity-projects"; projectIds: string[] }
   | { type: "view.set-sidebar-open"; open: boolean }
   | { type: "view.set-session-panel-open"; open: boolean }
   /** Zen mode: the thread on screen and its composer, with the rest of the window hidden. Only a thread with messages can enter it. */
@@ -229,7 +229,7 @@ export const viewCommands = {
   "view.set-mono-font": { fields: { font: text }, at: "local", phone: setsFont },
   "view.set-reading-size": { fields: { size: number }, at: "local", phone: setsSize },
   "view.set-terminal-size": { fields: { size: number }, at: "local", phone: setsSize },
-  "view.set-activity-project": { fields: { projectId: nullableText }, at: "local" },
+  "view.set-activity-projects": { fields: { projectIds: array(text) }, at: "local" },
   "view.set-sidebar-open": { fields: { open: boolean }, at: "local" },
   "view.set-session-panel-open": { fields: { open: boolean }, at: "local" },
   "view.set-zen": { fields: { zen: boolean }, at: "local" },

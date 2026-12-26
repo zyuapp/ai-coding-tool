@@ -22,8 +22,8 @@ function orderSidebarProjects(projects: Project[], hosts?: ReadonlyMap<string, T
 /** What the sidebar draws with: which of its lists are folded open. */
 type SidebarPreferences = {
   sections: SidebarSections;
-  /** The one project the activity lists are narrowed to, or null for every project. */
-  activityProject: string | null;
+  /** The projects the activity lists are narrowed to, or none for every project. */
+  activityProjects: string[];
   /** The suggestions already starting, which wait on no one. */
   startingProposals: readonly string[];
 };
@@ -46,7 +46,7 @@ export function sidebarLists(
   const threadsByCoordinator = threadsOfCoordinators(orderedThreads);
   const ordered = orderSidebarProjects(projects.filter((project) => !project.unlisted), projectHosts);
   /** A project no longer listed narrows nothing, so a removed or unreachable one never empties the lists. */
-  const activityProject = preferences.activityProject !== null && ordered.some((project) => project.id === preferences.activityProject) ? preferences.activityProject : null;
+  const activityProjects = preferences.activityProjects.filter((id) => ordered.some((project) => project.id === id));
   /** The threads ranked by what wants the user. */
   const ranked = coordinationSections(visibleThreads, busy, blocked, preferences.startingProposals);
   /** What each row says waits on the user: a coordinator's for its threads as well as itself, and a thread drawn under one for itself. */
@@ -57,14 +57,14 @@ export function sidebarLists(
     const line = waitingLine(waitingOnUser(thread, led ? [] : threadsByCoordinator.get(thread.id) ?? [], preferences.startingProposals, led ? screening.get(leadIdOf(thread)!) : thread));
     if (line) waitingLines.set(thread.id, line);
   }
-  const activityThreads = activityProject ? projectActivity(ranked, visibleThreads, activityProject) : ranked;
+  const activityThreads = activityProjects.length ? projectActivity(ranked, visibleThreads, activityProjects) : ranked;
   return {
     projects: ordered,
     orderedThreads,
     threadsByCoordinator,
     waitingLines,
     activityThreads,
-    activityProject,
+    activityProjects,
     /** The threads ⌘1 through ⌘9 reach, in the order they are drawn. */
     threadSlots: slotThreadIds(preferences.sections, activityThreads, SLOT_COUNT),
   };

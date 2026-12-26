@@ -14,7 +14,7 @@ const links: ComputerLink[] = [
 
 async function dialog(filter = "linux") {
   let state = emptyWorkspaceState();
-  state.computers = { ...state.computers, name: "Mac", filter, paired: links.map((link) => ({ ...link, state: null })) };
+  state.computers = { ...state.computers, name: "Mac", picked: [filter], paired: links.map((link) => ({ ...link, state: null })) };
   state = reduce(state, { type: "project.open" }).state;
   const commands: WorkspaceInput[] = [];
   let send: (input: WorkspaceInput) => void = () => {};

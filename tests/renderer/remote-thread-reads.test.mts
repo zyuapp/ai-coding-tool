@@ -20,7 +20,7 @@ function fixture() {
   });
   const computer: PairedComputer = { id: "linux", name: "Linux", host: "linux.test", pairedAt: 1, status: "connected", error: null, state: remote };
   const state = workspace({ threads: [task("caller", { updatedAt: 10 })] });
-  state.computers = { ...state.computers, filter: "this", paired: [computer] };
+  state.computers = { ...state.computers, picked: ["this"], paired: [computer] };
   const queries: Array<{ id: string; query: ComputerThreadQuery }> = [];
   const host = {
     state: () => state,

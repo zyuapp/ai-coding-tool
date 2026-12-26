@@ -98,6 +98,9 @@ export function readViewPreferences(storage: KeyValueStorage): Partial<ViewPrefe
     const dismissedUsageWarnings = Array.isArray(value.dismissedUsageWarnings) ? value.dismissedUsageWarnings.filter((key): key is string => typeof key === "string" && key.length > 0 && key.length <= 256).slice(-MAX_DISMISSED_WARNINGS) : undefined;
     const discardedLeads = Array.isArray(value.discardedLeads) ? value.discardedLeads.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256).slice(-MAX_DISCARDED_LEADS) : undefined;
     const recentProjects = Array.isArray(value.recentProjects) ? [...new Set(value.recentProjects.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256))].slice(0, MAX_RECENT_PROJECTS) : undefined;
+    /** Builds that narrowed to one project saved it alone. */
+    const narrowed: unknown[] = Array.isArray(value.activityProjects) ? value.activityProjects : [value.activityProject];
+    const activityProjects = [...new Set(narrowed.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256))];
     const shortcuts = bindings(value.shortcuts);
     const groups = subagentGroups(value.subagentGroups);
     const folds = sidebarSections(value.sections);
@@ -123,7 +126,7 @@ export function readViewPreferences(storage: KeyValueStorage): Partial<ViewPrefe
       ...(typeof value.notifications === "boolean" ? { notifications: value.notifications } : {}),
       ...(typeof value.captureFocus === "boolean" ? { captureFocus: value.captureFocus } : {}),
       ...(typeof value.sidebarOpen === "boolean" ? { sidebarOpen: value.sidebarOpen } : {}),
-      ...(typeof value.activityProject === "string" && value.activityProject ? { activityProject: value.activityProject } : {}),
+      ...(activityProjects.length ? { activityProjects } : {}),
       ...(typeof value.simulatorDevice === "string" && value.simulatorDevice ? { simulatorDevice: value.simulatorDevice } : {}),
       ...(folds ? { sections: folds } : {}),
       ...(groups ? { subagentGroups: groups } : {}),
@@ -177,7 +180,7 @@ export function viewPreferences(state: WorkspaceState): ViewPreferences {
     browserTools: state.browserTools,
     notifications: state.notifications,
     sidebarOpen: state.sidebarOpen,
-    ...(state.activityProject ? { activityProject: state.activityProject } : {}),
+    ...(state.activityProjects.length ? { activityProjects: state.activityProjects } : {}),
     ...(state.simulatorDevice ? { simulatorDevice: state.simulatorDevice } : {}),
     sections: state.sections,
     subagentGroups: state.subagentGroups,
@@ -213,7 +216,7 @@ export function viewPreferenceState(preferences: ViewPreferences) {
     browserTools: preferences.browserTools ?? true,
     notifications: preferences.notifications ?? true,
     sidebarOpen: preferences.sidebarOpen,
-    activityProject: preferences.activityProject ?? null,
+    activityProjects: preferences.activityProjects ?? [],
     simulatorDevice: preferences.simulatorDevice ?? null,
     sections: preferences.sections ?? OPEN_SIDEBAR_SECTIONS,
     subagentGroups: preferences.subagentGroups ?? OPEN_SUBAGENT_GROUPS,

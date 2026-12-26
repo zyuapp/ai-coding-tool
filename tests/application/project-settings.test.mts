@@ -11,8 +11,8 @@ function paired(id: string, name: string, remote: WorkspaceState, status: Comput
   return { id, name, host: `${id}.tail.ts.net`, status, error: null, pairedAt: 1, state: remote };
 }
 
-function withComputers(state: WorkspaceState, computers: PairedComputer[], filter: WorkspaceState["computers"]["filter"] = "all"): WorkspaceState {
-  return { ...state, computers: { ...state.computers, name: "This Mac", paired: computers, filter } };
+function withComputers(state: WorkspaceState, computers: PairedComputer[], picked: string[] = []): WorkspaceState {
+  return { ...state, computers: { ...state.computers, name: "This Mac", paired: computers, picked } };
 }
 
 const summary = (state: WorkspaceState) => projectSettingsRows(state).map((row) => [row.project.id, row.host?.name ?? null, row.threads]);
@@ -57,10 +57,10 @@ test("a project opened only to start a thread is not listed, here or on a paired
 test("the sidebar's computer filter narrows nothing on the Projects page", () => {
   const computers = [paired("linux", "linux-box", workspace({ projects: [{ id: "ml", root: "/linux/ml" }] }))];
   const base = workspace({ projects: [{ id: "web", root: "/work/web" }] });
-  for (const filter of ["all", "this", "linux"] as const) {
-    assert.deepEqual(summary(withComputers(base, computers, filter)), [["web", null, 0], ["ml", "linux-box", 0]], filter);
+  for (const picked of [[], ["this"], ["linux"]]) {
+    assert.deepEqual(summary(withComputers(base, computers, picked)), [["web", null, 0], ["ml", "linux-box", 0]], picked.join());
   }
-  const view = deriveView(withComputers(base, computers, "linux"));
+  const view = deriveView(withComputers(base, computers, ["linux"]));
   assert.deepEqual(view.projectSettings.map((row) => row.project.id), ["web", "ml"], "the view carries the unfiltered rows");
 });
 

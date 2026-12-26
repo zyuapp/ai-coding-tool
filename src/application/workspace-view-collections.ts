@@ -1,7 +1,7 @@
 import type { AutomationView } from "../domain/automation.js";
 import type { Thread } from "../domain/thread.js";
 import type { Worktree } from "../domain/worktree.js";
-import { remoteCollections } from "./computers.js";
+import { remoteCollections, showsThisComputer } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import type { Project } from "../domain/project.js";
 import { orderProjects } from "./project-order.js";
@@ -136,7 +136,7 @@ function createViewCollections() {
 
   /** The paired computers' threads, gathered once per change to any of them. */
   const remote = selector(
-    (state) => [state.computers.paired, state.computers.filter],
+    (state) => [state.computers.paired, state.computers.picked],
     (state) => remoteCollections(state.computers),
   );
 
@@ -157,11 +157,10 @@ function createViewCollections() {
 
   /** The sidebar draws every computer's threads together, filed under every computer's folders. */
   const sidebar = selector(
-    (state) => [threadLists(state).visibleThreads, state.projects, everyRanked(state), everyBlocked(state), remote(state), state.computers.filter, state.activityProject, state.sections, state.startingProposals],
+    (state) => [threadLists(state).visibleThreads, state.projects, everyRanked(state), everyBlocked(state), remote(state), state.computers.picked, state.activityProjects, state.sections, state.startingProposals],
     (state) => {
       const others = remote(state);
-      /** A filter naming one paired computer leaves this computer's own out. */
-      const own = state.computers.filter === "all" || state.computers.filter === "this";
+      const own = showsThisComputer(state.computers);
       const projects = others.projects.length ? [...(own ? state.projects : []), ...others.projects] : own ? state.projects : [];
       const visible = own ? threadLists(state).visibleThreads : [];
       const threads = others.threads.length ? [...visible, ...others.threads] : visible;

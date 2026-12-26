@@ -28,7 +28,7 @@ const leadIn = (state: WorkspaceState) => required(state.threads.find((thread) =
 /** What the user is shown as theirs: the Needs-you card, the thread's card, and the sidebar's lines. */
 function shown(state: WorkspaceState) {
   const { coordination } = deriveView({ ...state, currentId: "lead" });
-  const lines = sidebarLists({ sections: {} as never, activityProject: null, startingProposals: [] }, [], state.threads, new Set(), new Set()).waitingLines;
+  const lines = sidebarLists({ sections: {} as never, activityProjects: [], startingProposals: [] }, [], state.threads, new Set(), new Set()).waitingLines;
   return { decisions: coordination.decisions.length, status: coordination.members[0]?.status, lines: [...lines.keys()] };
 }
 

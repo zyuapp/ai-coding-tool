@@ -58,7 +58,7 @@ const CONFIG: Config = {
   unsent: [
     "task.send.attachments", "task.send.annotations", "task.send.files", "task.send.model", "task.send.engine", "task.send.effort", "task.send.role", "task.send.coordinatorId",
     "task.send.brief", "task.send.title", "task.send.from", "task.send.sender", "task.send.lead", "task.send.memory", "task.send.typed", "task.send.policy", "task.send.fastMode", "task.send.branch", "attachments.send.start",
-    "task.set-role.sender", "decision.answer.from", "decision.answer.sender", "task.move-worktree.afterRun", "task.move-worktree.sender", "task.move-worktree.then",
+    "task.set-role.sender", "decision.answer.from", "decision.answer.sender", "task.move-worktree.afterRun", "task.move-worktree.sender", "task.move-worktree.then", "task.dismiss-all.projectIds",
     "project.add.computerId", "app.update.computerId", "app.cancel-update.computerId",
     "engine.update.computerId", "worktree.delete.taskId", "worktree.delete.root", "usage.read.everywhere", "OutgoingAttachment.path", "OutgoingAttachment.context",
   ],

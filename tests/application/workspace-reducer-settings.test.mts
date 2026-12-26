@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { reduce } from "../../src/application/workspace-reducer.ts";
 import { readViewPreferences, VIEW_PREFERENCES_KEY } from "../../src/application/view-preferences.ts";
+import { loadViewPreferences } from "../../src/host/view-preferences-store.ts";
 import { workspace, preferences, effectAt, run, task } from "./workspace-reducer-fixtures.mts";
 import type { ComputerUsePermissions } from "../../src/domain/computer-use.ts";
 import type { PlanUsage } from "../../src/domain/plan-usage.ts";
@@ -245,6 +246,14 @@ test("picked projects lead a recent list of five that persists and restores", ()
   const storage = new Map<string, string>([[VIEW_PREFERENCES_KEY, JSON.stringify(saved)]]);
   const read = readViewPreferences({ getItem: (key) => storage.get(key) ?? null, setItem: () => {} });
   assert.deepEqual(reduce(workspace(), { type: "preferences.loaded", preferences: { ...saved, ...read } }).state.recentProjects, ["c", "f", "e", "d", "b"]);
+});
+
+test("the projects narrowed to come back after a restart, and so does the one an older build saved alone", () => {
+  const read = (stored: object) => loadViewPreferences({ getItem: () => JSON.stringify(stored), setItem: () => {} });
+  const picked = reduce(workspace(), { type: "view.set-activity-projects", projectIds: ["web", "api"] });
+  const restored = reduce(workspace(), { type: "preferences.loaded", preferences: read(effectAt(picked, "persist-preferences").preferences) });
+  assert.deepEqual(restored.state.activityProjects, ["web", "api"]);
+  assert.deepEqual(read({ activityProject: "web" }).activityProjects, ["web"]);
 });
 
 test("a stored recent list drops what it cannot read and keeps five", () => {

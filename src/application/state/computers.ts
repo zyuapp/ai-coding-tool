@@ -18,7 +18,8 @@ export type ComputersState = {
   active: string | null;
   /** The paired computer that was on screen when its line dropped, put back once it is up again unless the window has moved on. */
   dropped: string | null;
-  filter: ComputerFilter;
+  /** The computers the sidebar is narrowed to. Older builds read a text `filter` from this state, so that name stays unused. */
+  picked: ComputerFilter;
   /**
    * Coordinators gone from here, cleared from the archive or outliving their time in it, whose threads
    * on paired computers are let go once each computer says it still holds one. Kept between launches,
@@ -30,7 +31,7 @@ export type ComputersState = {
 /** How many coordinators gone from here are remembered for threads elsewhere that may still work under them. */
 export const MAX_DISCARDED_LEADS = 50;
 
-export const NO_COMPUTERS: ComputersState = { name: "", found: [], searching: false, searchError: null, paired: [], pairing: null, active: null, dropped: null, filter: "all", discardedLeads: [] };
+export const NO_COMPUTERS: ComputersState = { name: "", found: [], searching: false, searchError: null, paired: [], pairing: null, active: null, dropped: null, picked: [], discardedLeads: [] };
 
 export type ComputersSliceState = {
   /** The computers this one is paired with, each mirrored here as it changes there. Session-only. */
@@ -39,6 +40,16 @@ export type ComputersSliceState = {
 
 export function initialComputersState(): ComputersSliceState {
   return { computers: NO_COMPUTERS };
+}
+
+/**
+ * `picked` as far as it still names computers, in the order the menu lists them. Naming every
+ * computer is naming none, so one paired later is listed too.
+ */
+export function settledFilter(picked: ComputerFilter, paired: readonly Pick<ComputerLink, "id">[]): ComputerFilter {
+  const known = ["this", ...paired.map((computer) => computer.id)].filter((id) => picked.includes(id));
+  if (known.length > paired.length) return [];
+  return known.length === picked.length && known.every((id, index) => id === picked[index]) ? picked : known;
 }
 
 /** The paired computer whose thread is on screen, while its line is up. One whose line is down shows nothing and takes nothing. */

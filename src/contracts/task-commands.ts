@@ -90,8 +90,8 @@ export type TaskCommand =
   /** Brings a snoozed thread back before its time. */
   | { type: "task.unsnooze"; taskId: string }
   /** Dismisses Priority in the sidebar's computer filter. Forwarded requests stop at the receiving computer. */
-  /** `projectId` narrows it to one project's threads, as a narrowed Priority shows them. */
-  | { type: "task.dismiss-all"; localOnly?: boolean; projectId?: string }
+  /** `projectId` narrows it to one project's threads, or `projectIds` to several projects', as a narrowed Priority shows them. */
+  | { type: "task.dismiss-all"; localOnly?: boolean; projectId?: string; projectIds?: string[] }
   /** Marks every thread read in the sidebar's computer filter. Forwarded requests stop at the receiving computer. */
   | { type: "task.read-all"; localOnly?: boolean }
   | { type: "task.move"; taskId: string; target: TaskDropTarget }
@@ -240,7 +240,8 @@ const starts: phone.PhoneRule = (command) => (command.projectId === undefined ||
   && (command.worktreeId === undefined || phone.isString(command.worktreeId));
 
 const dismissesAll: phone.PhoneRule = (command) => (command.localOnly === undefined || typeof command.localOnly === "boolean")
-  && (command.projectId === undefined || phone.isString(command.projectId));
+  && (command.projectId === undefined || phone.isString(command.projectId))
+  && command.projectIds === undefined;
 
 /** A phone lists this computer's threads, so what it does to all of them says to stop here. */
 const staysHere: phone.PhoneRule = (command) => command.localOnly === true;
@@ -376,7 +377,7 @@ export const taskCommands = {
   "task.snooze": { fields: { taskId: text, hours: isSnoozeHours }, at: "thread", phone: snoozes },
   "task.unsnooze": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   /** The reducer itself carries this to the computers shown in the sidebar. */
-  "task.dismiss-all": { fields: { localOnly: optionalBoolean, projectId: optionalText }, at: "local", phone: dismissesAll },
+  "task.dismiss-all": { fields: { localOnly: optionalBoolean, projectId: optionalText, projectIds: optional(array(text)) }, at: "local", phone: dismissesAll },
   "task.read-all": { fields: { localOnly: optionalBoolean }, at: "local", phone: staysHere },
   "task.move": { fields: { taskId: text, target: dropTarget }, at: "thread" },
   "task.fork": { fields: { taskId: optionalText, worktree: optionalBoolean, title: optional(startTitle) }, at: "thread", phone: forks },

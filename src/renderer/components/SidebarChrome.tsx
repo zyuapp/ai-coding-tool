@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LuMonitor as Monitor, LuMonitorOff as MonitorOff, LuSquarePen as SquarePen } from "react-icons/lu";
 import { awayStatus, type ComputerFilter, type ComputerLink } from "../../domain/computers";
+import { toggled } from "../../domain/sidebar";
 import { useDismissibleLayer } from "../focus";
 import { IconButton } from "../ui/Button";
 import { MenuList, type MenuItem } from "./PopoverMenu";
@@ -21,8 +22,8 @@ type ComputerSwitchProps = {
 const COMPUTER_MENU = "sidebar:computers";
 
 /**
- * Which computers' threads the lists below draw: every one, this one, or one paired computer. A
- * header button the size of its neighbours, pressed while the lists are narrowed to one computer.
+ * Which computers' threads the lists below draw: every one, or those ticked. A header button the
+ * size of its neighbours, pressed while the lists are narrowed.
  */
 function ComputerSwitch({ links, name, filter, onSetFilter, openMenu, onSetOpenMenu }: ComputerSwitchProps) {
   const open = openMenu === COMPUTER_MENU;
@@ -30,33 +31,40 @@ function ComputerSwitch({ links, name, filter, onSetFilter, openMenu, onSetOpenM
   const trigger = useRef<HTMLButtonElement>(null);
   useDismissibleLayer(open, [root], () => onSetOpenMenu(null), trigger);
   /** A computer that is not connected says whether it is being dialled again or waiting to be. */
-  const choices: Array<{ filter: ComputerFilter; label: string; away?: string }> = [
-    { filter: "all", label: "All" },
-    { filter: "this", label: name || "This computer" },
-    ...links.map((link) => ({ filter: link.id, label: link.name, ...(link.status !== "connected" ? { away: awayStatus(link.status) } : {}) })),
+  const choices: Array<{ id: string; label: string; away?: string }> = [
+    { id: "this", label: name || "This computer" },
+    ...links.map((link) => ({ id: link.id, label: link.name, ...(link.status !== "connected" ? { away: awayStatus(link.status) } : {}) })),
   ];
-  const selected = choices.find((choice) => choice.filter === filter) ?? choices[0]!;
-  const narrowed = selected.filter !== "all";
-  const Screen = selected.away ? MonitorOff : Monitor;
-  /** Computers out of reach while the lists draw from more than the one picked, which the trigger flags. */
-  const away = narrowed ? [] : choices.filter((choice) => choice.away);
-  const awayTip = away.map((choice) => `${choice.label} ${choice.away}`).join(" · ");
-  const tip = !narrowed ? ["Computers", awayTip].filter(Boolean).join(" · ") : selected.filter === "this" ? `Only ${name || "this computer"}` : `Only ${selected.label}${selected.away ? ` (${selected.away})` : ""}`;
-  const entries: MenuItem[] = choices.map((choice) => ({
-    label: choice.label,
-    checked: filter === choice.filter,
-    className: choice.away ? "offline" : undefined,
-    detail: choice.away && `${choice.away[0]!.toUpperCase()}${choice.away.slice(1)}`,
-    onSelect: () => onSetFilter(choice.filter),
-  }));
+  const picked = choices.filter((choice) => filter.includes(choice.id));
+  const narrowed = picked.length > 0;
+  const listed = narrowed ? picked : choices;
+  const away = listed.filter((choice) => choice.away);
+  /** With every computer picked out of reach the whole button says so; with only some, a dot on it does. */
+  const offline = narrowed && away.length === picked.length;
+  const someAway = away.length > 0 && !offline;
+  const Screen = offline ? MonitorOff : Monitor;
+  const tip = narrowed
+    ? `Only ${picked.map((choice) => `${choice.id === "this" ? name || "this computer" : choice.label}${choice.away ? ` (${choice.away})` : ""}`).join(", ")}`
+    : ["Computers", ...away.map((choice) => `${choice.label} ${choice.away}`)].join(" · ");
+  const entries: MenuItem[] = [
+    { label: "All", checked: !narrowed, onSelect: () => onSetFilter([]) },
+    ...choices.map((choice) => ({
+      label: choice.label,
+      checked: filter.includes(choice.id),
+      staysOpen: true,
+      className: choice.away ? "offline" : undefined,
+      detail: choice.away && `${choice.away[0]!.toUpperCase()}${choice.away.slice(1)}`,
+      onSelect: () => onSetFilter(toggled(filter, choice.id)),
+    })),
+  ];
   return (
     <div ref={root} className="computer-switch" data-popover-menu onBlur={(event) => {
       if (open && !event.currentTarget.contains(event.relatedTarget)) onSetOpenMenu(null);
     }}>
       <IconButton
         ref={trigger}
-        className={`computer-switch-trigger${narrowed ? " active" : ""}${selected.away ? " offline" : ""}${away.length ? " some-away" : ""}`}
-        label={away.length ? `Computers, ${away.length} offline` : "Computers"}
+        className={`computer-switch-trigger${narrowed ? " active" : ""}${offline ? " offline" : ""}${someAway ? " some-away" : ""}`}
+        label={someAway ? `Computers, ${away.length} offline` : "Computers"}
         tip={tip}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -68,7 +76,7 @@ function ComputerSwitch({ links, name, filter, onSetFilter, openMenu, onSetOpenM
         }}
       >
         <Screen size={16} aria-hidden="true" />
-        {narrowed && <span className="computer-switch-name">{selected.label}</span>}
+        {narrowed && <span className="computer-switch-name">{picked.length === 1 ? picked[0]!.label : `${picked.length} computers`}</span>}
       </IconButton>
       {open && <MenuList entries={entries} onClose={() => onSetOpenMenu(null)} className="computer-switch-menu" />}
     </div>

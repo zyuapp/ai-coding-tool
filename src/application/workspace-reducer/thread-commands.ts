@@ -14,7 +14,7 @@ import { draftChoiceIn, draftRoleIn, freshDraftIn, landed, navigationOf, offThre
 import type { WorkspaceEffect, WorkspaceInput } from "./types.js";
 import type { AppCommand } from "../../contracts/commands.js";
 import { composerOf, focusComposerIn } from "../composer-drafts.js";
-import { computerOfThread, shownComputers } from "../computers.js";
+import { computerOfThread, shownComputers, showsThisComputer } from "../computers.js";
 import type { PairedComputer } from "../state/computers.js";
 import { REMOTE_UNSUPPORTED, supportsComputerCommand } from "../../contracts/computer-capabilities.js";
 import { coordinatorRoster, dismissedWith, ownCoordinationSections, projectActivity } from "../coordination.js";
@@ -62,23 +62,23 @@ function labelThread(taskId: string, title: string): WorkspaceEffect {
 }
 
 /**
- * Priority as the sidebar draws it, narrowed to one project when `projectId` names one. A side chat
+ * Priority as the sidebar draws it, narrowed to `projectIds` when it names any. A side chat
  * has no row of its own, so it is not one of them. A coordinator here stands for its threads on paired
  * computers too, read as their computer last said, as the sidebar ranks it.
  */
-function priorityThreads(state: WorkspaceState, projectId?: string): Thread[] {
+function priorityThreads(state: WorkspaceState, projectIds: readonly string[]): Thread[] {
   const { sections, threads } = ownCoordinationSections(state, threadLists(state).visibleThreads, threadActivity(state), shownComputers(state.computers));
-  return projectId ? projectActivity(sections, threads, projectId).priority : sections.priority;
+  return projectIds.length ? projectActivity(sections, threads, projectIds).priority : sections.priority;
 }
 
 /**
  * The rows of Priority Dismiss all files away, by the rule each row's own Dismiss follows, a
  * coordinator's read with every thread under it, here or on a paired computer.
  */
-function dismissablePriority(state: WorkspaceState, projectId?: string): Thread[] {
+function dismissablePriority(state: WorkspaceState, projectIds: readonly string[]): Thread[] {
   const here = threadActivity(state);
   const shown = shownComputers(state.computers);
-  return priorityThreads(state, projectId).filter((row) => coordinatorRoster(state, row, here, shown).dismissable);
+  return priorityThreads(state, projectIds).filter((row) => coordinatorRoster(state, row, here, shown).dismissable);
 }
 
 /**
@@ -114,42 +114,47 @@ function dismissElsewhere(state: WorkspaceState, rows: ReadonlySet<string>): { e
 /** The row Priority moves on to once this one leaves it: the one below, or the one above when it was last. */
 function priorityNeighbour(state: WorkspaceState, taskId: string): string | undefined {
   /** Only a project of this computer's narrows its rows; a filter the sidebar ignores is ignored here too. */
-  const narrowed = state.activityProject !== null && state.projects.some((project) => project.id === state.activityProject && !project.unlisted);
-  const priority = priorityThreads(state, narrowed ? state.activityProject! : undefined);
+  const narrowed = state.projects.some((project) => !project.unlisted && state.activityProjects.includes(project.id));
+  const priority = priorityThreads(state, narrowed ? state.activityProjects : []);
   const index = priority.findIndex((thread) => thread.id === taskId);
   if (index === -1) return undefined;
   return (priority[index + 1] ?? priority[index - 1])?.id;
 }
 
 /**
- * Dismisses the listed computers' Priority, or only one project's rows of it; each host owns its
- * changes and reports them back.
+ * Dismisses the listed computers' Priority, or only the rows of the projects named; each host owns its
+ * changes and reports them back. A host is asked one project at a time, which every build that can
+ * narrow the command understands.
  */
-function dismissPriority(state: WorkspaceState, localOnly = false, projectId?: string): ThreadStep {
-  const own = localOnly || state.computers.filter === "all" || state.computers.filter === "this";
+function dismissPriority(state: WorkspaceState, localOnly: boolean, projectIds: readonly string[]): ThreadStep {
+  const own = localOnly || showsThisComputer(state.computers);
   /** A coordinator in Priority is there for its threads too, so filing it away files them with it. */
-  const rows = new Set(own ? dismissablePriority(state, projectId).map((thread) => thread.id) : []);
+  const rows = new Set(own ? dismissablePriority(state, projectIds).map((thread) => thread.id) : []);
   const dotted = dismissedWith(state.threads, rows, threadActivity(state).blocked);
   const filed: ThreadStep = dotted.size ? { edits: [dismissedIn(threadsOf(state), dotted)] } : {};
   if (localOnly) return filed;
   const { effects, errors } = dismissElsewhere(state, rows);
   for (const computer of shownComputers(state.computers)) {
-    if (computer.status !== "connected" || !computer.state || !dismissablePriority(computer.state, projectId).length) continue;
-    const scoped: AppCommand = { type: "task.dismiss-all", localOnly: true, ...(projectId ? { projectId } : {}) };
-    /** Older hosts already dismiss only their own threads and do not know the scope field, but nothing narrower holds without the project. */
-    const command: AppCommand = projectId || supportsComputerCommand(computer.capabilities, scoped) ? scoped : { type: "task.dismiss-all" };
-    if (!supportsComputerCommand(computer.capabilities, command)) {
-      errors.push(`${computer.name}: ${REMOTE_UNSUPPORTED}`);
-      continue;
+    const { state: remote } = computer;
+    if (computer.status !== "connected" || !remote) continue;
+    for (const projectId of projectIds.length ? projectIds : [undefined]) {
+      if (!dismissablePriority(remote, projectId ? [projectId] : []).length) continue;
+      const scoped: AppCommand = { type: "task.dismiss-all", localOnly: true, ...(projectId ? { projectId } : {}) };
+      /** Older hosts already dismiss only their own threads and do not know the scope field, but nothing narrower holds without the project. */
+      const command: AppCommand = projectId || supportsComputerCommand(computer.capabilities, scoped) ? scoped : { type: "task.dismiss-all" };
+      if (!supportsComputerCommand(computer.capabilities, command)) {
+        errors.push(`${computer.name}: ${REMOTE_UNSUPPORTED}`);
+        break;
+      }
+      effects.push({ type: "computer.forward", id: computer.id, inputs: [command] });
     }
-    effects.push({ type: "computer.forward", id: computer.id, inputs: [command] });
   }
   return { ...filed, effects, ...(errors.length ? { refusal: errors.join("\n") } : {}) };
 }
 
 /** Marks the listed computers' threads read; each host owns its changes and reports them back. */
 function readAll(state: WorkspaceState, localOnly = false): ThreadStep {
-  const own = localOnly || state.computers.filter === "all" || state.computers.filter === "this";
+  const own = localOnly || showsThisComputer(state.computers);
   const read: ThreadStep = own ? { edits: [allReadIn(threadsOf(state))] } : {};
   if (localOnly) return read;
   const command: AppCommand = { type: "task.read-all", localOnly: true };
@@ -250,7 +255,7 @@ export function reduceThreadCommands(state: WorkspaceState, input: ThreadCommand
       return input.taskId ? pinThread(state, input.taskId, input.pinned) : {};
 
     case "task.snooze": {
-      if (!isSnoozeHours(input.hours) || !priorityThreads(state).some((thread) => thread.id === input.taskId)) return {};
+      if (!isSnoozeHours(input.hours) || !priorityThreads(state, []).some((thread) => thread.id === input.taskId)) return {};
       const snoozedUntil = now() + input.hours * 60 * 60 * 1000;
       return { edits: [editThread(threadsOf<ThreadCore>(state), input.taskId, () => ({ snoozedUntil }))], closesMenu: true };
     }
@@ -273,7 +278,7 @@ export function reduceThreadCommands(state: WorkspaceState, input: ThreadCommand
       return input.taskId ? dismissThread(state, input.taskId) : {};
 
     case "task.dismiss-all":
-      return dismissPriority(state, input.localOnly, input.projectId);
+      return dismissPriority(state, input.localOnly ?? false, input.projectIds ?? (input.projectId ? [input.projectId] : []));
 
     case "task.read-all":
       return readAll(state, input.localOnly);

@@ -11,3 +11,8 @@ export const OPEN_SIDEBAR_SECTIONS: SidebarSections = { pinned: true, priority: 
 export function isSidebarSection(value: unknown): value is SidebarSection {
   return SIDEBAR_SECTIONS.includes(value as SidebarSection);
 }
+
+/** What a list is narrowed to once `id` is ticked, or unticked if it was. */
+export function toggled(picked: readonly string[], id: string): string[] {
+  return picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id];
+}

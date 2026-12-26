@@ -35,8 +35,8 @@ export function Sidebar({ workspace, open, settingsVisible, onOpenSettings }: {
       computerName={workspace.computerName}
       computerFilter={workspace.computerFilter}
       onSetComputerFilter={workspace.actions.setComputerFilter}
-      activityProject={workspace.activityProject}
-      onSetActivityProject={workspace.actions.setActivityProject}
+      activityProjects={workspace.activityProjects}
+      onSetActivityProjects={workspace.actions.setActivityProjects}
       sections={workspace.sections}
       openMenu={workspace.openMenu}
       settingsOpen={settingsVisible}

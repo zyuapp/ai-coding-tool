@@ -3,7 +3,7 @@ import type { ThreadNotice } from "../contracts/ipc.js";
 import { MAX_COMPUTER_NAME, type ComputerLink, type DiscoveredComputer } from "../domain/computers.js";
 import { isCoordinator, remoteLeadOf } from "../domain/coordination.js";
 import type { SentDraft } from "./computers.js";
-import type { ComputersSliceState, PairedComputer } from "./state/computers.js";
+import { settledFilter, type ComputersSliceState, type PairedComputer } from "./state/computers.js";
 import { composerOf, sentElsewhereIn } from "./composer-drafts.js";
 import type { SliceTransition } from "./workspace-reducer/slice.js";
 import { announcedNotice } from "./notices.js";
@@ -117,8 +117,8 @@ export function reduceComputers(state: WorkspaceState, input: ComputerInput): Co
     case "computers.forget": {
       const active = computers.active === input.id ? null : computers.active;
       const dropped = computers.dropped === input.id ? null : computers.dropped;
-      const filter = computers.filter === input.id ? "all" : computers.filter;
-      return withComputers(state, { active, dropped, filter }, [{ type: "computer.forget", id: input.id }]);
+      const picked = settledFilter(computers.picked, computers.paired.filter((computer) => computer.id !== input.id));
+      return withComputers(state, { active, dropped, picked }, [{ type: "computer.forget", id: input.id }]);
     }
     case "computers.reconnect":
       return { effects: [input.id === undefined ? { type: "computer.reconnect" } : { type: "computer.reconnect", id: input.id }] };
@@ -134,7 +134,7 @@ export function reduceComputers(state: WorkspaceState, input: ComputerInput): Co
       return withComputers(state, { paired }, [{ type: "computer.label", id: input.id, name }]);
     }
     case "computers.filter":
-      return withComputers(state, { filter: input.filter });
+      return withComputers(state, { picked: settledFilter(input.computers, computers.paired) });
     case "computers.forwarded":
       return { edits: [sentElsewhereIn(composerOf(state), input.draft)] };
     case "computers.answered":
@@ -144,8 +144,8 @@ export function reduceComputers(state: WorkspaceState, input: ComputerInput): Co
       /** A pairing that now shows up as a link is done; one that went away, or whose line dropped, takes the screen with it. */
       const pairing = computers.pairing && paired.some((computer) => computer.host === computers.pairing?.host) ? null : computers.pairing;
       const { active, dropped } = onScreen(computers, paired);
-      const filter = computers.filter === "all" || computers.filter === "this" || paired.some((computer) => computer.id === computers.filter) ? computers.filter : "all";
-      return withComputers(state, { name: input.name, paired, pairing, active, dropped, filter }, lookingAgain(state, paired, active));
+      const picked = settledFilter(computers.picked, paired);
+      return withComputers(state, { name: input.name, paired, pairing, active, dropped, picked }, lookingAgain(state, paired, active));
     }
     case "computer.state": {
       const computer = computers.paired.find((item) => item.id === input.id);

@@ -15,14 +15,14 @@ import { task } from "./workspace-reducer-fixtures.mts";
 
 function workspace() {
   const state = emptyWorkspaceState();
-  state.computers = { ...state.computers, name: "Mac", filter: "linux", active: "linux", paired: [{ id: "linux", name: "Linux", host: "linux", pairedAt: 1, status: "connected", error: null, state: emptyWorkspaceState() }] };
+  state.computers = { ...state.computers, name: "Mac", picked: ["linux"], active: "linux", paired: [{ id: "linux", name: "Linux", host: "linux", pairedAt: 1, status: "connected", error: null, state: emptyWorkspaceState() }] };
   return state;
 }
 
 test("opening a local project uses the native picker unless a connected computer needs a device choice", () => {
-  for (const filter of ["all", "this"]) {
+  for (const picked of [[], ["this"], ["this", "linux"]]) {
     const state = emptyWorkspaceState();
-    state.computers = { ...state.computers, filter };
+    state.computers = { ...state.computers, picked };
     assert.deepEqual(reduce(state, { type: "project.open" }).effects, [{ type: "pick-project" }]);
     for (const status of ["offline", "connecting", "connected"] as const) {
       state.computers.paired = [{ ...workspace().computers.paired[0]!, status }];
@@ -46,6 +46,13 @@ test("a filter naming a paired computer opens the dialog even when that computer
     assert.deepEqual(opened.effects, []);
     assert.equal(opened.state.projectAdd?.computerId, "linux");
   }
+});
+
+test("with several paired computers picked, the dialog opens on one that is up", () => {
+  const state = workspace();
+  const linux = state.computers.paired[0]!;
+  state.computers = { ...state.computers, picked: ["linux", "studio"], paired: [{ ...linux, status: "offline" }, { ...linux, id: "studio", name: "Studio" }] };
+  assert.equal(reduce(state, { type: "project.open" }).state.projectAdd?.computerId, "studio");
 });
 
 test("the view shows the filtered device, and explicit path commands route even with no projects", () => {

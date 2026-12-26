@@ -47,9 +47,9 @@ export type ProjectSidebarProps = {
   computerName: string;
   computerFilter: ComputerFilter;
   onSetComputerFilter: (filter: ComputerFilter) => void;
-  /** The one project the activity lists are narrowed to, or null for every project. */
-  activityProject: string | null;
-  onSetActivityProject: (projectId: string | null) => void;
+  /** The projects the activity lists are narrowed to, or none for every project. */
+  activityProjects: string[];
+  onSetActivityProjects: (projectIds: string[]) => void;
   sections: SidebarSections;
   openMenu: string | null;
   settingsOpen: boolean;
@@ -64,8 +64,8 @@ export type ProjectSidebarProps = {
   onSetPinned: (threadId: string, pinned: boolean) => void;
   onSnoozeThread: (threadId: string, hours: SnoozeHours) => void;
   onUnsnoozeThread: (threadId: string) => void;
-  /** Takes the dot off every thread in Priority, or only off those in `projectId`. */
-  onDismissAll: (projectId: string | null) => void;
+  /** Takes the dot off every thread in Priority, or only off those in the projects named. */
+  onDismissAll: (projectIds: string[]) => void;
   onRenameThread: (threadId: string, title: string) => void;
   onMoveThread: (threadId: string, target: ThreadDropTarget) => void;
   /** Copies the thread into a new one beside it, with a checkout of its own when `worktree`. */
@@ -95,7 +95,7 @@ export const ProjectSidebar = memo(function ProjectSidebar({
   projectHosts,
   computerLinks, computerName,
   computerFilter, onSetComputerFilter,
-  activityProject, onSetActivityProject,
+  activityProjects, onSetActivityProjects,
   sections,
   openMenu,
   settingsOpen,
@@ -119,7 +119,9 @@ export const ProjectSidebar = memo(function ProjectSidebar({
   onDownloadUpdate,
   onInstallUpdate,
 }: ProjectSidebarProps) {
-  const selectedComputer = computerLinks.find((link) => link.id === computerFilter);
+  const pickedLinks = computerLinks.filter((link) => computerFilter.includes(link.id));
+  const unreachable = pickedLinks.length > 0 && pickedLinks.length === computerFilter.length && pickedLinks.every((link) => link.status !== "connected");
+  const emptyOn = computerFilter.length > 1 ? "These computers have" : `${pickedLinks[0]?.name ?? (computerName || "This computer")} has`;
   const list = useRef<HTMLElement>(null);
   const activityRow = useThreadRows({
     projects,
@@ -165,9 +167,9 @@ export const ProjectSidebar = memo(function ProjectSidebar({
 
       <div className="sidebar-scroll">
         {projects.length === 0 && <div className="sidebar-project-empty">
-          {selectedComputer && selectedComputer.status !== "connected"
-            ? <><p role="alert">{offlineMessage(selectedComputer)}</p><Button variant="soft" className="sidebar-empty-action" onClick={() => onSetComputerFilter("all")}>Show all computers</Button></>
-            : <><p>{computerFilter === "all" ? "No projects yet" : `${selectedComputer?.name ?? (computerName || "This computer")} has no projects yet`}</p><Button variant="soft" className="sidebar-empty-action" icon={<Plus size={14} aria-hidden="true" />} onClick={onOpenFolder}>Add project</Button></>}
+          {unreachable
+            ? <><p role="alert">{pickedLinks.map(offlineMessage).join(" ")}</p><Button variant="soft" className="sidebar-empty-action" onClick={() => onSetComputerFilter([])}>Show all computers</Button></>
+            : <><p>{computerFilter.length ? `${emptyOn} no projects yet` : "No projects yet"}</p><Button variant="soft" className="sidebar-empty-action" icon={<Plus size={14} aria-hidden="true" />} onClick={onOpenFolder}>Add project</Button></>}
         </div>}
         <SidebarActivity
           activityThreads={activityThreads}
@@ -175,9 +177,9 @@ export const ProjectSidebar = memo(function ProjectSidebar({
           blockedThreadIds={blockedThreadIds}
           threadsByCoordinator={sidebarCoordination.threadsByCoordinator}
           onSetSectionOpen={onSetSectionOpen}
-          onDismissAll={() => onDismissAll(activityProject)}
+          onDismissAll={() => onDismissAll(activityProjects)}
           renderRow={activityRow}
-          projectFilter={{ projects, projectHosts, project: activityProject, onSetProject: onSetActivityProject, openMenu, onSetOpenMenu }}
+          projectFilter={{ projects, projectHosts, picked: activityProjects, onSetPicked: onSetActivityProjects, openMenu, onSetOpenMenu }}
         />
       </div>
       <SidebarFooter settingsOpen={settingsOpen} onOpenSettings={onOpenSettings} update={appUpdate} onDownloadUpdate={onDownloadUpdate} onInstallUpdate={onInstallUpdate} />

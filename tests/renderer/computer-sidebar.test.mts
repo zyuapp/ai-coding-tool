@@ -30,7 +30,7 @@ test("remote worktree marks keep their names and colors across filters and host 
   const view = await mount(renderProjectSidebar({}));
   try {
     for (const active of [null, "linux"]) for (const filter of ["all", "this", "linux"] as const) {
-      const projected = deriveView({ ...state, computers: { ...state.computers, active, filter } });
+      const projected = deriveView({ ...state, computers: { ...state.computers, active, picked: filter === "all" ? [] : [filter] } });
       await view.render(renderProjectSidebar(projected));
       const hosts = filter === "all" ? ["mac", "linux"] : [filter === "this" ? "mac" : filter];
       for (const host of hosts) {
@@ -41,7 +41,7 @@ test("remote worktree marks keep their names and colors across filters and host 
       if (filter === "this") assert.equal(view.container.querySelector('.task-worktree[aria-label="Works in linux checkout"]') === null, true);
     }
     const renderRemote = async () => {
-      const projected = deriveView({ ...state, computers: { ...state.computers, active: "linux", filter: "linux" } });
+      const projected = deriveView({ ...state, computers: { ...state.computers, active: "linux", picked: ["linux"] } });
       await view.render(renderProjectSidebar(projected));
     };
     state = { ...state, computers: { ...state.computers, paired: [{ ...state.computers.paired[0], state: { ...remote, worktrees: [{ ...remote.worktrees[0], name: "Renamed checkout" }] } }] } };
@@ -96,11 +96,11 @@ test("rows on a paired computer carry its name, and rows on one that cannot be r
   }
 });
 
-test("the header's computer button names every computer and narrows the lists to the one chosen", async () => {
+test("the header's computer button names every computer and narrows the lists to those ticked", async () => {
   const filters: ComputerFilter[] = [];
   function Sidebar() {
     const [openMenu, onSetOpenMenu] = useState<string | null>(null);
-    const [computerFilter, setFilter] = useState<ComputerFilter>("all");
+    const [computerFilter, setFilter] = useState<ComputerFilter>([]);
     return renderProjectSidebar({
       computerName: "My Mac",
       computerLinks: [
@@ -136,9 +136,14 @@ test("the header's computer button names every computer and narrows the lists to
     assert.equal(choices[3]!.disabled, false);
     await act(async () => { choices[2]!.click(); });
     assert.equal(trigger.dataset.tip, "Only linux-box");
-    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+    assert.equal(trigger.getAttribute("aria-expanded"), "true", "a tick leaves the menu open for another");
+    await act(async () => { choicesInMenu()[3]!.click(); });
+    assert.deepEqual(choicesInMenu().map((choice) => choice.getAttribute("aria-checked")), ["false", "false", "true", "true"]);
+    await act(async () => { choicesInMenu()[2]!.click(); });
+    assert.equal(trigger.dataset.tip, "Only old-laptop (offline)", "a second press unticks");
+    await act(async () => { choicesInMenu()[0]!.click(); });
+    assert.equal(trigger.getAttribute("aria-expanded"), "false", "All is the whole answer, so it closes the menu");
     await press(trigger, "ArrowDown");
-    assert.equal(choicesInMenu()[2]!.getAttribute("aria-checked"), "true");
     const menu = query<HTMLElement>(view.container, '[role="menu"]');
     assert.equal(document.activeElement, menu);
     await press(menu, "ArrowDown");
@@ -146,12 +151,8 @@ test("the header's computer button names every computer and narrows the lists to
     assert.equal(document.activeElement, choicesInMenu()[1]);
     await act(async () => { (document.activeElement as HTMLButtonElement).click(); });
     assert.equal(trigger.dataset.tip, "Only My Mac");
-    await act(async () => { trigger.click(); });
-    await act(async () => { choicesInMenu()[3]!.click(); });
-    assert.equal(trigger.dataset.tip, "Only old-laptop (offline)");
-    await act(async () => { trigger.click(); });
     await act(async () => { choicesInMenu()[0]!.click(); });
-    assert.deepEqual(filters, ["linux", "this", "old", "all"]);
+    assert.deepEqual(filters, [["linux"], ["linux", "old"], ["old"], [], ["this"], []]);
     assert.equal(trigger.dataset.tip, "Computers · old-laptop offline");
     await act(async () => { trigger.click(); });
     await press(query(view.container, '[role="menu"]'), "Escape");
@@ -174,22 +175,26 @@ test("the computer button is pressed while the lists are narrowed, and dimmed wh
     { id: "linux", name: "linux-box", host: "linux.tail.ts.net", status: "connected" as const, error: null, pairedAt: 1 },
     { id: "old", name: "old-laptop", host: "old.tail.ts.net", status: "offline" as const, error: "Timed out", pairedAt: 1 },
   ];
-  const view = await mount(renderProjectSidebar({ computerLinks: links, computerFilter: "all" }));
+  const view = await mount(renderProjectSidebar({ computerLinks: links, computerFilter: [] }));
   try {
     const trigger = () => query<HTMLButtonElement>(view.container, ".computer-switch-trigger");
     assert.deepEqual([trigger().classList.contains("active"), trigger().classList.contains("offline")], [false, false]);
     assert.equal(trigger().textContent, "", "showing every computer, the button is the icon alone");
-    await view.render(renderProjectSidebar({ computerLinks: links, computerFilter: "linux" }));
+    await view.render(renderProjectSidebar({ computerLinks: links, computerFilter: ["linux"] }));
     assert.deepEqual([trigger().classList.contains("active"), trigger().classList.contains("offline")], [true, false]);
     assert.equal(trigger().dataset.tip, "Only linux-box");
     assert.equal(trigger().textContent, "linux-box", "narrowed, it names the computer");
-    await view.render(renderProjectSidebar({ computerLinks: links, computerFilter: "this", computerName: "" }));
+    await view.render(renderProjectSidebar({ computerLinks: links, computerFilter: ["this"], computerName: "" }));
     assert.equal(trigger().dataset.tip, "Only this computer");
     assert.equal(trigger().textContent, "This computer");
     assert.ok(trigger().classList.contains("active"));
-    await view.render(renderProjectSidebar({ computerLinks: links, computerFilter: "old" }));
+    await view.render(renderProjectSidebar({ computerLinks: links, computerFilter: ["old"] }));
     assert.deepEqual([trigger().classList.contains("active"), trigger().classList.contains("offline")], [true, true]);
     assert.equal(trigger().dataset.tip, "Only old-laptop (offline)");
+    await view.render(renderProjectSidebar({ computerLinks: links, computerFilter: ["linux", "old"] }));
+    assert.deepEqual([trigger().classList.contains("offline"), trigger().classList.contains("some-away")], [false, true], "one of two away is flagged, not the whole pick");
+    assert.equal(trigger().dataset.tip, "Only linux-box, old-laptop (offline)");
+    assert.equal(trigger().textContent, "2 computers");
   } finally {
     await view.unmount();
   }
@@ -205,34 +210,36 @@ test("a sidebar with no paired computer draws no computer button", async () => {
 });
 
 test("the Priority view narrows to one project from its own list, naming the computer that holds each one elsewhere", async () => {
-  const picked: (string | null)[] = [];
-  const dismissed: (string | null)[] = [];
+  const picked: string[][] = [];
+  const dismissed: string[][] = [];
   const projects = [{ id: "web", root: "/work/web" }, { id: "remote-api", root: "/linux/api" }];
-  const props = (activityProject: string | null, openMenu: string | null = null) => renderProjectSidebar({
+  const props = (activityProjects: string[], openMenu: string | null = null) => renderProjectSidebar({
     projects,
     projectHosts: new Map([["remote-api", linux]]),
     activityThreads: { pinned: [], priority: [task("done", { projectId: "web", outcome: "finished" })], running: [], threads: [], snoozed: [] },
-    activityProject,
+    activityProjects,
     openMenu,
-    onSetActivityProject: (projectId) => picked.push(projectId),
-    onDismissAll: (projectId) => dismissed.push(projectId),
+    onSetActivityProjects: (projectIds) => picked.push(projectIds),
+    onDismissAll: (projectIds) => dismissed.push(projectIds),
   });
-  const view = await mount(props(null));
+  const view = await mount(props([]));
   try {
     const trigger = () => query<HTMLButtonElement>(view.container, ".sidebar-scroll .activity-filter-trigger");
     assert.equal(view.container.querySelector(".traffic-space .activity-filter-trigger"), null, "the filter stays out of the header");
     assert.equal(query(view.container, ".activity-filter").nextElementSibling?.querySelector(".section-toggle")?.textContent, "Priority", "it heads the Priority list");
     assert.deepEqual([trigger().textContent, trigger().classList.contains("narrowed")], ["All projects", false]);
-    await view.render(props(null, "activity:project"));
+    await view.render(props([], "activity:project"));
     const choices = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]')];
     assert.deepEqual(choices.map((choice) => choice.textContent), ["All projects", "web", "apilinux-box"]);
     assert.deepEqual(choices.map((choice) => choice.getAttribute("aria-checked")), ["true", "false", "false"]);
     await act(async () => { choices[2]!.click(); });
-    assert.deepEqual(picked, ["remote-api"]);
-    await view.render(props("remote-api"));
+    assert.deepEqual(picked, [["remote-api"]]);
+    await view.render(props(["remote-api"]));
     assert.deepEqual([trigger().textContent, trigger().classList.contains("narrowed")], ["apilinux-box", true]);
     await act(async () => { query<HTMLButtonElement>(view.container, '.dismiss-all').click(); });
-    assert.deepEqual(dismissed, ["remote-api"], "dismiss all keeps to the project shown");
+    assert.deepEqual(dismissed, [["remote-api"]], "dismiss all keeps to the project shown");
+    await view.render(props(["remote-api", "web"]));
+    assert.deepEqual([trigger().textContent, trigger().dataset.tip], ["2 projects", "web, api"]);
     await view.render(renderProjectSidebar({ projects: projects.slice(0, 1) }));
     assert.equal(view.container.querySelector(".activity-filter"), null, "one project has nothing to narrow to");
   } finally {
@@ -300,9 +307,9 @@ test("a paired computer's thread offers to move under only that computer's coord
 
 test("an empty device offers adding a project, while an offline device shows its link error and offers every computer instead", async () => {
   let added = 0;
-  const filters: string[] = [];
+  const filters: string[][] = [];
   const link = { id: "linux", name: "zyuapp", host: "linux", pairedAt: 1, status: "connected" as const, error: null };
-  const props = { computerLinks: [link], computerFilter: "linux", onOpenFolder: () => { added += 1; }, onSetComputerFilter: (filter: string) => { filters.push(filter); } };
+  const props = { computerLinks: [link], computerFilter: ["linux"], onOpenFolder: () => { added += 1; }, onSetComputerFilter: (filter: string[]) => { filters.push(filter); } };
   const view = await mount(renderProjectSidebar(props));
   try {
     assert.equal(query(view.container, ".sidebar-project-empty p").textContent, "zyuapp has no projects yet");
@@ -314,7 +321,7 @@ test("an empty device offers adding a project, while an offline device shows its
     const showAll = query<HTMLButtonElement>(view.container, ".sidebar-project-empty button");
     assert.equal(showAll.textContent, "Show all computers");
     await act(async () => showAll.click());
-    assert.deepEqual(filters, ["all"]);
+    assert.deepEqual(filters, [[]]);
     assert.equal(added, 1);
   } finally { await view.unmount(); }
 });

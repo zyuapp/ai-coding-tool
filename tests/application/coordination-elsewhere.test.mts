@@ -724,7 +724,7 @@ test("dismissing a coordinator reaches only the computers the sidebar shows, fol
   const holder = workspace({ projects: [{ id: "p", root: "/studio/p" }], threads: [far({ projectId: "p", outcome: "finished", outcomeUnread: true })] });
   const base = coordinating(holder);
   const dismissing = (state: WorkspaceState, input: WorkspaceInput) => reduce(state, input).effects.flatMap((effect) => effect.type === "computer.forward" ? effect.inputs.filter((item) => item.type === "task.dismiss") : []);
-  const filtered = { ...base, computers: { ...base.computers, filter: "this" } };
+  const filtered = { ...base, computers: { ...base.computers, picked: ["this"] } };
   assert.deepEqual(dismissing(filtered, { type: "task.dismiss-all" }), [], "with only this computer shown, nothing there is filed away");
   assert.deepEqual(dismissing(base, { type: "task.dismiss-all", projectId: "p" }), [{ type: "task.dismiss", taskId: "far" }], "a coordinator whose thread there works in the project is in that project's Priority");
   const offline = { ...base, computers: { ...base.computers, paired: base.computers.paired.map((computer) => ({ ...computer, status: "offline" as const })) } };

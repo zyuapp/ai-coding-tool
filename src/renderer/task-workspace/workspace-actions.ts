@@ -53,7 +53,7 @@ function placementActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
     snoozeThread: (threadId: string, hours: SnoozeHours) => dispatch({ type: "task.snooze", taskId: threadId, hours }),
     unsnoozeThread: (threadId: string) => dispatch({ type: "task.unsnooze", taskId: threadId }),
     dismissThread: (threadId: string) => dispatch({ type: "task.dismiss", taskId: threadId }),
-    dismissAllThreads: (projectId: string | null) => dispatch({ type: "task.dismiss-all", ...(projectId ? { projectId } : {}) }),
+    dismissAllThreads: (projectIds: string[]) => dispatch({ type: "task.dismiss-all", ...(projectIds.length ? { projectIds } : {}) }),
   };
 }
 
@@ -84,7 +84,7 @@ export function workspaceActions(dispatch: (input: WorkspaceInput) => Promise<vo
     setMonoFont: (font: string) => dispatch({ type: "view.set-mono-font", font }),
     setReadingSize: (size: number) => dispatch({ type: "view.set-reading-size", size }),
     setTerminalSize: (size: number) => dispatch({ type: "view.set-terminal-size", size }),
-    setActivityProject: (projectId: string | null) => dispatch({ type: "view.set-activity-project", projectId }),
+    setActivityProjects: (projectIds: string[]) => dispatch({ type: "view.set-activity-projects", projectIds }),
     setSessionPanelOpen: (open: boolean) => dispatch({ type: "view.set-session-panel-open", open }),
     setChromeBrowser: (enabled: boolean) => dispatch({ type: "view.set-chrome-browser", enabled }),
     setComputerUse: (enabled: boolean) => dispatch({ type: "view.set-computer-use", enabled }),
@@ -203,6 +203,6 @@ export function workspaceActions(dispatch: (input: WorkspaceInput) => Promise<vo
     reconnectComputer: (id: string) => dispatch({ type: "computers.reconnect", id }),
     renameComputer: (name: string) => dispatch({ type: "computers.rename", name }),
     labelComputer: (id: string, name: string) => dispatch({ type: "computers.label", id, name }),
-    setComputerFilter: (filter: ComputerFilter) => dispatch({ type: "computers.filter", filter }),
+    setComputerFilter: (computers: ComputerFilter) => dispatch({ type: "computers.filter", computers }),
   };
 }

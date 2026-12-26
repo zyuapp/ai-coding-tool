@@ -13,14 +13,16 @@ const projects = [
 const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
 
 test("the Priority view's project menu is searched by project or computer name, and Enter picks the top match", async () => {
-  const picked: (string | null)[] = [];
+  const picked: string[][] = [];
+  const menus: (string | null)[] = [];
   const view = await mount(renderProjectSidebar({
     projects,
     projectHosts: new Map([["ml", linux]]),
     activityThreads: { pinned: [], priority: [task("done", { projectId: "web", outcome: "finished" })], running: [], threads: [], snoozed: [] },
-    activityProject: null,
+    activityProjects: ["web"],
     openMenu: "activity:project",
-    onSetActivityProject: (projectId) => picked.push(projectId),
+    onSetActivityProjects: (projectIds) => picked.push(projectIds),
+    onSetOpenMenu: (menu) => menus.push(menu),
   }));
   try {
     const field = query<HTMLInputElement>(document, ".activity-filter-menu .menu-search input");
@@ -50,7 +52,9 @@ test("the Priority view's project menu is searched by project or computer name, 
     await press(document.activeElement!, "ArrowUp");
     assert.equal(document.activeElement, field, "up from the first match returns to the field");
     await press(field, "Enter");
-    assert.deepEqual(picked, ["billing"]);
+    assert.deepEqual(picked, [["web", "billing"]], "it joins the project already ticked");
+    assert.deepEqual(menus, [], "and the menu stays for the next one");
+    assert.deepEqual([field.selectionStart, field.selectionEnd], [0, 4], "whose name replaces this one as it is typed");
   } finally {
     await view.unmount();
   }

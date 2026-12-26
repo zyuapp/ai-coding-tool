@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type RefObject } from "react";
 import { LuCheckCheck as CheckCheck, LuChevronDown as ChevronDown, LuFolder as Folder, LuX as X } from "react-icons/lu";
 import { rankedMatches } from "../../domain/match-rank";
 import { projectName, type Project } from "../../domain/project";
-import type { SidebarSection, SidebarSections } from "../../domain/sidebar";
+import { toggled, type SidebarSection, type SidebarSections } from "../../domain/sidebar";
 import type { ThreadHost } from "../../application/computers";
 import { canDismiss, dismissableRows } from "../../application/coordination";
 import type { ActivitySections } from "../../application/thread-order";
@@ -18,15 +18,15 @@ const PROJECT_MENU = "activity:project";
 type ProjectFilterProps = {
   projects: Project[];
   projectHosts: Map<string, ThreadHost>;
-  project: string | null;
-  onSetProject: (projectId: string | null) => void;
+  /** The projects the lists are narrowed to, or none for every project. */
+  picked: string[];
+  onSetPicked: (projectIds: string[]) => void;
   openMenu: string | null;
   onSetOpenMenu: (menu: string | null) => void;
 };
 
 /** The choices, narrowed by what is typed above them. A query matches a project's name or the computer that holds it. */
-function ProjectMenu({ projects, projectHosts, selected, onSetProject, onClose, anchor, menuRef }: Pick<ProjectFilterProps, "projects" | "projectHosts" | "onSetProject"> & {
-  selected: Project | undefined;
+function ProjectMenu({ projects, projectHosts, picked, onSetPicked, onClose, anchor, menuRef }: Pick<ProjectFilterProps, "projects" | "projectHosts" | "picked" | "onSetPicked"> & {
   onClose: () => void;
   anchor: HTMLElement;
   menuRef: RefObject<HTMLDivElement | null>;
@@ -34,22 +34,23 @@ function ProjectMenu({ projects, projectHosts, selected, onSetProject, onClose, 
   const [query, setQuery] = useState("");
   const matches = rankedMatches(projects, query, (item) => [projectName(item), projectHosts.get(item.id)?.name]);
   const entries: MenuEntry[] = [
-    ...(query.trim() ? [] : [{ label: "All projects", checked: !selected, onSelect: () => onSetProject(null) }, "separator" as const]),
+    ...(query.trim() ? [] : [{ label: "All projects", checked: !picked.length, onSelect: () => onSetPicked([]) }, "separator" as const]),
     ...matches.map((item) => ({
       label: projectName(item),
       detail: projectHosts.get(item.id)?.name,
-      checked: item.id === selected?.id,
-      onSelect: () => onSetProject(item.id),
+      checked: picked.includes(item.id),
+      staysOpen: true,
+      onSelect: () => onSetPicked(toggled(picked, item.id)),
     })),
   ];
   return <AnchoredMenuList entries={entries} onClose={onClose} className="activity-filter-menu" anchor={anchor} menuRef={menuRef} align="start" checkable search={{ value: query, label: "Search projects", onChange: setQuery }} />;
 }
 
 /**
- * Which project's threads the lists below rank: every one, or one. A project on a paired computer
+ * Which projects' threads the lists below rank: every one, or those ticked. A project on a paired computer
  * names the computer that holds it, the way its rows do.
  */
-function ProjectFilter({ projects, projectHosts, project, onSetProject, openMenu, onSetOpenMenu }: ProjectFilterProps) {
+function ProjectFilter({ projects, projectHosts, picked, onSetPicked, openMenu, onSetOpenMenu }: ProjectFilterProps) {
   const open = openMenu === PROJECT_MENU;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -61,7 +62,10 @@ function ProjectFilter({ projects, projectHosts, project, onSetProject, openMenu
     setAnchor(element);
   }, []);
   useDismissibleLayer(open, [root, menu], () => onSetOpenMenu(null), trigger);
-  const selected = projects.find((item) => item.id === project);
+  const selected = projects.filter((item) => picked.includes(item.id));
+  const names = selected.map(projectName).join(", ");
+  const only = selected.length === 1 ? selected[0] : undefined;
+  const host = only && projectHosts.get(only.id);
   return (
     <div ref={root} className="activity-filter" data-popover-menu onBlur={(event) => {
       if (open && !event.currentTarget.contains(event.relatedTarget) && !menu.current?.contains(event.relatedTarget)) onSetOpenMenu(null);
@@ -69,8 +73,9 @@ function ProjectFilter({ projects, projectHosts, project, onSetProject, openMenu
       <button
         ref={anchorRef}
         type="button"
-        className={`activity-filter-trigger raised${selected ? " narrowed" : ""}`}
-        aria-label={`Project: ${selected ? projectName(selected) : "All projects"}`}
+        className={`activity-filter-trigger raised${selected.length ? " narrowed" : ""}`}
+        aria-label={`${selected.length > 1 ? "Projects" : "Project"}: ${names || "All projects"}`}
+        data-tip={selected.length > 1 && !open ? names : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => onSetOpenMenu(open ? null : PROJECT_MENU)}
@@ -81,19 +86,19 @@ function ProjectFilter({ projects, projectHosts, project, onSetProject, openMenu
         }}
       >
         <Folder size={12} aria-hidden="true" />
-        <span>{selected ? projectName(selected) : "All projects"}</span>
-        {selected && projectHosts.get(selected.id) && <span className="activity-filter-host">{projectHosts.get(selected.id)!.name}</span>}
+        <span>{selected.length > 1 ? `${selected.length} projects` : names || "All projects"}</span>
+        {host && <span className="activity-filter-host">{host.name}</span>}
         <ChevronDown size={12} aria-hidden="true" />
       </button>
-      {selected && (
+      {selected.length > 0 && (
         <button className="activity-filter-clear" type="button" aria-label="Show all projects" data-tip="All projects" onClick={() => {
-          onSetProject(null);
+          onSetPicked([]);
           trigger.current?.focus();
         }}>
           <X size={14} aria-hidden="true" />
         </button>
       )}
-      {open && anchor && <ProjectMenu projects={projects} projectHosts={projectHosts} selected={selected} onSetProject={onSetProject} onClose={() => onSetOpenMenu(null)} anchor={anchor} menuRef={menu} />}
+      {open && anchor && <ProjectMenu projects={projects} projectHosts={projectHosts} picked={picked} onSetPicked={onSetPicked} onClose={() => onSetOpenMenu(null)} anchor={anchor} menuRef={menu} />}
     </div>
   );
 }
@@ -117,7 +122,7 @@ type SidebarActivityProps = {
   onSetSectionOpen: (section: SidebarSection, open: boolean) => void;
   onDismissAll: () => void;
   renderRow: ActivityRowRenderer;
-  /** The projects the lists can be narrowed to, and the one they are. */
+  /** The projects the lists can be narrowed to, and those they are. */
   projectFilter: ProjectFilterProps;
 };
 
@@ -129,7 +134,7 @@ export function SidebarActivity({ activityThreads, sections, blockedThreadIds, t
   return (
     <>
       {/** One project has nothing to narrow to, unless the lists are narrowed to it already. */}
-      {(projectFilter.projects.length > 1 || projectFilter.project !== null) && <ProjectFilter {...projectFilter} />}
+      {(projectFilter.projects.length > 1 || projectFilter.picked.length > 0) && <ProjectFilter {...projectFilter} />}
       {ACTIVITY_SECTIONS.map(({ key, label }) => {
         const threads = activityThreads[key];
         /** Pinned, Running and Snoozed only show while something is in them, so none is ever a heading over nothing. */

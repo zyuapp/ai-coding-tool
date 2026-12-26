@@ -18,6 +18,8 @@ export type MenuItem = {
   danger?: boolean;
   /** Draws a tick, and marks every item in the list as one of a set that can be ticked. */
   checked?: boolean;
+  /** Choosing it leaves the menu open, for a list several items can be ticked in. */
+  staysOpen?: boolean;
   /** The keystroke that does the same thing, drawn against the item's right edge. */
   shortcut?: string;
   /** Quiet words in the same place when there is no keystroke, such as which computer holds the item. */
@@ -145,7 +147,7 @@ function itemsOf(entries: MenuListEntry[]): MenuItem[] {
   return entries.flatMap((entry) => entry === "separator" ? [] : isItem(entry) ? [entry] : entry.items);
 }
 
-/** Choosing an item always closes the menu, so no item has to remember to. */
+/** Choosing an item closes the menu unless the item says otherwise, so no item has to remember to. */
 export function MenuList({ entries: supplied, onClose, className, style, menuRef, autoFocus, onLeave, search, checkable, empty, anchored }: MenuListProps) {
   const controls = useCommandControls();
   const remote = (item: MenuItem): MenuItem => item.command && !controls.available(item.command)
@@ -256,7 +258,7 @@ export function MenuList({ entries: supplied, onClose, className, style, menuRef
           onMouseEnter={(event) => hover(index, event.currentTarget)}
           onClick={() => {
             if (nested) return openSubmenu(index, true);
-            onClose();
+            if (!item.staysOpen) onClose();
             if (item.onSelect) item.onSelect();
             else if (item.command) controls.dispatch(item.command);
           }}
@@ -298,7 +300,12 @@ export function MenuList({ entries: supplied, onClose, className, style, menuRef
       /** The pointer reached the open submenu, so the sibling it crossed on the way does not take over. */
       onMouseOver={(event) => { if ((event.target as Element).closest(".menu-popover") !== list.current) intent.cancel(); }}
     >
-      {search && <MenuSearch label={search.label} value={search.value} onChange={search.onChange} inputRef={field} onSubmit={() => { if (first >= 0) buttons.current[first]?.click(); }} />}
+      {search && <MenuSearch label={search.label} value={search.value} onChange={search.onChange} inputRef={field} onSubmit={() => {
+        if (first < 0) return;
+        buttons.current[first]?.click();
+        /** A list still open takes the next name typed in place of the last. */
+        field.current?.select();
+      }} />}
       {!items.length && (empty ?? (search && <MenuNote>No matches</MenuNote>))}
       {content}
     </MenuSurface>

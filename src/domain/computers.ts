@@ -39,8 +39,8 @@ export type ComputerPairing = {
   error: string | null;
 };
 
-/** Which computers' threads the sidebar draws: every one, this one, or one paired computer by id. */
-export type ComputerFilter = "all" | "this" | string;
+/** Which computers' threads the sidebar draws: paired ones by id and "this" for this one, or none named for every one. */
+export type ComputerFilter = string[];
 
 /** What a computer calls itself to the others: the machine's own name, which is how its rows are tagged. */
 export const MAX_COMPUTER_NAME = 128;

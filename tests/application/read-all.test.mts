@@ -19,7 +19,7 @@ test("mark all read follows the sidebar's computer filter and leaves verdicts ra
   const unread = (id: string) => task(id, { outcome: "finished", outcomeUnread: true, findings: [{ id: `${id}-f`, headline: "Found", at: 1 }] });
   const computers = ["one", "two"].map((id) => paired(id, workspace({ threads: [unread(id)] }), { capabilities: COMPUTER_CAPABILITIES }));
   for (const filter of ["this", "one", "all"] as const) {
-    const state = withComputers(workspace({ threads: [unread("local"), task("quiet")] }), computers, { filter });
+    const state = withComputers(workspace({ threads: [unread("local"), task("quiet")] }), computers, { picked: filter === "all" ? [] : [filter] });
     const read = reduce(state, { type: "task.read-all" });
     const local = read.state.threads[0];
     assert.equal(local.outcomeUnread, filter === "one" ? true : undefined);

@@ -27,7 +27,7 @@ export function loadViewPreferences(storage: KeyValueStorage, viewportWidth?: nu
     browserTools: stored.browserTools ?? true,
     notifications: stored.notifications ?? true,
     sidebarOpen: stored.sidebarOpen ?? (viewportWidth === undefined || viewportWidth >= 900),
-    ...(stored.activityProject ? { activityProject: stored.activityProject } : {}),
+    ...(stored.activityProjects ? { activityProjects: stored.activityProjects } : {}),
     ...(stored.simulatorDevice ? { simulatorDevice: stored.simulatorDevice } : {}),
     sections: stored.sections ?? OPEN_SIDEBAR_SECTIONS,
     subagentGroups: stored.subagentGroups ?? OPEN_SUBAGENT_GROUPS,

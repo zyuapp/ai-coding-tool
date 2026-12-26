@@ -356,16 +356,16 @@ test("an activity row holds its buttons without being one, is marked current whe
 });
 
 test("a narrowed activity filter clears in one press beside it, and focus lands back on the filter", async () => {
-  const picked: (string | null)[] = [];
+  const picked: string[][] = [];
   const view = await mount(renderProjectSidebar({
     projects: [{ id: "web", root: "/work/web" }, { id: "api", root: "/work/api" }],
-    activityProject: "web",
-    onSetActivityProject: (id) => { picked.push(id); },
+    activityProjects: ["web", "api"],
+    onSetActivityProjects: (ids) => { picked.push(ids); },
   }));
   try {
     const clear = query<HTMLButtonElement>(view.container, '.activity-filter-clear[aria-label="Show all projects"]');
     await act(async () => { clear.click(); });
-    assert.deepEqual(picked, [null]);
+    assert.deepEqual(picked, [[]]);
     assert.equal(document.activeElement, query(view.container, ".activity-filter-trigger"));
   } finally { await view.unmount(); }
 

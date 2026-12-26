@@ -25,10 +25,10 @@ test("a coordinator stays in a narrowed list while a thread under it works in th
       task("api-done", { projectId: "api", outcome: "finished" }),
     ],
   });
-  const narrowed = reduce(state, { type: "view.set-activity-project", projectId: "web" });
+  const narrowed = reduce(state, { type: "view.set-activity-projects", projectIds: ["web"] });
   assert.equal(narrowed.effects.length, 1, "the choice is remembered");
   assert.deepEqual(deriveView(narrowed.state).activityThreads.priority.map((thread) => thread.id), ["lead"]);
-  assert.equal(reduce(narrowed.state, { type: "view.set-activity-project", projectId: "web" }).state, narrowed.state);
+  assert.equal(reduce(narrowed.state, { type: "view.set-activity-projects", projectIds: ["web"] }).state, narrowed.state);
 });
 
 test("the activity lists narrow to one project, a paired computer's included, and dismiss all keeps to it", () => {
@@ -44,14 +44,14 @@ test("the activity lists narrow to one project, a paired computer's included, an
   const priority = (next: WorkspaceState) => deriveView(next).activityThreads.priority.map((thread) => thread.id).sort();
   assert.deepEqual(priority(state), ["api-done", "remote-chat", "remote-done", "web-done"]);
 
-  const web = reduce(state, { type: "view.set-activity-project", projectId: "web" }).state;
-  assert.equal(deriveView(web).activityProject, "web");
+  const web = reduce(state, { type: "view.set-activity-projects", projectIds: ["web"] }).state;
+  assert.deepEqual(deriveView(web).activityProjects, ["web"]);
   assert.deepEqual(priority(web), ["web-done"]);
   const dismissedWeb = reduce(web, { type: "task.dismiss-all", projectId: "web" });
   assert.deepEqual(dismissedWeb.state.threads.map((thread) => thread.outcome), [undefined, "finished"], "another project's rows keep their dots");
   assert.equal(dismissedWeb.effects.some((effect) => effect.type === "computer.forward"), false, "no paired computer holds the project");
 
-  const remoteOnly = reduce(state, { type: "view.set-activity-project", projectId: "remote-project" }).state;
+  const remoteOnly = reduce(state, { type: "view.set-activity-projects", projectIds: ["remote-project"] }).state;
   assert.deepEqual(priority(remoteOnly), ["remote-done"]);
   const dismissedRemote = reduce(remoteOnly, { type: "task.dismiss-all", projectId: "remote-project" });
   assert.equal(dismissedRemote.state.threads.every((thread) => thread.outcome === "finished"), true);
@@ -59,8 +59,15 @@ test("the activity lists narrow to one project, a paired computer's included, an
   assert.deepEqual(forward.inputs, [{ type: "task.dismiss-all", localOnly: true, projectId: "remote-project" }]);
   assert.deepEqual(reduce(remote, forward.inputs[0]).state.threads.map((thread) => thread.outcome), [undefined, "finished"]);
 
-  const gone = reduce(state, { type: "view.set-activity-project", projectId: "removed" }).state;
-  assert.equal(deriveView(gone).activityProject, null, "a project no longer listed narrows nothing");
+  const both = reduce(state, { type: "view.set-activity-projects", projectIds: ["api", "remote-project"] }).state;
+  assert.deepEqual(priority(both), ["api-done", "remote-done"]);
+  const dismissedBoth = reduce(both, { type: "task.dismiss-all", projectIds: ["api", "remote-project"] });
+  assert.deepEqual(dismissedBoth.state.threads.map((thread) => thread.outcome), ["finished", undefined]);
+  assert.deepEqual(effectOf(dismissedBoth, "computer.forward").inputs, forward.inputs, "a computer hears only of the projects it holds, by a field every build that can narrow knows");
+
+  const gone = reduce(state, { type: "view.set-activity-projects", projectIds: ["removed"] }).state;
+  assert.deepEqual(deriveView(gone).activityProjects, [], "a project no longer listed narrows nothing");
+  assert.deepEqual(priority(reduce(state, { type: "view.set-activity-projects", projectIds: ["removed", "web"] }).state), ["web-done"], "nor does it widen what is still picked");
   assert.deepEqual(priority(gone), priority(state));
 });
 
@@ -70,4 +77,18 @@ test("a host that cannot keep dismiss all to one project is told nothing rather 
   const dismissed = reduce(withComputers(workspace(), [paired("older", remote, { capabilities: older })]), { type: "task.dismiss-all", projectId: "remote-project" });
   assert.equal(dismissed.effects.some((effect) => effect.type === "computer.forward"), false);
   assert.match(dismissed.state.actionError!, /older:/);
+});
+
+test("several computers can be picked at once, and picking every one is picking none", () => {
+  const remote = (id: string) => workspace({ threads: [task(`${id}-thread`)] });
+  const state = withComputers(workspace({ threads: [task("local")] }), ["one", "two"].map((id) => paired(id, remote(id))));
+  const pick = (from: WorkspaceState, computers: string[]) => reduce(from, { type: "computers.filter", computers }).state;
+  const listed = (next: WorkspaceState) => deriveView(next).activityThreads.threads.map((thread) => thread.id).sort();
+  const two = pick(state, ["two", "this", "stranger"]);
+  assert.deepEqual(two.computers.picked, ["this", "two"], "one that is not paired is no choice");
+  assert.deepEqual(listed(two), ["local", "two-thread"]);
+  assert.deepEqual(listed(pick(state, ["one", "two"])), ["one-thread", "two-thread"]);
+  assert.deepEqual(pick(state, ["this", "one", "two"]).computers.picked, [], "so a computer paired later is listed too");
+  assert.deepEqual(reduce(two, { type: "computers.forget", id: "one" }).state.computers.picked, [], "the picked ones are now every one");
+  assert.deepEqual(reduce(pick(state, ["one", "two"]), { type: "computers.forget", id: "one" }).state.computers.picked, ["two"]);
 });

@@ -1,7 +1,8 @@
 import type { AppCommand } from "../contracts/commands.js";
 import { sameRoot } from "../domain/project.js";
 import type { WorkspaceRecord } from "../domain/workspace.js";
-import { computersOf, routeInput, shownIn } from "./computers.js";
+import { computersOf, routeInput, shownComputers, shownIn, showsThisComputer } from "./computers.js";
+import type { PairedComputer } from "./state/computers.js";
 import { openedIn, projectOpened, projectsOf } from "./project-commands.js";
 import { andThen, type SliceTransition, type Step } from "./workspace-reducer/slice.js";
 import { newThread } from "./workspace-reducer/thread-commands.js";
@@ -82,11 +83,14 @@ function showComputer(state: WorkspaceState, id: string): Step {
 export function reduceProjectAdd(state: WorkspaceState, input: Input): SliceTransition<Own> {
   const add = state.projectAdd;
   switch (input.type) {
-    case "project.open":
-      if (!input.start && (state.computers.filter === "all" || state.computers.filter === "this") && !state.computers.paired.some((computer) => computer.status === "connected")) {
-        return { effects: [{ type: "pick-project" }] };
-      }
-      return changed(state, { request: 0, computerId: state.computers.filter === "all" ? "this" : state.computers.filter, root: "", suggestions: [], selected: -1, saving: false, error: null, start: Boolean(input.start) }, false);
+    case "project.open": {
+      const connected = (computer: PairedComputer) => computer.status === "connected";
+      const here = showsThisComputer(state.computers);
+      if (!input.start && here && !state.computers.paired.some(connected)) return { effects: [{ type: "pick-project" }] };
+      const listed = here ? [] : shownComputers(state.computers);
+      const computerId = (listed.find(connected) ?? listed[0])?.id ?? "this";
+      return changed(state, { request: 0, computerId, root: "", suggestions: [], selected: -1, saving: false, error: null, start: Boolean(input.start) }, false);
+    }
     case "project.add":
       return { effects: [{ type: "add-project", root: input.root, ...(input.start ? { start: true as const } : {}) }] };
     case "project.added": {

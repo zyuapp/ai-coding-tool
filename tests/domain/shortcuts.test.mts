@@ -303,8 +303,8 @@ test("a number shortcut counts the rows the sidebar draws, pinned first and a pa
   const reached = (next: WorkspaceState) => [1, 2, 3, 4].flatMap((slot) => shortcutCommands(next, `slot-${slot}`, "any").map((command) => command.type === "task.select" && command.taskId));
   assert.deepEqual(reached(state), ["pin", "remote-pin", "remote", "here"]);
   assert.deepEqual(reached({ ...state, sections: { ...state.sections, pinned: false } }), ["remote", "here"]);
-  assert.deepEqual(reached({ ...state, computers: { ...state.computers, filter: "linux" } }), ["remote-pin", "remote"]);
-  assert.deepEqual(reached({ ...state, computers: { ...state.computers, filter: "this" } }), ["pin", "here"]);
+  assert.deepEqual(reached({ ...state, computers: { ...state.computers, picked: ["linux"] } }), ["remote-pin", "remote"]);
+  assert.deepEqual(reached({ ...state, computers: { ...state.computers, picked: ["this"] } }), ["pin", "here"]);
 });
 
 test("changing a binding persists it, hands it to the window, and stops the capture", () => {

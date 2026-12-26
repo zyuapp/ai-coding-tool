@@ -119,11 +119,11 @@ test("dismiss all clears local and remote Priority with one scoped request per c
 
 test("dismiss all follows the sidebar's computer filter", () => {
   const computers = ["one", "two"].map((id) => paired(id, workspace({ threads: [task(id, { outcome: "failed" })] })));
-  for (const filter of ["this", "one", "all"] as const) {
-    const state = withComputers(workspace({ threads: [task("local", { outcome: "finished" })] }), computers, { filter, active: "two" });
+  for (const [picked, own, asked] of [[["this"], true, []], [["one"], false, ["one"]], [["this", "two"], true, ["two"]], [[], true, ["one", "two"]]] as Array<[string[], boolean, string[]]>) {
+    const state = withComputers(workspace({ threads: [task("local", { outcome: "finished" })] }), computers, { picked, active: "two" });
     const dismissed = reduce(state, { type: "task.dismiss-all" });
-    assert.equal(dismissed.state.threads[0].outcome, filter === "one" ? "finished" : undefined);
-    assert.deepEqual(dismissed.effects.filter((effect) => effect.type === "computer.forward").map((effect) => effect.id), filter === "this" ? [] : filter === "one" ? ["one"] : ["one", "two"]);
+    assert.equal(dismissed.state.threads[0].outcome, own ? undefined : "finished");
+    assert.deepEqual(dismissed.effects.filter((effect) => effect.type === "computer.forward").map((effect) => effect.id), asked);
   }
 });
 
@@ -135,7 +135,7 @@ test("a forwarded dismissal stays on its host regardless of its filter or paired
     threads, currentId: "done",
     activeRuns: { busy: activeRun("busy", "r1"), blocked: activeRun("blocked", "r2", { status: "awaiting-approval" }) },
     sideChats: [{ id: "chat", sourceThreadId: "done", error: null }],
-  }), [paired("other", workspace({ threads: [task("elsewhere", { outcome: "finished" })] }))], { filter: "other", active: "other" });
+  }), [paired("other", workspace({ threads: [task("elsewhere", { outcome: "finished" })] }))], { picked: ["other"], active: "other" });
   const dismissed = reduce(state, { type: "task.dismiss-all", localOnly: true });
   assert.equal(dismissed.state.threads[0].outcome, undefined);
   assert.deepEqual(dismissed.state.threads.slice(1), threads.slice(1));
@@ -321,10 +321,10 @@ test("the window's own affairs stay here whichever computer is on screen, and ev
     { type: "view.set-theme", theme: "x" },
     { type: "view.set-sidebar-open", open: false },
     { type: "engine.read" },
-    { type: "computers.filter", filter: "this" },
+    { type: "computers.filter", computers: ["this"] },
     { type: "action.failed", message: "nothing to carry" },
     { type: "computer.state", id: "linux", state: remoteState },
-  ] as const) assert.deepEqual(routeInput(state, input), { kind: "local" }, input.type);
+  ] satisfies WorkspaceInput[]) assert.deepEqual(routeInput(state, input), { kind: "local" }, input.type);
   assert.deepEqual(routeInput(state, { type: "run.cancel" }).kind, "computer", "a run control about the thread on screen goes to its computer");
   assert.deepEqual(routeInput(state, { type: "task.new" }), { kind: "local" }, "a new thread with no folder named starts here");
   const inProject = routeInput(state, { type: "task.new", projectId: "remote-project" });
@@ -367,9 +367,9 @@ test("the sidebar lists every computer's threads, tagged, and the filter narrows
   assert.equal(view.threadHosts.get("local"), undefined);
   assert.deepEqual(view.projects.map((project) => project.id), ["remote-project"]);
   assert.equal(view.projectHosts.get("remote-project")?.name, "linux");
-  const narrowed = deriveView({ ...state, computers: { ...state.computers, filter: "this" } });
+  const narrowed = deriveView({ ...state, computers: { ...state.computers, picked: ["this"] } });
   assert.deepEqual(narrowed.activityThreads.threads.map((thread) => thread.id), ["local"]);
-  assert.deepEqual(deriveView({ ...state, computers: { ...state.computers, filter: "linux" } }).activityThreads.threads.map((thread) => thread.id), ["remote-thread"]);
+  assert.deepEqual(deriveView({ ...state, computers: { ...state.computers, picked: ["linux"] } }).activityThreads.threads.map((thread) => thread.id), ["remote-thread"]);
 });
 
 test("a thread ranks and marks the same on a paired computer as on this one", () => {
@@ -418,7 +418,7 @@ test("an unreachable computer's threads stay listed, dimmed, while only a connec
     assert.equal(remoteUnreadCount(state.computers), connected ? 2 : 0);
     assert.deepEqual(view.projects.map((project) => project.id), ["remote-project"]);
     assert.equal(state.computers.paired[0].state, remote, "history and priority remain on the cached workspace");
-    const narrowed = deriveView({ ...state, computers: { ...state.computers, filter: "linux" } });
+    const narrowed = deriveView({ ...state, computers: { ...state.computers, picked: ["linux"] } });
     assert.deepEqual(narrowed.orderedThreads.map((thread) => thread.id).sort(), ["claude", "codex"]);
     if (!connected) {
       const dismissed = reduce(state, { type: "task.dismiss-all" });
@@ -436,14 +436,14 @@ test("a draft may start in any computer's project whatever the sidebar filter sh
     [paired("linux", remoteState)],
   );
   for (const filter of ["all", "this", "linux"] as const) {
-    const view = deriveView({ ...state, computers: { ...state.computers, filter } });
+    const view = deriveView({ ...state, computers: { ...state.computers, picked: filter === "all" ? [] : [filter] } });
     assert.deepEqual(view.startProjects.map((project) => project.id), ["local-a", "local-b", "remote-project"], `filter ${filter}`);
     assert.equal(view.startProjects.find((project) => project.id === view.currentProject?.id)?.id, "local-a", "the drafted project is always offered");
   }
-  const remoteOnly = deriveView({ ...state, projects: [], draftProjectId: null, computers: { ...state.computers, filter: "this" } });
+  const remoteOnly = deriveView({ ...state, projects: [], draftProjectId: null, computers: { ...state.computers, picked: ["this"] } });
   assert.deepEqual(remoteOnly.startProjects.map((project) => project.id), ["remote-project"], "with nothing here, work can still start elsewhere");
   const drafting = { ...remoteState, currentId: null, draftProjectId: "remote-project" };
-  const overlaid = deriveView(withComputers(state, [paired("linux", drafting)], { active: "linux", filter: "this" }));
+  const overlaid = deriveView(withComputers(state, [paired("linux", drafting)], { active: "linux", picked: ["this"] }));
   assert.equal(overlaid.currentProject?.id, "remote-project");
   assert.ok(overlaid.startProjects.some((project) => project.id === "remote-project"), "a draft on the other computer is offered its own project too");
 });
@@ -451,7 +451,7 @@ test("a draft may start in any computer's project whatever the sidebar filter sh
 test("filter changes update local lists even when neither selection has remote collections", () => {
   const state = workspace({ projects: [{ id: "local", root: "/local" }], threads: [task("local-chat")] });
   for (const filter of ["this", "missing", "all", "missing", "this"] as const) {
-    const view = deriveView({ ...state, computers: { ...state.computers, filter } });
+    const view = deriveView({ ...state, computers: { ...state.computers, picked: filter === "all" ? [] : [filter] } });
     const own = filter !== "missing";
     assert.deepEqual(view.projects.map((project) => project.id), own ? ["local"] : []);
     assert.deepEqual(view.activityThreads.threads.map((thread) => thread.id), own ? ["local-chat"] : []);
@@ -482,16 +482,16 @@ test("a notice a paired computer raised is carried to this desktop as one of its
 });
 
 test("the paired computers as the host reports them keep the states already held, and a lost one leaves the screen", () => {
-  const state = withComputers(workspace(), [paired("linux", remoteState)], { active: "linux", filter: "linux", pairing: { host: "linux.tail.ts.net", name: "linux", busy: true, error: null } });
+  const state = withComputers(workspace(), [paired("linux", remoteState)], { active: "linux", picked: ["linux"], pairing: { host: "linux.tail.ts.net", name: "linux", busy: true, error: null } });
   const still = reduce(state, { type: "computers.changed", name: "This Mac", links: [link("linux", { status: "offline", error: "Timed out" })] }).state;
   assert.equal(still.computers.paired[0]?.state, remoteState, "the last state stays while the line is down");
   assert.equal(still.computers.paired[0]?.status, "offline");
   assert.equal(still.computers.active, null, "a line that dropped takes the screen with it");
-  assert.equal(still.computers.filter, "linux", "the sidebar's filter is the user's and stays");
+  assert.deepEqual(still.computers.picked, ["linux"], "the sidebar's filter is the user's and stays");
   assert.equal(still.computers.pairing, null, "a pairing that shows up as a link is done");
   const gone = reduce(state, { type: "computers.changed", name: "This Mac", links: [] }).state;
   assert.equal(gone.computers.active, null);
-  assert.equal(gone.computers.filter, "all");
+  assert.deepEqual(gone.computers.picked, []);
   assert.equal(reduce(state, { type: "computers.pair-failed", message: "Wrong code" }).state.computers.pairing?.error, "Wrong code");
 });
 

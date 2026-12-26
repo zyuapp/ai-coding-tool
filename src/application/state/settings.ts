@@ -23,8 +23,8 @@ export type SettingsState = {
   monoFont: string;
   readingSize: number;
   terminalSize: number;
-  /** The one project the sidebar's lists are narrowed to, or null for every project. */
-  activityProject: string | null;
+  /** The projects the sidebar's lists are narrowed to, or none for every project. */
+  activityProjects: string[];
   sidebarOpen: boolean;
   sessionPanelOpen: boolean;
   /** Whether grabbing a window plays the shutter, and whether it brings the window forward. */
@@ -72,7 +72,7 @@ export function initialSettingsState(): SettingsState {
     monoFont: DEFAULT_MONO_FONT,
     readingSize: READING_SIZE.default,
     terminalSize: TERMINAL_SIZE.default,
-    activityProject: null,
+    activityProjects: [],
     sidebarOpen: true,
     sessionPanelOpen: false,
     captureSound: true,

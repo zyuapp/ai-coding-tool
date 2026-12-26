@@ -315,7 +315,7 @@ export function coordinationSections(threads: Thread[], busy: Set<string>, block
  * A computer's own threads ranked as its sidebar ranks them: each coordinator here stands for its
  * threads on the paired `computers` too, as each of those computers last said they stand. What
  * Dismiss all files away reads it over the computers the sidebar shows, and the phone over every one.
- * The threads it ranked come with it, for narrowing them to one project.
+ * The threads it ranked come with it, for narrowing them to the projects shown.
  */
 export function ownCoordinationSections(state: Pick<WorkspaceState, "threads" | "computers" | "startingProposals">, own: Thread[], here: Pick<ThreadActivity, "working" | "blocked" | "ranked">, computers: readonly PairedComputer[]): { sections: ActivitySections; threads: Thread[] } {
   const elsewhere = own.filter(isCoordinator).flatMap((lead) => coordinatorRoster(state, lead, here, computers).members.filter((member) => member.computer));
@@ -326,14 +326,15 @@ export function ownCoordinationSections(state: Pick<WorkspaceState, "threads" | 
 }
 
 /**
- * The activity lists narrowed to one project. A coordinator's row stays while any thread under it
+ * The activity lists narrowed to the projects named. A coordinator's row stays while any thread under it
  * works there, since its row is where those threads are drawn.
  */
-export function projectActivity(sections: ActivitySections, threads: Thread[], projectId: string): ActivitySections {
+export function projectActivity(sections: ActivitySections, threads: Thread[], projectIds: readonly string[]): ActivitySections {
+  const projects = new Set<string | undefined>(projectIds);
   const members = coordinatedThreadIds(threads);
   const leads = new Set<string>();
-  for (const thread of threads) if (members.has(thread.id) && thread.projectId === projectId) leads.add(leadIdOf(thread)!);
-  const keep = (thread: Thread) => thread.projectId === projectId || leads.has(thread.id);
+  for (const thread of threads) if (members.has(thread.id) && projects.has(thread.projectId)) leads.add(leadIdOf(thread)!);
+  const keep = (thread: Thread) => projects.has(thread.projectId) || leads.has(thread.id);
   return {
     pinned: sections.pinned.filter(keep),
     priority: sections.priority.filter(keep),
