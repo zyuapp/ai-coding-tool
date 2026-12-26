@@ -72,6 +72,13 @@ struct ComposerView<Above: View>: View {
     private var queueing: Bool { running && typed }
     private var canTalk: Bool { model.canDictate && !blocked }
     private var usage: MobileComposerUsage? { model.view.usage?.composer }
+    /// Where the caret stands in the draft. The field traps on a place past the end, which one kept from a longer draft is.
+    private var caret: Binding<TextSelection?> {
+        Binding {
+            if case .selection(let range)? = selection?.indices, range.upperBound > draft.endIndex { return nil }
+            return selection
+        } set: { selection = $0 }
+    }
     /// The `/word` at the caret, when there is a menu to read.
     private var commandToken: SlashToken? {
         guard !blocked, commandScope != nil else { return nil }
@@ -264,7 +271,7 @@ struct ComposerView<Above: View>: View {
                 }
             }
             if !blocked {
-                TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: $selection, axis: .vertical)
+                TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: caret, axis: .vertical)
                     .lineLimit(1...7)
                     .focused($focused)
                     .foregroundStyle(palette.ink)
