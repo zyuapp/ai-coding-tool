@@ -118,11 +118,13 @@ struct UsageSheet: View {
     var model: PhoneModel
     /// The windows the open thread's model spends; empty when opened from outside a thread.
     var spends: Set<String> = []
+    /// The open thread, whose context window leads the list.
+    var thread: MobileThreadView?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         SheetFrame(title: "Usage") {
-            UsageList(model: model, spends: spends)
+            UsageList(model: model, spends: spends, thread: thread)
         } actions: {
             SheetClose { dismiss() }
         }
@@ -134,11 +136,35 @@ struct UsageSheet: View {
 struct UsageList: View {
     var model: PhoneModel
     var spends: Set<String> = []
+    var thread: MobileThreadView?
     @Environment(\.palette) private var palette
 
     var body: some View {
         let engines = model.view.usage?.engines ?? []
         List {
+            if let thread, let context = thread.context {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Context window").foregroundStyle(palette.ink)
+                            Spacer(minLength: 8)
+                            Text("\(context.share)%")
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(context.share >= nearLimitShare ? palette.accent : palette.inkDim)
+                        }
+                        UsageBar(share: context.share)
+                        Text("\(Format.tokens(context.tokens)) of \(Format.tokens(context.limit)) tokens").font(.caption).foregroundStyle(palette.muted)
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                    .sheetRow()
+                    if thread.offers?.compact == true {
+                        Button("Compact Now") { model.send(.compact(thread.id)) }.foregroundStyle(palette.accent).sheetRow()
+                    }
+                } header: {
+                    SectionLabel("This thread")
+                }
+            }
             if engines.isEmpty {
                 Text(model.live ? "No plan limits reported yet." : "Connect to the computer to see its limits.")
                     .foregroundStyle(palette.muted)

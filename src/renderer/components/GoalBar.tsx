@@ -1,6 +1,6 @@
 import { LuChevronDown as ChevronDown } from "react-icons/lu";
 import { useState, type KeyboardEvent } from "react";
-import type { ActiveGoal } from "../../domain/goal";
+import { goalDetail, type ActiveGoal } from "../../domain/goal";
 import { ConfirmAction } from "../ui/ConfirmAction";
 import { Notice } from "../ui/Notice";
 import { useClamped } from "./AnnotationRow";
@@ -32,9 +32,6 @@ function GoalObjective({ objective }: { objective: string }) {
 }
 
 export function GoalBar({ goal, onClear }: { goal: ActiveGoal; onClear: () => void }) {
-  const detail = goal.status === "blocked"
-    ? goal.lastReason ?? "Needs attention"
-    : goal.iterations && goal.iterations > 1 ? `Pass ${goal.iterations}` : "Working toward goal";
   return (
     <Notice
       floating
@@ -48,7 +45,7 @@ export function GoalBar({ goal, onClear }: { goal: ActiveGoal; onClear: () => vo
         <span className="goal-label">Goal</span>
         <GoalObjective objective={goal.objective} />
       </span>
-      <span className="goal-detail">{detail}</span>
+      <span className="goal-detail">{goalDetail(goal)}</span>
     </Notice>
   );
 }

@@ -9,7 +9,7 @@ import type { AnnotationReveal } from "../../application/workspace-view";
 import type { FindView } from "../../application/workspace-find";
 import type { AgentEngine } from "../../domain/agent-engine";
 import { isCoordinator } from "../../domain/coordination";
-import type { RetryNotice } from "../../domain/run";
+import { retryLabel, type RetryNotice } from "../../domain/run";
 import { liftTime, resumesOnItsOwn, type LimitPause } from "../../domain/usage-limit";
 import { CommandButton } from "./CommandControl";
 import { IconButton } from "../ui/Button";
@@ -92,11 +92,6 @@ function limitLabel(pause: LimitPause & { position: number | null }, now: number
   if (!resumesOnItsOwn(pause)) return now < pause.resetsAt ? `Weekly usage limit reached. Resets ${liftTime(pause.resetsAt, now)}.` : "Weekly usage limit reset.";
   const behind = pause.position !== null && pause.position > 1 ? ` after ${pause.position - 1} other ${pause.position === 2 ? "thread" : "threads"}` : "";
   return now < pause.resetsAt ? `Usage limit reached. Resumes at ${liftTime(pause.resetsAt, now)}${behind}.` : `Usage limit reset. Resuming${behind}.`;
-}
-
-function retryLabel(retry: RetryNotice) {
-  const count = retry.attempt === undefined ? "" : retry.maxRetries === undefined ? ` ${retry.attempt}` : ` ${retry.attempt} of ${retry.maxRetries}`;
-  return `${retry.message} Retrying${count}…`;
 }
 
 /**

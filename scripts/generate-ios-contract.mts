@@ -11,8 +11,10 @@ import { renderCommands, renderTypes, type Uses } from "./ios-contract/swift.mts
  */
 const CONFIG: Config = {
   source: "src/contracts/mobile.ts",
+  /** Files whose own types the lists below may name too. */
+  beside: ["src/contracts/mobile-panels.ts"],
   /** What the phone decodes as a whole: these and every type they reach are generated. */
-  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage"],
+  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer"],
   /** What the phone sends: these and every type they reach carry `json`. */
   sent: ["MobileClientMessage"],
   /** Each member of this union is one `PhoneCommand` builder. */
@@ -22,7 +24,7 @@ const CONFIG: Config = {
   /** Unions of strings the phone reads as a Swift enum, since it must know every value. Others stay strings. */
   enums: ["MobileErrorCode", "PushEnvironment"],
   /** The field that tells a union's members apart, tried in order. */
-  discriminators: ["kind", "status"],
+  discriminators: ["kind", "status", "type"],
   /** Records whose absent and null differ, by the view they change. */
   patches: { MobilePatch: "MobileView", MobileThreadDelta: "MobileThreadView" },
   /** Patch fields the app applies by hand: the thread list, the open thread, a transcript's end, and a streaming tail. */
@@ -32,7 +34,7 @@ const CONFIG: Config = {
   /** Cases whose `ok` chooses between a value and a failure's message. */
   results: { "MobileServerMessage.answer": { ok: "ok", success: "result", failure: "message" } },
   /** The case an unknown discriminator reads as, so a newer computer's value does not fail the whole view. */
-  fallbacks: { MobileLocation: "local", DiffRange: "uncommitted", DiffSummaryResult: "error", DiffPatchResult: "error" },
+  fallbacks: { MobileLocation: "local", DiffRange: "uncommitted", DiffSummaryResult: "error", DiffPatchResult: "error", BranchesResult: "error", PullRequestAnswer: "none" },
   /** What a field reads as when it is left out, or, on a struct, its memberwise default. */
   defaults: {
     "MobileActivity.priority": "[]",
@@ -55,7 +57,7 @@ const CONFIG: Config = {
   /** Fields a phone's command may never carry, which its rule on the computer refuses. */
   unsent: [
     "task.send.attachments", "task.send.model", "task.send.engine", "task.send.effort", "task.send.role", "task.send.coordinatorId",
-    "task.send.brief", "task.send.title", "task.send.from", "task.send.sender", "task.send.lead", "task.send.memory", "task.send.typed", "task.send.policy", "task.send.fastMode", "attachments.send.start",
+    "task.send.brief", "task.send.title", "task.send.from", "task.send.sender", "task.send.lead", "task.send.memory", "task.send.typed", "task.send.policy", "task.send.fastMode", "task.send.branch", "attachments.send.start",
     "task.set-role.sender", "decision.answer.from", "decision.answer.sender", "task.move-worktree.afterRun", "task.move-worktree.sender", "task.move-worktree.then",
     "project.add.computerId", "app.update.computerId", "app.cancel-update.computerId",
     "engine.update.computerId", "usage.read.everywhere", "OutgoingAttachment.path", "OutgoingAttachment.context",

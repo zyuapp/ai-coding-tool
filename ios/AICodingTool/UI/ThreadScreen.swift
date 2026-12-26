@@ -10,7 +10,7 @@ struct ThreadScreen: View {
     @State private var stopping: StopAllAsk?
 
     enum ThreadSheet: String, Identifiable {
-        case location, rename, project, startIn, members, background, addProject, usage
+        case location, rename, project, startIn, members, background, addProject, usage, branch, review, automation, startBranch
         var id: String { rawValue }
     }
 
@@ -59,6 +59,9 @@ struct ThreadScreen: View {
                 if #unavailable(iOS 26) {
                     LegacyBarTitle(title: title, subtitle: subtitle)
                 }
+                if settled, let thread, hasPanels(thread) {
+                    ToolbarItem(placement: .topBarTrailing) { panelMenu(thread) }
+                }
                 if let thread, thread.computer == nil {
                     ToolbarItem(placement: .topBarTrailing) { newThreadButton(thread) }
                 }
@@ -76,8 +79,12 @@ struct ThreadScreen: View {
             }
             .onAppear { model.readUsage(within: 15 * 60) }
             .onChange(of: model.view.thread?.status) { was, now in
-                if was == "running", now != "running" { model.readUsage(within: 30) }
+                if was == "running", now != "running" {
+                    model.readUsage(within: 30)
+                    model.readPullRequest(within: 0)
+                }
             }
+            .onChange(of: model.view.thread?.id, initial: true) { model.readPullRequest(within: 60) }
             .onChange(of: model.current) { was, _ in
                 if let sheet, !fits(sheet, was: was) { self.sheet = nil }
                 if let archiving, archiving.id != model.view.thread?.id { self.archiving = nil }
@@ -96,18 +103,72 @@ struct ThreadScreen: View {
         .disabled(thread.location == .creating || thread.location == .releasing)
     }
 
-    /// The thread as a document: what changes it as a whole, behind its title, as Apple's document menus hold them.
-    @ViewBuilder private func titleMenu(_ thread: MobileThreadView) -> some View {
-        let inProject = thread.projectId != nil
-        let moving = thread.location == .creating || thread.location == .releasing
-        let roles = model.catalog.roles
-        let role = thread.role ?? (thread.settings.coordinating == true ? "coordinator" : nil)
-        if thread.reviewable {
-            Section {
+    private func hasPanels(_ thread: MobileThreadView) -> Bool {
+        thread.reviewable || thread.background?.isEmpty == false || thread.offers != nil
+    }
+
+    /// What the desktop's dock holds beside the conversation, each a tap away.
+    private func panelMenu(_ thread: MobileThreadView) -> some View {
+        Menu {
+            if thread.reviewable {
                 Button { model.enterChanges() } label: {
                     Label("Changes", systemImage: "plusminus")
                     Text(Format.changesLabel(thread.changes) ?? "No changes")
                 }
+            }
+            if thread.offers != nil {
+                Button { sheet = .automation } label: {
+                    Label("Automation", systemImage: "alarm")
+                    if let automation = thread.automation { Text(automation.paused ? "Paused" : Schedule(automation.schedule).words) }
+                }
+            }
+            if let background = thread.background, !background.isEmpty {
+                let live = BackgroundWork.summary(background)
+                Button { sheet = .background } label: {
+                    Label("Background Work", systemImage: "square.stack.3d.up")
+                    Text(live.isEmpty ? "Nothing running" : live)
+                }
+            }
+        } label: {
+            Label("Panels", systemImage: "sidebar.right")
+        }
+        .tint(palette.ink)
+    }
+
+    /// The thread as a document: what changes it as a whole, behind its title, as Apple's document menus hold them.
+    @ViewBuilder private func titleMenu(_ thread: MobileThreadView) -> some View {
+        let inProject = thread.projectId != nil
+        let moving = thread.location == .creating || thread.location == .releasing
+        let busy = thread.status == "running" || thread.status == "awaiting-approval"
+        let roles = model.catalog.roles
+        let role = thread.role ?? (thread.settings.coordinating == true ? "coordinator" : nil)
+        if thread.reviewable {
+            Section {
+                if thread.offers != nil {
+                    Button { sheet = .branch } label: {
+                        Label("Branch", systemImage: "arrow.triangle.branch")
+                        Text(thread.changes?.branch ?? "None checked out")
+                    }
+                    .disabled(moving || busy)
+                }
+                if let pull = model.pullRequest(thread), let url = URL(string: pull.url) {
+                    Link(destination: url) {
+                        Label("Pull Request #\(Int(pull.number))", systemImage: "arrow.triangle.pull")
+                        Text(pull.standing)
+                    }
+                }
+            }
+        }
+        if let offers = thread.offers {
+            Section {
+                if offers.review {
+                    Button { sheet = .review } label: { Label("Review Changes…", systemImage: "checklist") }
+                }
+                Button { model.send(.compact(thread.id)) } label: {
+                    Label("Compact", systemImage: "arrow.down.right.and.arrow.up.left")
+                    if let context = thread.context { Text("Context \(context.share)% full") }
+                }
+                .disabled(!offers.compact)
             }
         }
         Section {
@@ -119,12 +180,15 @@ struct ThreadScreen: View {
                 }
                 .disabled(moving)
             }
-            if thread.computer == nil {
-                Button { model.send(.fork(thread.id, worktree: false)) } label: { Label("Fork", systemImage: "arrow.triangle.branch") }
-            }
-            if inProject, thread.computer == nil {
-                Button { model.send(.fork(thread.id, worktree: true)) } label: { Label("Fork in New Worktree", systemImage: "folder.badge.plus") }
-                    .disabled(moving)
+            if thread.computer == nil, inProject {
+                Menu {
+                    Button { model.send(.fork(thread.id, worktree: false)) } label: { Label("Here", systemImage: "folder") }
+                    Button { model.send(.fork(thread.id, worktree: true)) } label: { Label("In a New Worktree", systemImage: "folder.badge.plus") }.disabled(moving)
+                } label: {
+                    Label("Fork", systemImage: "arrow.branch")
+                }
+            } else if thread.computer == nil {
+                Button { model.send(.fork(thread.id, worktree: false)) } label: { Label("Fork", systemImage: "arrow.branch") }
             }
         }
         Section {
@@ -136,13 +200,6 @@ struct ThreadScreen: View {
                 Text(role.map { id in roles.first { $0.id == id }?.label ?? id.capitalized } ?? "None")
             }
             .pickerStyle(.menu)
-            if let background = thread.background, !background.isEmpty {
-                let live = BackgroundWork.summary(background)
-                Button { sheet = .background } label: {
-                    Label("Background Work", systemImage: "square.stack.3d.up")
-                    Text(live.isEmpty ? "Nothing running" : live)
-                }
-            }
         }
         Section {
             if role == "coordinator", let stoppable = thread.stoppable {
@@ -216,6 +273,16 @@ struct ThreadScreen: View {
                                     .id("\(thread.id):\(limit.window):\(limit.resetsAt)")
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
+                            if let goal = thread.goal {
+                                GoalRow(goal: goal, refused: refused(.taskSend), failure: model.view.error) { model.send(.clearGoal(thread.id)) }
+                                    .id(thread.id)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+                            if let context = thread.context, context.share >= nearLimitShare, thread.offers?.compact == true {
+                                ContextRow(context: context) { model.send(.compact(thread.id)) }
+                                    .id(thread.id)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
                             ComposerView(model: model, draftKey: thread.id, running: thread.status == "running" || thread.status == "awaiting-approval", settings: thread.settings, question: thread.question, returned: returned(for: thread.id), onSend: { model.send(.message(thread.id, text: $0, sources: $1)) }, onSteer: { model.send(.message(thread.id, text: $0, sources: $1, steer: true)) }, onStop: { model.send(.cancel(thread.id)) }, onAnswer: { question, text in model.send(.answer(thread.id, question: question, text: text)) }, onDismiss: { model.send(.dismiss(thread.id, question: $0)) }, quick: QuickSettings(locked: thread.status == "running" || thread.status == "awaiting-approval", onPolicy: { model.send(.setPolicy(thread.id, policy: $0)) }, onModel: { model.send(.setModel(thread.id, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(thread.id, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(thread.id, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: thread.id, checkout: "\(thread.computer ?? "")|\(thread.worktreeId ?? thread.projectId ?? "")", engine: thread.settings.engine))
                                 .id(thread.id)
                         }
@@ -228,6 +295,8 @@ struct ThreadScreen: View {
             .animation(.glide, value: thread.memoryStop == nil)
             .animation(.glide, value: thread.suggestions?.isEmpty == false)
             .animation(.glide, value: thread.limit == nil)
+            .animation(.glide, value: thread.goal == nil)
+            .animation(.glide, value: thread.offers?.compact)
             .animation(.glide, value: thread.background?.contains(where: \.live) == true)
         } else if let draft {
             VStack(spacing: 0) {
@@ -239,7 +308,7 @@ struct ThreadScreen: View {
                     }
                 }
                 ComposerView(model: model, draftKey: "draft", running: false, settings: draft.settings, question: nil, returned: draftReturned, onSend: { model.sendDraft($0, sources: $1) }, onSteer: nil, onStop: nil, onAnswer: nil, onDismiss: nil, quick: QuickSettings(locked: false, onPolicy: { model.send(.setPolicy(nil, policy: $0)) }, onModel: { model.send(.setModel(nil, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(nil, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(nil, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: nil, checkout: "|\(draft.projectId ?? "")", engine: draft.settings.engine)) {
-                    StartOptions(draft: draft, onPickProject: { sheet = .project }, onPickPlace: { sheet = .startIn }, onCoordinate: { model.send(.setCoordinator(nil, $0)) })
+                    StartOptions(draft: draft, branches: model.state.panels, onPickProject: { sheet = .project }, onPickPlace: { sheet = .startIn }, onPickBranch: { sheet = .startBranch }, onCoordinate: { model.send(.setCoordinator(nil, $0)) })
                 }
             }
         } else if let missed = model.missed {
@@ -297,8 +366,8 @@ struct ThreadScreen: View {
     /// Whether what a sheet acts on is still open: a thread's own sheets need the very thread they opened on, a draft's a draft.
     private func fits(_ sheet: ThreadSheet, was: String) -> Bool {
         switch sheet {
-        case .location, .rename, .members, .background: model.view.thread?.id == was
-        case .project, .startIn: model.view.draft != nil && model.view.thread == nil
+        case .location, .rename, .members, .background, .branch, .review, .automation: model.view.thread?.id == was
+        case .project, .startIn, .startBranch: model.view.draft != nil && model.view.thread == nil
         case .addProject, .usage: true
         }
     }
@@ -322,7 +391,7 @@ struct ThreadScreen: View {
         case .addProject:
             AddProjectSheet(model: model)
         case .usage:
-            UsageSheet(model: model, spends: Set(model.view.usage?.composer?.spends ?? []))
+            UsageSheet(model: model, spends: Set(model.view.usage?.composer?.spends ?? []), thread: model.view.thread)
         case .members:
             if let thread = model.view.thread {
                 MembersSheet(model: model, members: thread.members ?? [], project: thread.projectName)
@@ -330,6 +399,26 @@ struct ThreadScreen: View {
         case .background:
             if let thread = model.view.thread {
                 BackgroundSheet(items: thread.background ?? []) { model.send(.stopProcess(thread.id, processId: $0)) }
+            }
+        case .branch:
+            if let thread = model.view.thread {
+                BranchSheet(model: model, taskId: thread.id, title: "Branch") { name, create in
+                    if create || name != thread.changes?.branch { model.send(.checkout(thread.id, branch: name, create: create)) }
+                }
+            }
+        case .startBranch:
+            if let draft = model.view.draft {
+                BranchSheet(model: model, taskId: nil, title: "Start From", chosen: draft.branch) { name, create in
+                    model.send(.checkout(nil, branch: name, create: create))
+                }
+            }
+        case .review:
+            if let thread = model.view.thread {
+                ReviewSheet(model: model, taskId: thread.id, engine: model.catalog.engineLabel(thread.settings.engine)) { model.send(.review(thread.id, $0)) }
+            }
+        case .automation:
+            if let thread = model.view.thread {
+                AutomationSheet(automation: thread.automation, onSave: { model.send(.automationSave(taskId: thread.id, draft: $0)) }, onUpdate: { model.send(.automationUpdate(taskId: thread.id, patch: $0)) }, onRun: { model.send(.automationRunNow(taskId: thread.id)) }, onRemove: { model.send(.automationDelete(taskId: thread.id)) })
             }
         case .startIn:
             if let draft = model.view.draft {
@@ -453,8 +542,11 @@ struct DraftWelcome: View {
 /// Where a draft starts: which project, and within it which checkout.
 struct StartOptions: View {
     var draft: MobileDraftView
+    /// Whether the computer takes a branch to start from.
+    var branches: Bool
     var onPickProject: () -> Void
     var onPickPlace: () -> Void
+    var onPickBranch: () -> Void
     var onCoordinate: (Bool) -> Void
     @Environment(\.palette) private var palette
 
@@ -470,6 +562,10 @@ struct StartOptions: View {
                 if draft.projectId != nil, choosing {
                     chip(draft.worktreeName ?? (fresh ? "New worktree" : "Local"), symbol: local ? "laptopcomputer" : "folder.badge.gearshape", chosen: !local, menu: true, action: onPickPlace)
                         .accessibilityLabel("Start in: \(draft.worktreeName ?? (fresh ? "New worktree" : "Local"))")
+                }
+                if draft.projectId != nil, draft.canWorktree, draft.worktreeName == nil, branches {
+                    chip(draft.branch ?? "Current branch", symbol: "arrow.triangle.branch", chosen: draft.branch != nil, menu: true, action: onPickBranch)
+                        .accessibilityLabel("Start from: \(draft.branch ?? "The current branch")")
                 }
                 chip("Coordinate", symbol: "person.2", chosen: coordinating, menu: false) { onCoordinate(!coordinating) }
                     .accessibilityAddTraits(coordinating ? [.isSelected] : [])

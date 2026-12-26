@@ -108,6 +108,8 @@ struct MobileClientState: Equatable, Sendable {
 
     /// Whether the computer reads photos as JPEG and speech packed, and keeps a place for a phone that wrote its view down.
     var lean: Bool { (computerProtocol ?? 0) >= 10 }
+    /// Whether the computer answers for what its panels and settings hold.
+    var panels: Bool { (computerProtocol ?? 0) >= 11 }
 
     /// What to write down of the view for the next launch, or nil while there is nothing a computer would resume from.
     var saved: SavedView? {

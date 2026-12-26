@@ -16,6 +16,10 @@ extension PhoneCommand {
         case appCheckForUpdates = "app.check-for-updates"
         case appUpdate = "app.update"
         case attachmentsSend = "attachments.send"
+        case automationDelete = "automation.delete"
+        case automationRunNow = "automation.run-now"
+        case automationSave = "automation.save"
+        case automationUpdate = "automation.update"
         case browserDecide = "browser.decide"
         case coordinationStopAll = "coordination.stop-all"
         case decisionAnswer = "decision.answer"
@@ -32,10 +36,13 @@ extension PhoneCommand {
         case questionAnswer = "question.answer"
         case questionDismiss = "question.dismiss"
         case resourceResume = "resource.resume"
+        case reviewStart = "review.start"
         case runCancel = "run.cancel"
+        case runCompact = "run.compact"
         case runDecide = "run.decide"
         case runStopProcess = "run.stop-process"
         case taskArchive = "task.archive"
+        case taskCheckoutBranch = "task.checkout-branch"
         case taskDismiss = "task.dismiss"
         case taskDismissAll = "task.dismiss-all"
         case taskDropQueued = "task.drop-queued"
@@ -71,6 +78,10 @@ extension PhoneCommand {
     static func appCheckForUpdates(quiet: Bool = false) -> PhoneCommand { PhoneCommand(.appCheckForUpdates, ["quiet": quiet ? .bool(true) : nil]) }
     static func appUpdate() -> PhoneCommand { PhoneCommand(.appUpdate) }
     static func attachmentsSend(taskId: String? = nil, steer: Bool? = nil, attachments: [OutgoingAttachment], text: String? = nil) -> PhoneCommand { PhoneCommand(.attachmentsSend, ["taskId": taskId.map { JSONValue.string($0) }, "steer": steer.map { JSONValue.bool($0) }, "attachments": JSONValue.array(attachments.map { $0.json }), "text": text.map { JSONValue.string($0) }]) }
+    static func automationDelete(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.automationDelete, ["taskId": taskId.map { JSONValue.string($0) }]) }
+    static func automationRunNow(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.automationRunNow, ["taskId": taskId.map { JSONValue.string($0) }]) }
+    static func automationSave(taskId: String? = nil, draft: AutomationPlan) -> PhoneCommand { PhoneCommand(.automationSave, ["taskId": taskId.map { JSONValue.string($0) }, "draft": draft.json]) }
+    static func automationUpdate(taskId: String? = nil, patch: AutomationPatch) -> PhoneCommand { PhoneCommand(.automationUpdate, ["taskId": taskId.map { JSONValue.string($0) }, "patch": patch.json]) }
     static func browserDecide(taskId: String? = nil, allow: Bool, approvalId: String) -> PhoneCommand { PhoneCommand(.browserDecide, ["taskId": taskId.map { JSONValue.string($0) }, "allow": JSONValue.bool(allow), "approvalId": JSONValue.string(approvalId)]) }
     static func coordinationStopAll(taskId: String) -> PhoneCommand { PhoneCommand(.coordinationStopAll, ["taskId": JSONValue.string(taskId)]) }
     static func decisionAnswer(taskId: String, decisionId: String, answer: String) -> PhoneCommand { PhoneCommand(.decisionAnswer, ["taskId": JSONValue.string(taskId), "decisionId": JSONValue.string(decisionId), "answer": JSONValue.string(answer)]) }
@@ -87,10 +98,13 @@ extension PhoneCommand {
     static func questionAnswer(taskId: String, runId: String, requestId: String, questionId: String, text: String? = nil) -> PhoneCommand { PhoneCommand(.questionAnswer, ["taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "requestId": JSONValue.string(requestId), "questionId": JSONValue.string(questionId), "text": text.map { JSONValue.string($0) }]) }
     static func questionDismiss(taskId: String, runId: String, requestId: String, questionId: String) -> PhoneCommand { PhoneCommand(.questionDismiss, ["taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "requestId": JSONValue.string(requestId), "questionId": JSONValue.string(questionId)]) }
     static func resourceResume(taskId: String) -> PhoneCommand { PhoneCommand(.resourceResume, ["taskId": JSONValue.string(taskId)]) }
+    static func reviewStart(taskId: String? = nil, target: ReviewTarget) -> PhoneCommand { PhoneCommand(.reviewStart, ["taskId": taskId.map { JSONValue.string($0) }, "target": target.json]) }
     static func runCancel(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.runCancel, ["taskId": taskId.map { JSONValue.string($0) }]) }
+    static func runCompact(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.runCompact, ["taskId": taskId.map { JSONValue.string($0) }]) }
     static func runDecide(allow: Bool, taskId: String, runId: String, approvalId: String) -> PhoneCommand { PhoneCommand(.runDecide, ["allow": JSONValue.bool(allow), "taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "approvalId": JSONValue.string(approvalId)]) }
     static func runStopProcess(taskId: String? = nil, processId: String) -> PhoneCommand { PhoneCommand(.runStopProcess, ["taskId": taskId.map { JSONValue.string($0) }, "processId": JSONValue.string(processId)]) }
     static func taskArchive(taskId: String) -> PhoneCommand { PhoneCommand(.taskArchive, ["taskId": JSONValue.string(taskId)]) }
+    static func taskCheckoutBranch(taskId: String? = nil, branch: String, create: Bool? = nil) -> PhoneCommand { PhoneCommand(.taskCheckoutBranch, ["taskId": taskId.map { JSONValue.string($0) }, "branch": JSONValue.string(branch), "create": create.map { JSONValue.bool($0) }]) }
     static func taskDismiss(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.taskDismiss, ["taskId": taskId.map { JSONValue.string($0) }]) }
     static func taskDismissAll(localOnly: Bool? = nil, projectId: String? = nil) -> PhoneCommand { PhoneCommand(.taskDismissAll, ["localOnly": localOnly.map { JSONValue.bool($0) }, "projectId": projectId.map { JSONValue.string($0) }]) }
     static func taskDropQueued(taskId: String? = nil, messageId: String, ifWaiting: Bool = false) -> PhoneCommand { PhoneCommand(.taskDropQueued, ["taskId": taskId.map { JSONValue.string($0) }, "messageId": JSONValue.string(messageId), "ifWaiting": ifWaiting ? .bool(true) : nil]) }

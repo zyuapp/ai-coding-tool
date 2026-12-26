@@ -234,4 +234,20 @@ final class DomainTests: XCTestCase {
         XCTAssertNil(VisualFrame.message(["type": "navigate", "url": "https://example.com"]))
         XCTAssertNil(VisualFrame.message("size"))
     }
+
+    func testSchedulesReadBackAsThePickerThatMakesThem() {
+        for (text, repeats) in [("*/15 * * * *", Schedule.Repeat.minutes), ("* * * * *", .minutes), ("5 * * * *", .hourly), ("30 8 * * *", .daily), ("0 9 * * 1-5", .weekdays), ("0 9 * * 3", .weekly)] {
+            let schedule = Schedule(text)
+            XCTAssertEqual(schedule.repeats, repeats, text)
+            XCTAssertEqual(schedule.text, text)
+        }
+        for unusual in ["*/7 * * * *", "0 9 1 * *", "0 9 * * 1,3", "0 25 * * *", "nonsense"] {
+            XCTAssertEqual(Schedule(unusual).repeats, .custom, unusual)
+            XCTAssertEqual(Schedule(unusual).text, unusual, "one the picker cannot say is kept as written")
+        }
+        XCTAssertEqual(Schedule("@daily").text, "0 0 * * *")
+        let once = Schedule("2026-11-01T09:00:00Z")
+        XCTAssertEqual(once.repeats, .once)
+        XCTAssertEqual(once.text, "2026-11-01T09:00:00Z")
+    }
 }

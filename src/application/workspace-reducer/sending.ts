@@ -257,7 +257,7 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
    * draft is pointed is the composer's own, so a send with its own text never starts there.
    */
   const wantsWorktree = thread ? false : !namedWorktree && (input.worktree ?? (draftKey !== undefined && state.draftWorktree));
-  const branch = thread || draftKey === undefined ? null : state.draftBranch;
+  const branch = thread ? null : input.branch ?? (draftKey === undefined ? null : state.draftBranch);
   /** Starting from a branch without a checkout of its own moves the project, so nothing may be running in it. */
   if (branch && !wantsWorktree && project && runsInWorkspace(state, project.workspaceId)) {
     return { refusal: CHECKOUT_RUNNING_ERROR };

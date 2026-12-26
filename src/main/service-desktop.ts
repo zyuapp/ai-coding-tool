@@ -81,6 +81,7 @@ function workspaceDesktop(host: ServiceDesktopHost) {
       { kind: "diff-patch", workspaceId, range, path: filePath, ...(previousPath === undefined ? {} : { previousPath }), ignoreWhitespace: ignoreWhitespace === true },
       { workspace: workspaceId },
     ),
+    branches: (workspaceId) => host.reads.read({ kind: "branches", workspaceId }, { workspace: workspaceId }),
     pullRequest: async (workspaceId): Promise<PullRequestAnswer> => {
       try {
         const resolution = await host.workspaces().resolve(workspaceId);

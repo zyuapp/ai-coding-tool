@@ -33,6 +33,7 @@ import { orderSubagents, POLICIES, processLabel, subagentLine, type BackgroundPr
 import { workflowLabel, type Workflow } from "../domain/workflow.js";
 import { THREAD_ROLES } from "../domain/thread-role.js";
 import { ownUpkeep } from "./computer-updates.js";
+import { projectSession } from "./mobile-session.js";
 import { isPhoneCommand } from "../contracts/workspace-view-input.js";
 import type {
   MobileActivity,
@@ -339,6 +340,7 @@ function projectMobileDraft(state: WorkspaceState, view: ReturnType<typeof deriv
     worktreeName: view.draftWorktreeName,
     worktrees: view.draftWorktreeChoices,
     canWorktree: Boolean(project?.workspaceId),
+    ...(view.draftBranch ? { branch: view.draftBranch.name } : {}),
     ...(starting === undefined ? {} : { starting: clipText(starting, MOBILE_MESSAGE_TEXT_LIMIT) }),
     ...(unsent ? { unsent } : {}),
   };
@@ -456,6 +458,7 @@ function projectMobileThread(state: WorkspaceState, view: ReturnType<typeof deri
     limit: view.limitPause ? { resetsAt: view.limitPause.resetsAt, window: view.limitPause.window, position: view.limitPause.position } : null,
     ...(elsewhere ? { computer: elsewhere.name } : {}),
     stoppable: stoppable.has(thread.id),
+    ...projectSession(view, thread),
   };
 }
 
@@ -719,6 +722,7 @@ function diffMobileThread(previous: MobileThreadView | null, next: MobileThreadV
 const MOVING_KEYS = [
   "loading", "title", "projectId", "projectName", "worktreeId", "omitted", "status", "question", "approval",
   "queued", "settings", "location", "worktrees", "canMove", "changes", "reviewable", "branchRange", "members", "role", "background", "decisions", "suggestions", "requests", "site", "memoryStop", "limit", "computer", "stoppable",
+  "activity", "context", "offers", "goal", "pullRequest", "automation",
 ] as const satisfies ReadonlyArray<keyof Omit<MobileThreadView, "id" | "messages" | "streamingTail">>;
 
 /**

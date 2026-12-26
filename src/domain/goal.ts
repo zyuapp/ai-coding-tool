@@ -6,3 +6,9 @@ export type ActiveGoal = {
   lastReason?: string;
 };
 
+/** How a goal stands, in the words its row shows. */
+export function goalDetail(goal: ActiveGoal): string {
+  if (goal.status === "blocked") return goal.lastReason ?? "Needs attention";
+  return goal.iterations && goal.iterations > 1 ? `Pass ${goal.iterations}` : "Working toward goal";
+}
+

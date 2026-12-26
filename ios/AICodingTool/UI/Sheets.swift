@@ -14,6 +14,7 @@ struct SheetFrame<Content: View, Actions: ToolbarContent>: View {
                 .sheetPage(title, palette: palette)
                 .toolbar { actions }
         }
+        .tint(palette.accent)
         .presentationDragIndicator(.visible)
         .sheetPresentationGround(palette)
         .environment(\.palette, palette)
@@ -33,7 +34,7 @@ extension View {
 
     @ViewBuilder fileprivate func sheetGround(_ palette: Palette) -> some View {
         if #available(iOS 26, *) {
-            self
+            containerBackground(.clear, for: .navigation)
         } else {
             background(palette.menu.ignoresSafeArea()).toolbarBackground(palette.menu, for: .navigationBar)
         }
@@ -74,14 +75,14 @@ struct SheetConfirm: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             if #available(iOS 26, *) {
-                Button(role: .cancel, action: onCancel)
+                Button(role: .cancel, action: onCancel).tint(palette.ink)
             } else {
                 Button("Cancel", action: onCancel)
             }
         }
         ToolbarItem(placement: .confirmationAction) {
             if #available(iOS 26, *) {
-                Button(label, role: .confirm, action: onConfirm).tint(palette.accent).disabled(!enabled)
+                Button(label, action: onConfirm).buttonStyle(.glassProminent).tint(palette.accent).disabled(!enabled)
             } else {
                 Button(label, action: onConfirm).disabled(!enabled)
             }

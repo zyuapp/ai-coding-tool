@@ -18,6 +18,24 @@ import { projectMobileView } from "../../src/application/mobile-projection.ts";
 
 const NOW = 1_800_000_000_000;
 
+/** A machine whose every read fails the test, but the ones a test answers. */
+function reader(answers: Partial<NonNullable<MobileBridgeHost["read"]>>): NonNullable<MobileBridgeHost["read"]> {
+  const unread = (name: string) => async () => assert.fail(`nothing reads ${name}`);
+  return {
+    diffSummary: unread("a review"),
+    diffPatch: unread("a patch"),
+    directories: unread("folders"),
+    prepareDictation: unread("the speech model"),
+    transcribeAudio: unread("a recording"),
+    readMessageImage: unread("an image"),
+    commands: unread("commands"),
+    projectlessWorkspace: unread("a checkout"),
+    branches: unread("branches"),
+    pullRequest: unread("a pull request"),
+    ...answers,
+  };
+}
+
 function message(text: string, at: number, kind: ConversationMessage["kind"] = "user"): ConversationMessage {
   return { id: `${text}-${at}`, kind, text, at };
 }
@@ -146,11 +164,12 @@ test("a phone starts a thread with one command, in its own draft, and nothing of
   const project = { id: "project-1", root: "/tmp/site", workspaceId: "workspace-1" };
   const open = workspace({ threads: [task("task-1")], currentId: "task-1", projects: [project], prompts: { "task-1": "typed on the desktop" }, draftRole: "coordinator" });
   const driver = host(open, placed);
-  for (const asked of [{ type: "task.new", projectId: "project-1" }, { type: "task.set-policy", policy: "autonomous" }] as const) {
+  for (const asked of [{ type: "task.new", projectId: "project-1" }, { type: "task.set-policy", policy: "autonomous" }, { type: "task.checkout-branch", branch: "fix-loader" }] as const) {
     assert.equal((await answerMobileRequest(driver.bridge, command("phone-a", asked))).ok, true);
   }
   assert.equal(driver.current(), open, "the phone's draft was written into the window's");
   assert.equal(driver.shown("phone-a").draft?.settings.policy, "autonomous");
+  assert.equal(driver.shown("phone-a").draft?.branch, "fix-loader");
 
   const response = await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.send", text: "From my phone" }));
   assert.equal(response.ok, true);
@@ -375,16 +394,9 @@ test("a phone opens a coordinator's thread on a paired computer and acts on it t
     if (effect.type === "computer.forward" && holderSays) throw new Error(holderSays);
   });
   const reads: unknown[][] = [];
-  driver.bridge.read = {
-    diffSummary: async () => assert.fail("no review is read"),
-    diffPatch: async () => assert.fail("no patch is read"),
-    directories: async () => [],
-    prepareDictation: async () => {},
-    transcribeAudio: async () => "",
+  driver.bridge.read = reader({
     readMessageImage: async (...args) => { reads.push(args); return { data: "iVBORw0KGgo=", contentType: "image/png" }; },
-    commands: async () => assert.fail("no commands are read"),
-    projectlessWorkspace: async () => assert.fail("no checkout is named"),
-  };
+  });
   const send = (command: object) => answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: "r1", sessionId: "s1", op: "command", command: command as never }));
   const read = (taskId: string) => answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: "q1", sessionId: "s1", op: "query", query: { kind: "thread", taskId } }));
 
@@ -614,22 +626,21 @@ test("each phone's session is shown the workspace as it stands when its view is 
 test("a phone's review is read from the thread's own checkout, and refused for a thread without one", async () => {
   const reads: unknown[][] = [];
   const state = workspace({
+    draftProjectId: "project-app",
     threads: [task("task-1", { projectId: "project-app", worktreeId: "wt-1" }), task("loose")],
     projects: [{ id: "project-app", root: "/code/app", workspaceId: "ws-app" }],
     worktrees: [{ id: "wt-1", projectId: "project-app", root: "/code/app-wt", workspaceId: "ws-wt", baseCommit: "abc", createdAt: NOW, lastUsedAt: NOW }],
   });
   const bridge: MobileBridgeHost = {
     ...host(state).bridge,
-    read: {
+    read: reader({
       diffSummary: async (...args) => { reads.push(args); return { status: "available", range: { kind: "uncommitted" }, ignoreWhitespace: true, files: [], additions: 0, deletions: 0 }; },
       diffPatch: async (...args) => { reads.push(args); return { status: "available", patch: "@@ -1 +1 @@\n-a\n+b\n" }; },
       directories: async (prefix) => { reads.push([prefix]); return ["/code/app", "/code/api"]; },
       prepareDictation: async () => { reads.push(["prepare"]); },
       transcribeAudio: async (audio) => { reads.push([audio]); return "run the tests"; },
-      readMessageImage: async (...args) => { reads.push(args); return { data: "iVBORw0KGgo=", contentType: "image/png" }; },
-      commands: async () => assert.fail("no commands are read"),
-      projectlessWorkspace: async () => assert.fail("no checkout is named"),
-    },
+      branches: async (...args) => { reads.push(args); return { status: "available", branches: [], current: "main" } as never; },
+    }),
   };
   const folders = await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "q0", sessionId: "s1", op: "query", query: { kind: "directories", prefix: "/code/" } }));
   assert.deepEqual(folders, { type: "mobile.response", requestId: "q0", ok: true, result: ["/code/app", "/code/api"] });
@@ -656,6 +667,9 @@ test("a phone's review is read from the thread's own checkout, and refused for a
     ["ws-wt", { kind: "uncommitted" }, true],
     ["ws-wt", { kind: "branches", base: "main", compare: null }, "a.ts", undefined, true],
   ], "the worktree is read, not the project, and whitespace-only changes are left out");
+  reads.length = 0;
+  for (const taskId of ["task-1", undefined]) assert.equal((await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "qb", sessionId: "s1", op: "query", query: { kind: "branches", ...(taskId ? { taskId } : {}) } }))).ok, true);
+  assert.deepEqual(reads, [["ws-wt"], ["ws-app"]], "a thread's branches are its worktree's, and a new thread's are its project's");
 
   const loose = await answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "q3", sessionId: "s1", op: "query", query: { kind: "diff-summary", taskId: "loose", range: { kind: "uncommitted" } } }));
   assert.deepEqual(loose, { type: "mobile.response", requestId: "q3", ok: false, message: MOBILE_NO_CHECKOUT });
@@ -678,16 +692,10 @@ test("a phone's \"/\" menu is read for the thread's engine from its checkout, on
   });
   const paired = { id: "linux", name: "Linux", host: "linux.ts.net", status: "connected" as const, error: null, pairedAt: 1, capabilities: COMPUTER_CAPABILITIES, state: holder };
   const reads: unknown[][] = [];
-  const bridge: MobileBridgeHost = { ...host({ ...base, computers: { ...base.computers, name: "Mac", paired: [paired] } }).bridge, read: {
-    diffSummary: async () => assert.fail("no review is read"),
-    diffPatch: async () => assert.fail("no patch is read"),
-    directories: async () => [],
-    prepareDictation: async () => {},
-    transcribeAudio: async () => "",
-    readMessageImage: async () => assert.fail("no image is read"),
+  const bridge: MobileBridgeHost = { ...host({ ...base, computers: { ...base.computers, name: "Mac", paired: [paired] } }).bridge, read: reader({
     commands: async (...args) => { reads.push(args); return { status: "available", commands: [{ name: "review", description: "Review", argumentHint: "" }] }; },
     projectlessWorkspace: async () => ({ id: "ws-none", kind: "projectless", root: "/tmp" }),
-  } };
+  }) };
   const commands = (taskId?: string) => answerMobileRequest(bridge, request({ type: "mobile.request", requestId: "c1", sessionId: "s1", op: "query", query: { kind: "commands", ...(taskId ? { taskId } : {}) } }));
 
   const answer = await commands("task-1");
@@ -711,16 +719,9 @@ test("a phone reads only the images a reply links, by the reply's ID, from the t
   assert.deepEqual(shown.map((item) => item.id), [undefined, reply.id, undefined], "only a reply that may link images carries its ID");
 
   const reads: unknown[][] = [];
-  const bridge: MobileBridgeHost = { ...host(state).bridge, read: {
-    diffSummary: async () => assert.fail("no review is read"),
-    diffPatch: async () => assert.fail("no patch is read"),
-    directories: async () => [],
-    prepareDictation: async () => {},
-    transcribeAudio: async () => "",
+  const bridge: MobileBridgeHost = { ...host(state).bridge, read: reader({
     readMessageImage: async (...args) => { reads.push(args); return { data: "iVBORw0KGgo=", contentType: "image/png" }; },
-    commands: async () => assert.fail("no commands are read"),
-    projectlessWorkspace: async () => assert.fail("no checkout is named"),
-  } };
+  }) };
   const ask = (requestId: string, href: string, messageId = reply.id, preview?: boolean) =>
     answerMobileRequest(bridge, request({ type: "mobile.request", requestId, sessionId: "s1", op: "query", query: { kind: "image", taskId: "task-1", messageId, href, ...(preview === undefined ? {} : { preview }) } }));
   assert.deepEqual(await ask("i1", "shots/home.png", reply.id, true), { type: "mobile.response", requestId: "i1", ok: true, result: { data: "iVBORw0KGgo=", contentType: "image/png" } });

@@ -72,7 +72,9 @@ test("a phone may drive the conversation and nothing outside it", () => {
     { type: "image.add", taskId: "task-1", path: "/tmp/shot.png", label: "shot" },
     { type: "task.clear-archive" },
     { type: "task.move", taskId: "task-1", target: { projectId: null, index: 0 } },
-    { type: "task.checkout-branch", branch: "main" },
+    { type: "run.compact" },
+    { type: "review.start", target: { type: "uncommitted" } },
+    { type: "automation.delete" },
   ];
   for (const command of refused) assert.equal(isPhoneCommand(command), false, JSON.stringify(command));
 });
@@ -209,6 +211,7 @@ test("a phone may move a thread between checkouts, and nothing else about worktr
     { type: "task.move-worktree", taskId: "task-1", destination: { kind: "new" } },
     { type: "task.move-worktree", taskId: "task-1", destination: { kind: "local" } },
     { type: "task.move-worktree", destination: { kind: "worktree", id: "worktree-1" } },
+    { type: "task.checkout-branch", taskId: "task-1", branch: "main" },
   ];
   for (const command of allowed) assert.equal(isPhoneCommand(command), true, JSON.stringify(command));
   const refused: unknown[] = [
@@ -216,7 +219,6 @@ test("a phone may move a thread between checkouts, and nothing else about worktr
     { type: "task.move-worktree", taskId: "task-1", destination: { kind: "worktree" } },
     { type: "task.move-worktree", taskId: "task-1", destination: { kind: "elsewhere" } },
     { type: "worktree.delete", root: "/tmp/checkout" },
-    { type: "task.checkout-branch", branch: "main" },
   ];
   for (const command of refused) assert.equal(isPhoneCommand(command), false, JSON.stringify(command));
 });
@@ -337,9 +339,11 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "usage.read": true, "usage.dismiss-warning": true, "view.set-appended-skill": true,
     "decision.answer": true, "proposal.start": true, "resource.resume": true, "limit.resume": true, "limit.cancel": true, "task.set-pinned": true, "task.snooze": true, "task.unsnooze": true,
     "coordination.stop-all": true, "task.edit-queued": true, "proposal.dismiss": true, "browser.decide": true,
+    "run.compact": true, "review.start": true, "task.checkout-branch": true,
+    "automation.save": true, "automation.update": true, "automation.delete": true, "automation.run-now": true,
   };
-  assert.equal(Object.keys(types).length, 53);
-  for (const type of ["terminal.input", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "run.compact"]) {
+  assert.equal(Object.keys(types).length, 60);
+  for (const type of ["terminal.input", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "automation.notify"]) {
     assert.equal(isPhoneCommand({ type, taskId: "task-1" }), false, type);
   }
 });

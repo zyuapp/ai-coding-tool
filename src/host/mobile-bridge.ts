@@ -32,7 +32,7 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -76,11 +76,18 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
   if (query.kind === "transcribe") return { text: await reader.transcribeAudio(query.audio) };
   if (query.kind === "image") return linkedImage(host, reader, query);
   if (query.kind === "commands") return composerCommands(host, reader, query.taskId, phone);
+  if (query.kind === "branches" && query.taskId === undefined) {
+    const draft = phoneSight(host.state(), { open: null, draft: phone.draft });
+    const project = draft.projects.find((item) => item.id === draft.draftProjectId);
+    return project?.workspaceId ? reader.branches(project.workspaceId) : Promise.reject(new Error(MOBILE_NO_CHECKOUT));
+  }
   const state = host.state();
   const thread = state.threads.find((item) => item.id === query.taskId);
   if (!thread) throw new Error(`No thread has the ID ${query.taskId}.`);
   const workspaceId = threadWorkspaceId(state, thread);
   if (!workspaceId) throw new Error(MOBILE_NO_CHECKOUT);
+  if (query.kind === "branches") return reader.branches(workspaceId);
+  if (query.kind === "pull-request") return reader.pullRequest(workspaceId);
   if (query.kind === "diff-summary") return reader.diffSummary(workspaceId, query.range, true);
   return reader.diffPatch(workspaceId, query.range, query.path, query.previousPath, true);
 }
@@ -188,7 +195,7 @@ export const MOBILE_NOTHING_TO_SEND = "Write a message to start the thread with.
 /** How long a phone's answer waits for a thread it started to open, or a folder it added to be read. */
 export const MOBILE_START_WAIT_MS = 5_000;
 
-const DRAFT_FIELDS = ["draftProjectId", "draftPolicy", "draftWorktree", "draftWorktreeId", "draftRole", "draftEngine", "draftModel", "draftEffort", "draftFastMode"] as const;
+const DRAFT_FIELDS = ["draftProjectId", "draftPolicy", "draftBranch", "draftWorktree", "draftWorktreeId", "draftRole", "draftEngine", "draftModel", "draftEffort", "draftFastMode"] as const;
 
 /** How a phone's next thread starts, which it picks apart from the window's own draft. */
 type PhoneDraft = Pick<WorkspaceState, (typeof DRAFT_FIELDS)[number]>;
@@ -240,10 +247,10 @@ function phoneSight(state: WorkspaceState, phone: Pick<PhoneView, "open" | "draf
     ? { ...state.computers, active: remote.id, paired: state.computers.paired.map((computer) => computer.id === remote.id && computer.state ? { ...computer, state: { ...computer.state, currentId: phone.open } } : computer) }
     : state.computers.active === null ? state.computers : { ...state.computers, active: null };
   /** A phone that has picked nothing starts where the window's draft would, less the placement and part that draft was given. */
-  const draft = phone.draft ?? { draftWorktree: false, draftWorktreeId: null, draftRole: null };
-  const same = computers === state.computers && open === state.currentId && state.draftBranch === null
+  const draft = phone.draft ?? { draftBranch: null, draftWorktree: false, draftWorktreeId: null, draftRole: null };
+  const same = computers === state.computers && open === state.currentId
     && DRAFT_FIELDS.every((field) => !(field in draft) || draft[field as keyof typeof draft] === state[field]);
-  return same ? state : { ...state, ...draft, draftBranch: null, currentId: open, computers };
+  return same ? state : { ...state, ...draft, currentId: open, computers };
 }
 
 /** A thread a phone had open that is gone leaves it on its draft. */
@@ -294,6 +301,7 @@ async function startThread(host: MobileBridgeHost, phone: PhoneView, request: Mo
   const start: ThreadStart = {
     ...(draft.draftProjectId ? { project: draft.draftProjectId } : {}),
     ...(draft.draftWorktreeId ? { worktreeId: draft.draftWorktreeId } : draft.draftWorktree ? { worktree: true } : {}),
+    ...(draft.draftBranch ? { branch: draft.draftBranch } : {}),
     engine: draft.draftEngine,
     model: draft.draftModel,
     effort: draft.draftEffort,
@@ -319,7 +327,7 @@ async function startThread(host: MobileBridgeHost, phone: PhoneView, request: Mo
     if (result.ok && result.taskId !== undefined && following && phone.moves === move) {
       phone.open = result.taskId;
       /** The placement is spent on the thread it started, as the window's draft spends its own. */
-      if (phone.draft) phone.draft = { ...phone.draft, draftWorktree: false, draftWorktreeId: null, draftRole: null };
+      if (phone.draft) phone.draft = { ...phone.draft, draftBranch: null, draftWorktree: false, draftWorktreeId: null, draftRole: null };
     }
     host.refresh();
     return result;

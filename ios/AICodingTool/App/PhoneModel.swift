@@ -100,6 +100,9 @@ final class PhoneModel {
         thread.site = nil
         thread.memoryStop = nil
         thread.limit = nil
+        thread.offers = nil
+        thread.activity = nil
+        thread.goal = nil
         thread.members = nil
         thread.background = nil
         thread.queued = []
@@ -247,6 +250,31 @@ final class PhoneModel {
         if let read = usageRead, read.origin == origin, Date().timeIntervalSince(read.at) < gap { return }
         usageRead = (origin, Date())
         send(.readUsage)
+    }
+
+    /// What GitHub last said of each thread's branch, asked while the thread is open.
+    private var pullRequests: [String: PullRequestAnswer] = [:]
+    @ObservationIgnored private var pullRequestsRead: [String: Date] = [:]
+
+    /// The pull request a thread's work is on: GitHub's own answer, else the one the computer remembers.
+    func pullRequest(_ thread: MobileThreadView) -> PullRequestLink? {
+        if case .found(let found) = pullRequests[thread.id] {
+            return PullRequestLink(checks: found.checks, review: found.review, conflicts: found.conflicts, number: found.number, url: found.url, state: found.state, title: found.title)
+        }
+        return thread.pullRequest
+    }
+
+    func readPullRequest(within gap: TimeInterval) {
+        guard live, let thread = view.thread, thread.offers != nil, thread.reviewable else { return }
+        if let read = pullRequestsRead[thread.id], Date().timeIntervalSince(read) < gap { return }
+        pullRequestsRead[thread.id] = Date()
+        Task {
+            guard let answer = try? await connection.query(.pullRequest(taskId: thread.id)).decode(PullRequestAnswer.self) else {
+                pullRequestsRead[thread.id] = nil
+                return
+            }
+            pullRequests[thread.id] = answer
+        }
     }
 
     // MARK: Actions

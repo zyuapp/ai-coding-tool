@@ -18,7 +18,10 @@ export type TaskDropTarget = ThreadDropTarget;
 
 /** Commands that carry no `taskId` act on the task the user is looking at, read from `currentId`. */
 /** Where a new thread starts and what it runs as, carried by the send that starts it. */
-export type ThreadStart = { project?: string; worktree?: boolean; worktreeId?: string; engine?: AgentEngine; model?: AgentModel; effort?: AgentEffort; role?: ThreadRole; policy?: ExecutionPolicy; fastMode?: boolean };
+export type ThreadStart = { project?: string; worktree?: boolean; worktreeId?: string; branch?: StartBranch; engine?: AgentEngine; model?: AgentModel; effort?: AgentEffort; role?: ThreadRole; policy?: ExecutionPolicy; fastMode?: boolean };
+
+/** The branch a new thread starts on. `create` makes it first, from the commit checked out. */
+export type StartBranch = { name: string; create: boolean };
 
 /** Where on a paired computer a thread asked for there starts: a project it holds, and whether in a worktree of its own. */
 export type StartPlace = { project: string; worktree: boolean };
@@ -137,7 +140,7 @@ export type TaskCommand =
    * keeps as the thread reads it; a lead naming a suggestion of its already started here names that
    * thread back instead.
    */
-  | { type: "task.send"; taskId?: string; project?: string; text?: string; attachments?: RunAttachment[]; steer?: boolean; worktree?: boolean; worktreeId?: string; model?: AgentModel; engine?: AgentEngine; effort?: AgentEffort; role?: ThreadRole; coordinatorId?: string; brief?: ThreadBrief; title?: string; from?: string; sender?: RemoteSender; lead?: RemoteLead; memory?: string; typed?: true; policy?: ExecutionPolicy; fastMode?: boolean }
+  | { type: "task.send"; taskId?: string; project?: string; text?: string; attachments?: RunAttachment[]; steer?: boolean; worktree?: boolean; worktreeId?: string; branch?: StartBranch; model?: AgentModel; engine?: AgentEngine; effort?: AgentEffort; role?: ThreadRole; coordinatorId?: string; brief?: ThreadBrief; title?: string; from?: string; sender?: RemoteSender; lead?: RemoteLead; memory?: string; typed?: true; policy?: ExecutionPolicy; fastMode?: boolean }
   /**
    * Sends the composer's message with the images in its strip, which are written out to disk first:
    * the run is started only once they are all there, and a failure to write one stops the send.
@@ -300,7 +303,9 @@ const sendsImages: phone.PhoneRule = (command) => phone.named(command) && comman
     && Array.isArray(attachment.annotations) && attachment.annotations.length === 0
     && attachment.path === undefined && attachment.context === undefined);
 
-const threadStart = object<ThreadStart>({ project: optionalText, worktree: optionalBoolean, worktreeId: optionalText, engine: optional(isAgentEngine), model: optional(isModelId), effort: optional(isAgentEffort), role: optional(isThreadRole), policy: optional(isExecutionPolicy), fastMode: optionalBoolean });
+const startBranch = object<StartBranch>({ name: text, create: boolean });
+
+const threadStart = object<ThreadStart>({ project: optionalText, worktree: optionalBoolean, worktreeId: optionalText, branch: optional(startBranch), engine: optional(isAgentEngine), model: optional(isModelId), effort: optional(isAgentEffort), role: optional(isThreadRole), policy: optional(isExecutionPolicy), fastMode: optionalBoolean });
 
 export const taskCommands = {
   "task.new": { fields: { projectId: optionalText, worktreeId: optionalText }, at: "own", leaves: true, phone: starts },
@@ -341,8 +346,8 @@ export const taskCommands = {
   "task.set-worktree": { fields: { taskId: optionalText, worktree: boolean }, at: "thread", phone: setsWorktree },
   "task.move-worktree": { fields: { taskId: optionalText, destination: isWorktreeDestination, afterRun: optional(literals(true)), sender: optional(remoteSender), then: optional(promptText) }, at: "thread", agent: movesToCheckout, phone: movesWorktree },
   "task.set-branch": { fields: { branch: nullableText, create: optionalBoolean }, at: "thread" },
-  "task.checkout-branch": { fields: { taskId: optionalText, branch: text, create: optionalBoolean }, at: "thread" },
-  "task.send": { fields: { taskId: optionalText, project: optionalText, text: optionalText, attachments: optional(array(runAttachment)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), typed: optional(literals(true)), policy: optional(isExecutionPolicy), fastMode: optionalBoolean }, at: "own", agent: agentSend, phone: sends },
+  "task.checkout-branch": { fields: { taskId: optionalText, branch: text, create: optionalBoolean }, at: "thread", phone: phone.named },
+  "task.send": { fields: { taskId: optionalText, project: optionalText, text: optionalText, attachments: optional(array(runAttachment)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, branch: optional(startBranch), model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), typed: optional(literals(true)), policy: optional(isExecutionPolicy), fastMode: optionalBoolean }, at: "own", agent: agentSend, phone: sends },
   "attachments.send": { fields: { taskId: optionalText, steer: optionalBoolean, attachments: array(outgoingAttachment), text: optionalText, start: optional(threadStart) }, at: "own", phone: sendsImages },
   "attachments.notice": { fields: { taskId: optionalText, message: nullableText }, at: "local" },
   "task.steer-queued": { fields: { taskId: optionalText, messageId: text }, at: "thread", phone: namesQueued },

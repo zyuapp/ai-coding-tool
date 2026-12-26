@@ -66,8 +66,8 @@ export function editedAutomationFields(automation: Pick<Automation, "schedule" |
 /** What the renderer renders: the record plus the firing time only the scheduler can compute. */
 export type AutomationView = Automation & { nextRunAt: number | null };
 
-export type AutomationDraft = {
-  taskId: string;
+/** A schedule yet to be put on a thread. */
+export type AutomationPlan = {
   prompt: string;
   schedule: string;
   timezone?: string;
@@ -76,6 +76,8 @@ export type AutomationDraft = {
   endsWhen?: string;
   paused?: boolean;
 };
+
+export type AutomationDraft = AutomationPlan & { taskId: string };
 
 export type AutomationPatch = {
   prompt?: string;

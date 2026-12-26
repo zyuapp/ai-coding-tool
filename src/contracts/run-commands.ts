@@ -41,7 +41,7 @@ const answers: phone.PhoneRule = (command) => addressesQuestion(command)
 export const runControlCommands = {
   "resource.resume": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   "run.cancel": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: cancels },
-  "run.compact": { fields: { taskId: optionalText }, at: "thread" },
+  "run.compact": { fields: { taskId: optionalText }, at: "thread", phone: phone.namesThread },
   "question.set-answer": { fields: { taskId: text, runId: text, requestId: text, questionId: text, text }, at: "thread" },
   "question.answer": { fields: { taskId: text, runId: text, requestId: text, questionId: text, text: optionalText }, at: "thread", phone: answers },
   "question.dismiss": { fields: { taskId: text, runId: text, requestId: text, questionId: text }, at: "thread", phone: addressesQuestion },
@@ -55,5 +55,5 @@ export const reviewCommands = {
   "review.open": { fields: { taskId: optionalText }, at: "thread" },
   "review.close": { fields: {}, at: "thread" },
   "review.set-step": { fields: { step: literals("targets", "base", "commit", "custom") }, at: "thread" },
-  "review.start": { fields: { taskId: optionalText, target: isReviewTarget }, at: "thread" },
+  "review.start": { fields: { taskId: optionalText, target: isReviewTarget }, at: "thread", phone: phone.namesThread },
 } satisfies Declarations<ReviewCommand>;

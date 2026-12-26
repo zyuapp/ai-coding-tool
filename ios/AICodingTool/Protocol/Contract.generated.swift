@@ -5,7 +5,22 @@
 
 import Foundation
 
-let mobileProtocolVersion = 10
+let mobileProtocolVersion = 11
+
+enum BranchesResult: Decodable, Equatable, Sendable {
+    case available(branches: [String], remotes: [String], current: String?)
+    case error(message: String)
+
+    private enum CodingKeys: String, CodingKey { case status, branches, remotes, current, message }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(String.self, forKey: .status) {
+        case "available": self = .available(branches: try container.decode([String].self, forKey: .branches), remotes: try container.decode([String].self, forKey: .remotes), current: try container.decodeIfPresent(String.self, forKey: .current))
+        default: self = .error(message: try container.decode(String.self, forKey: .message))
+        }
+    }
+}
 
 /// A comparison's file list. Patches are fetched one at a time and never travel with the list.
 enum DiffSummaryResult: Decodable, Equatable, Sendable {
@@ -43,6 +58,58 @@ enum DiffPatchResult: Decodable, Equatable, Sendable {
         default: self = .error(message: try container.decodeIfPresent(String.self, forKey: .message) ?? "The file could not be read.")
         }
     }
+}
+
+/// How full the thread's context window is, as its engine last reported it.
+struct MobileContext: Codable, Equatable, Sendable {
+    var tokens: Int
+    var limit: Int
+}
+
+/// What the thread's session takes now: `run.compact` when `compact`, `review.start` when `review`.
+struct MobileOffers: Codable, Equatable, Sendable {
+    var compact: Bool
+    var review: Bool
+}
+
+/// The goal the thread works toward, which sending "/goal clear" ends. `detail` is how it stands, in the desktop's words.
+struct MobileGoal: Codable, Equatable, Sendable {
+    var objective: String
+    var blocked: Bool
+    var detail: String
+}
+
+/// The thread's recurring prompt, with when it runs next and how it has gone.
+struct MobileAutomation: Codable, Equatable, Sendable {
+    struct Last: Codable, Equatable, Sendable {
+        var status: String?
+        var at: Double
+    }
+
+    struct LastChecked: Codable, Equatable, Sendable {
+        var at: Double
+        var note: String
+    }
+
+    var prompt: String
+    /// A five-field cron expression, or an ISO 8601 timestamp for a single run.
+    var schedule: String
+    var timezone: String?
+    var policy: String?
+    /// What makes a run worth a notice. Absent on one that always notifies.
+    var surfaceWhen: String?
+    /// What ends it. Absent on one that repeats until removed.
+    var endsWhen: String?
+    var paused: Bool
+    var nextRunAt: Double?
+    var runCount: Int
+    /// How its last tick went, and when.
+    var last: Last?
+    var lastFoundAt: Double?
+    /// What its last silent run looked at.
+    var lastChecked: LastChecked?
+    /// How many ticks were dropped because the run before was still going.
+    var overruns: Int?
 }
 
 /// One piece of software on the computer, the app or an engine: what it runs, where a newer one
@@ -410,6 +477,18 @@ struct MobileThreadView: Codable, Equatable, Sendable {
     var computer: String?
     /// On a coordinator, whether `coordination.stop-all` has anything to stop. Absent from older desktops.
     var stoppable: Bool?
+    /// What a run does in place of working, such as compacting or trying a request again.
+    var activity: String?
+    /// Null until its engine reports it. Absent from older desktops.
+    var context: MobileContext?
+    /// Absent from older desktops.
+    var offers: MobileOffers?
+    /// Null unless it works toward one. Absent from older desktops.
+    var goal: MobileGoal?
+    /// Null when its work is on none. Absent from older desktops.
+    var pullRequest: PullRequestLink?
+    /// Null when nothing is scheduled on it. Absent from older desktops.
+    var automation: MobileAutomation?
 }
 
 /// The thread the desktop is about to start: an empty composer pointed at a project. A thread exists
@@ -432,6 +511,8 @@ struct MobileDraftView: Codable, Equatable, Sendable {
     var worktrees: [MobileWorktreeChoice]
     /// Whether the project has a repository, which is what a checkout is cut from.
     var canWorktree: Bool
+    /// The branch it starts from. Absent when that is the one checked out.
+    var branch: String?
     /// The words of a first message sent from here whose thread has yet to start. Absent from older desktops.
     var starting: String?
     /// The words of a first message whose thread failed to start after the phone was told it was on its way.
@@ -579,6 +660,18 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var computer: PatchField<String?> = .absent
     /// On a coordinator, whether `coordination.stop-all` has anything to stop. Absent from older desktops.
     var stoppable: PatchField<Bool?> = .absent
+    /// What a run does in place of working, such as compacting or trying a request again.
+    var activity: PatchField<String?> = .absent
+    /// Null until its engine reports it. Absent from older desktops.
+    var context: PatchField<MobileContext?> = .absent
+    /// Absent from older desktops.
+    var offers: PatchField<MobileOffers?> = .absent
+    /// Null unless it works toward one. Absent from older desktops.
+    var goal: PatchField<MobileGoal?> = .absent
+    /// Null when its work is on none. Absent from older desktops.
+    var pullRequest: PatchField<PullRequestLink?> = .absent
+    /// Null when nothing is scheduled on it. Absent from older desktops.
+    var automation: PatchField<MobileAutomation?> = .absent
     /// The transcript's end, when only its end moved: `dropped` messages leave the front as the window
     /// slides, the first `kept` of the rest stay, and `messages` follow them. A message growing, a
     /// message arriving and the oldest falling out of the window all cost only what is new.
@@ -590,7 +683,7 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var tail: Tail?
 
     private enum CodingKeys: String, CodingKey {
-        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, role, background, branchRange, decisions, suggestions, requests, site, memoryStop, limit, computer, stoppable, spliced, messages, tail
+        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, role, background, branchRange, decisions, suggestions, requests, site, memoryStop, limit, computer, stoppable, activity, context, offers, goal, pullRequest, automation, spliced, messages, tail
     }
 
     init() {}
@@ -626,6 +719,12 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
         limit = try container.patchField(MobileLimitPause.self, forKey: .limit)
         computer = try container.patchField(String.self, forKey: .computer)
         stoppable = try container.patchField(Bool.self, forKey: .stoppable)
+        activity = try container.patchField(String.self, forKey: .activity)
+        context = try container.patchField(MobileContext.self, forKey: .context)
+        offers = try container.patchField(MobileOffers.self, forKey: .offers)
+        goal = try container.patchField(MobileGoal.self, forKey: .goal)
+        pullRequest = try container.patchField(PullRequestLink.self, forKey: .pullRequest)
+        automation = try container.patchField(MobileAutomation.self, forKey: .automation)
         spliced = try container.decodeIfPresent(Spliced.self, forKey: .spliced)
         messages = try container.decodeIfPresent([MobileMessage].self, forKey: .messages)
         tail = try container.decodeIfPresent(Tail.self, forKey: .tail)
@@ -665,6 +764,12 @@ extension MobileThreadView {
         next.limit = delta.limit.applied(to: limit)
         next.computer = delta.computer.applied(to: computer)
         next.stoppable = delta.stoppable.applied(to: stoppable)
+        next.activity = delta.activity.applied(to: activity)
+        next.context = delta.context.applied(to: context)
+        next.offers = delta.offers.applied(to: offers)
+        next.goal = delta.goal.applied(to: goal)
+        next.pullRequest = delta.pullRequest.applied(to: pullRequest)
+        next.automation = delta.automation.applied(to: automation)
         if let messages = delta.messages { next.messages = messages }
         return next
     }
@@ -771,6 +876,8 @@ extension MobileView {
 /// What a phone reads that is content rather than state: a review's file list and one file's patch.
 /// The thread names the checkout, so a phone never says which directory to read.
 enum MobileQuery: Equatable, Sendable {
+    case branches(taskId: String?)
+    case pullRequest(taskId: String)
     case diffSummary(taskId: String, range: DiffRange)
     case diffPatch(taskId: String, range: DiffRange, path: String, previousPath: String?)
     case directories(prefix: String)
@@ -784,6 +891,8 @@ enum MobileQuery: Equatable, Sendable {
 
     var json: JSONValue {
         switch self {
+        case .branches(let taskId): JSONValue.fields(["kind": .string("branches"), "taskId": taskId.map { JSONValue.string($0) }])
+        case .pullRequest(let taskId): JSONValue.fields(["kind": .string("pull-request"), "taskId": JSONValue.string(taskId)])
         case .diffSummary(let taskId, let range): JSONValue.fields(["kind": .string("diff-summary"), "taskId": JSONValue.string(taskId), "range": range.json])
         case .diffPatch(let taskId, let range, let path, let previousPath): JSONValue.fields(["kind": .string("diff-patch"), "taskId": JSONValue.string(taskId), "range": range.json, "path": JSONValue.string(path), "previousPath": previousPath.map { JSONValue.string($0) }])
         case .directories(let prefix): JSONValue.fields(["kind": .string("directories"), "prefix": JSONValue.string(prefix)])
@@ -971,6 +1080,41 @@ struct PendingQuestion: Codable, Equatable, Sendable {
     var submitting: Bool?
 }
 
+/// A schedule yet to be put on a thread.
+struct AutomationPlan: Codable, Equatable, Sendable {
+    var prompt: String
+    var schedule: String
+    var timezone: String?
+    var policy: String?
+    var surfaceWhen: String?
+    var endsWhen: String?
+    var paused: Bool?
+}
+
+extension AutomationPlan {
+    var json: JSONValue {
+        JSONValue.fields(["prompt": JSONValue.string(prompt), "schedule": JSONValue.string(schedule), "timezone": timezone.map { JSONValue.string($0) }, "policy": policy.map { JSONValue.string($0) }, "surfaceWhen": surfaceWhen.map { JSONValue.string($0) }, "endsWhen": endsWhen.map { JSONValue.string($0) }, "paused": paused.map { JSONValue.bool($0) }])
+    }
+}
+
+struct AutomationPatch: Codable, Equatable, Sendable {
+    var prompt: String?
+    var schedule: String?
+    var timezone: String?
+    var policy: String?
+    /// An empty sentence makes the schedule loud again; anything else is what it surfaces for.
+    var surfaceWhen: String?
+    /// An empty sentence makes the automation a routine again.
+    var endsWhen: String?
+    var paused: Bool?
+}
+
+extension AutomationPatch {
+    var json: JSONValue {
+        JSONValue.fields(["prompt": prompt.map { JSONValue.string($0) }, "schedule": schedule.map { JSONValue.string($0) }, "timezone": timezone.map { JSONValue.string($0) }, "policy": policy.map { JSONValue.string($0) }, "surfaceWhen": surfaceWhen.map { JSONValue.string($0) }, "endsWhen": endsWhen.map { JSONValue.string($0) }, "paused": paused.map { JSONValue.bool($0) }])
+    }
+}
+
 /// Where a drafted annotation stays visible until the send that carries it.
 enum AnnotationAnchor: Codable, Equatable, Sendable {
     case message(messageId: String, start: Double, end: Double)
@@ -1141,6 +1285,68 @@ struct PhonePush: Codable, Equatable, Sendable {
 extension PhonePush {
     var json: JSONValue {
         JSONValue.fields(["token": JSONValue.string(token), "environment": JSONValue.string(environment.rawValue)])
+    }
+}
+
+/// The pull request a checkout's work belongs to, in the little a row can say about it: which one it
+/// is, what it is called, where it lives, how it stands, and what it still needs.
+struct PullRequestRef: Codable, Equatable, Sendable {
+    var checks: String?
+    var review: String?
+    /// Set while it cannot merge into its base without resolving conflicts first.
+    var conflicts: Bool?
+    var number: Double
+    var title: String
+    var url: String
+    var state: String
+}
+
+/// What a checkout has to say about its pull request: the one its work belongs to, that it has none,
+/// or that `gh` is not installed and so nothing could be asked at all.
+enum PullRequestAnswer: Decodable, Equatable, Sendable {
+    case found(pullRequest: PullRequestRef)
+    case none
+    case ghMissing
+
+    private enum CodingKeys: String, CodingKey { case status, pullRequest }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(String.self, forKey: .status) {
+        case "found": self = .found(pullRequest: try container.decode(PullRequestRef.self, forKey: .pullRequest))
+        case "gh-missing": self = .ghMissing
+        default: self = .none
+        }
+    }
+}
+
+/// The pull request a thread's work was last seen on, kept so a search can find the thread by it, and
+/// how it stood then. A link written before its state was kept has only the number and the address.
+struct PullRequestLink: Codable, Equatable, Sendable {
+    var checks: String?
+    var review: String?
+    /// Set while it cannot merge into its base without resolving conflicts first.
+    var conflicts: Bool?
+    var number: Double
+    var url: String
+    var state: String?
+    var title: String?
+}
+
+/// What Codex reviews when the user starts a native review turn.
+enum ReviewTarget: Equatable, Sendable {
+    case uncommittedChanges
+    case baseBranch(branch: String)
+    case commit(sha: String, title: String?)
+    case custom(instructions: String)
+
+    var json: JSONValue {
+        switch self {
+        case .uncommittedChanges: JSONValue.fields(["type": .string("uncommittedChanges")])
+        case .baseBranch(let branch): JSONValue.fields(["type": .string("baseBranch"), "branch": JSONValue.string(branch)])
+        case .commit(let sha, let title): JSONValue.fields(["type": .string("commit"), "sha": JSONValue.string(sha), "title": title.map { JSONValue.string($0) } ?? .null])
+        case .custom(let instructions): JSONValue.fields(["type": .string("custom"), "instructions": JSONValue.string(instructions)])
+        }
     }
 }
 

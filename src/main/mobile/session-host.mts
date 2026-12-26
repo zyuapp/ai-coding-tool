@@ -5,8 +5,9 @@ import type { MobileCommand, MobileQuery, MobileRequest, MobileResponse, MobileV
 const MOBILE_REQUEST_TIMEOUT = 8_000;
 /** A recording may take its computer two minutes to write down, and loading the speech model first. */
 const MOBILE_TRANSCRIBE_TIMEOUT = 130_000;
-/** Codex starts a server to list its skills, which may take the whole twenty seconds it is given. */
-const MOBILE_COMMANDS_TIMEOUT = 22_000;
+/** Codex starts a server to list its skills, which may take the whole twenty seconds it is given, and GitHub answers when it does. */
+const SLOW_QUERIES: ReadonlySet<MobileQuery["kind"]> = new Set(["commands", "pull-request"]);
+const MOBILE_SLOW_TIMEOUT = 22_000;
 
 type Pending = {
   settle: (response: MobileResponse) => void;
@@ -33,7 +34,7 @@ function isView(value: unknown): value is MobileView {
 export class MobileRelay {
   private readonly pending = new Map<string, Pending>();
 
-  constructor(private readonly host: MobileRelayHost, private readonly patience = MOBILE_REQUEST_TIMEOUT, private readonly transcribePatience = MOBILE_TRANSCRIBE_TIMEOUT, private readonly commandsPatience = MOBILE_COMMANDS_TIMEOUT) {}
+  constructor(private readonly host: MobileRelayHost, private readonly patience = MOBILE_REQUEST_TIMEOUT, private readonly transcribePatience = MOBILE_TRANSCRIBE_TIMEOUT, private readonly slowPatience = MOBILE_SLOW_TIMEOUT) {}
 
   async snapshot(sessionId: string): Promise<MobileView> {
     const response = await this.ask({ type: "mobile.request", requestId: randomUUID(), sessionId, op: "snapshot" });
@@ -49,7 +50,7 @@ export class MobileRelay {
 
   /** The window's own answer, passed through as it came: what a read returns is the phone's to draw. */
   async query(sessionId: string, query: MobileQuery): Promise<unknown> {
-    const response = await this.ask({ type: "mobile.request", requestId: randomUUID(), sessionId, op: "query", query }, query.kind === "transcribe" ? this.transcribePatience : query.kind === "commands" ? this.commandsPatience : this.patience);
+    const response = await this.ask({ type: "mobile.request", requestId: randomUUID(), sessionId, op: "query", query }, query.kind === "transcribe" ? this.transcribePatience : SLOW_QUERIES.has(query.kind) ? this.slowPatience : this.patience);
     if (!response.ok) throw new Error(response.message);
     return response.result;
   }

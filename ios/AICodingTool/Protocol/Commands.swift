@@ -82,6 +82,12 @@ extension PhoneCommand {
     static func allowRequest(_ coordinatorId: String, proposalId: String, in place: StartPlace) -> PhoneCommand { .proposalStart(taskId: coordinatorId, proposalId: proposalId, place: place) }
     static func decide(_ site: MobileSiteRequest, allow: Bool) -> PhoneCommand { .browserDecide(taskId: site.taskId, allow: allow, approvalId: site.approvalId) }
     static func resumeMemoryStop(_ taskId: String) -> PhoneCommand { .resourceResume(taskId: taskId) }
+    static func compact(_ taskId: String) -> PhoneCommand { .runCompact(taskId: taskId) }
+    /// Has the thread's engine review its checkout against `target`.
+    static func review(_ taskId: String, _ target: ReviewTarget) -> PhoneCommand { .reviewStart(taskId: taskId, target: target) }
+    static func clearGoal(_ taskId: String) -> PhoneCommand { .taskSend(taskId: taskId, text: "/goal clear", steer: true) }
+    /// Moves a thread's checkout onto a branch, or has the draft start from one when `taskId` is nil.
+    static func checkout(_ taskId: String?, branch: String, create: Bool) -> PhoneCommand { .taskCheckoutBranch(taskId: taskId, branch: branch, create: create ? true : nil) }
     static func resumeLimit(_ taskId: String) -> PhoneCommand { .limitResume(taskId: taskId) }
     static func cancelLimit(_ taskId: String) -> PhoneCommand { .limitCancel(taskId: taskId) }
     static func snooze(_ taskId: String, hours: Int) -> PhoneCommand { .taskSnooze(taskId: taskId, hours: hours) }
@@ -118,6 +124,7 @@ extension MobileQuery {
         if case .image = self { return .seconds(30) }
         /// Codex starts a server to list its skills, which the computer gives twenty seconds.
         if case .commands = self { return .seconds(25) }
+        if case .pullRequest = self { return .seconds(25) }
         return .seconds(10)
     }
 }

@@ -19,6 +19,7 @@ const SEND_REACH: { readonly [Field in keyof Omit<TaskSend, "type">]-?: SendReac
   steer: "anyone",
   worktree: "anyone",
   worktreeId: "anyone",
+  branch: "window",
   model: "starting",
   engine: "starting",
   effort: "starting",

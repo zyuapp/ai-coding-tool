@@ -145,6 +145,19 @@ enum Format {
 
     /// How long ago, in as few characters as a row can spare.
     /// A name cut in its middle to `limit` characters, which keeps the start and end that tell two long names apart.
+    /// A moment as a person reads it: the clock within a day of now, else the date too.
+    static func moment(_ at: Double, now: Date) -> String {
+        let date = Date(timeIntervalSince1970: at / 1000)
+        return abs(date.timeIntervalSince(now)) < 86_400
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
+
+    /// A count of tokens in a few characters: 3.1M, 240K.
+    static func tokens(_ count: Int) -> String {
+        count.formatted(.number.notation(.compactName).locale(Locale(identifier: "en_US")))
+    }
+
     static func middleTruncated(_ text: String, limit: Int) -> String {
         guard text.count > limit, limit > 1 else { return text }
         let head = (limit - 1) / 2 + (limit - 1) % 2

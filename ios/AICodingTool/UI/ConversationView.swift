@@ -51,7 +51,7 @@ struct ConversationView: View {
                         MarkdownView(text: tail).transition(.identity)
                     }
                     if thread.status == "running", thread.approval == nil, thread.question?.blocking != true {
-                        WorkingLine().transition(.asymmetric(insertion: .opacity, removal: .identity))
+                        WorkingLine(label: thread.activity ?? "Working").transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
                     if !thread.queued.isEmpty {
                         VStack(spacing: Space.s) {

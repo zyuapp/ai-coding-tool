@@ -46,6 +46,12 @@ export type RetryNotice = {
   maxRetries?: number;
 };
 
+/** A retry in one line: why, and which try this is. */
+export function retryLabel(retry: RetryNotice): string {
+  const count = retry.attempt === undefined ? "" : retry.maxRetries === undefined ? ` ${retry.attempt}` : ` ${retry.attempt} of ${retry.maxRetries}`;
+  return `${retry.message} Retrying${count}…`;
+}
+
 type SubagentLiveStatus = "working" | "idle";
 type SubagentTerminalStatus = "completed" | "failed" | "stopped";
 export type SubagentStatus = SubagentLiveStatus | SubagentTerminalStatus;

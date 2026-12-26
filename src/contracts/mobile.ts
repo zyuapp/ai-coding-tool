@@ -13,6 +13,7 @@ import type { DiffPatchResult, DiffSummaryResult } from "./ipc.js";
 import type { ThreadRole } from "../domain/thread-role.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import { isPhoneCommand, type PhoneCommandType } from "./workspace-view-input.js";
+import { isMobilePanelQuery, type MobileAutomation, type MobileContext, type MobileGoal, type MobileOffers, type MobilePanelQuery, type MobilePullRequest } from "./mobile-panels.js";
 
 /**
  * The commands a paired phone may dispatch. The phone is the user on a small screen, not an agent,
@@ -325,6 +326,18 @@ export type MobileThreadView = {
   computer?: string;
   /** On a coordinator, whether `coordination.stop-all` has anything to stop. Absent from older desktops. */
   stoppable?: boolean;
+  /** What a run does in place of working, such as compacting or trying a request again. */
+  activity?: string | null;
+  /** Null until its engine reports it. Absent from older desktops. */
+  context?: MobileContext | null;
+  /** Absent from older desktops. */
+  offers?: MobileOffers;
+  /** Null unless it works toward one. Absent from older desktops. */
+  goal?: MobileGoal | null;
+  /** Null when its work is on none. Absent from older desktops. */
+  pullRequest?: MobilePullRequest | null;
+  /** Null when nothing is scheduled on it. Absent from older desktops. */
+  automation?: MobileAutomation | null;
 };
 
 /**
@@ -344,6 +357,8 @@ export type MobileDraftView = {
   worktrees: MobileWorktreeChoice[];
   /** Whether the project has a repository, which is what a checkout is cut from. */
   canWorktree: boolean;
+  /** The branch it starts from. Absent when that is the one checked out. */
+  branch?: string;
   /** The words of a first message sent from here whose thread has yet to start. Absent from older desktops. */
   starting?: string;
   /** The words of a first message whose thread failed to start after the phone was told it was on its way. */
@@ -470,7 +485,7 @@ export type MobilePatch = {
 };
 
 /** Bumped when either side needs to know the other has a change, such as a field it now relies on. */
-export const MOBILE_PROTOCOL_VERSION = 10;
+export const MOBILE_PROTOCOL_VERSION = 11;
 
 /**
  * The oldest phone app this computer serves. Raised only when an older app would misread what the
@@ -514,7 +529,8 @@ export type MobileQuery =
    * slash commands and enabled skills in its checkout, read on the computer holding it. Answers a
    * `CommandDiscoveryResult`.
    */
-  | { kind: "commands"; taskId?: string };
+  | { kind: "commands"; taskId?: string }
+  | MobilePanelQuery;
 
 export type MobileImageRead = { data: string; contentType: string };
 
@@ -531,6 +547,7 @@ export type MobileThreadRead = { title: string; status: MobileRunStatus; message
 export type MobileThreadHistory = { start: Count; messages: MobileMessage[] };
 
 export function isMobileQuery(value: unknown): value is MobileQuery {
+  if (isMobilePanelQuery(value)) return true;
   if (isRecord(value) && value.kind === "history") return isString(value.taskId) && Number.isSafeInteger(value.before) && (value.before as number) >= 0;
   if (isRecord(value) && value.kind === "directories") return typeof value.prefix === "string" && value.prefix.length <= MAX_PATH_LENGTH && !value.prefix.includes("\0");
   if (isRecord(value) && value.kind === "thread") return isString(value.taskId);

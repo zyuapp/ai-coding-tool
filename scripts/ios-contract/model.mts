@@ -49,6 +49,7 @@ export type Command = { type: string; fields: Field[] };
 
 export type Config = {
   source: string;
+  beside: string[];
   read: string[];
   sent: string[];
   commands: string;
@@ -117,10 +118,12 @@ export class Reader {
     this.root = root;
     this.config = config;
     this.checker = project.checker;
-    const contract = project.program.getSourceFile(path.join(root, config.source));
-    if (!contract) throw new ContractError(`${config.source} is not in the project.`);
-    for (const statement of contract.statements) {
-      if (isTypeAliasDeclaration(statement) || isInterfaceDeclaration(statement)) this.declarations.set(statement.name.text, statement);
+    for (const source of [config.source, ...config.beside]) {
+      const contract = project.program.getSourceFile(path.join(root, source));
+      if (!contract) throw new ContractError(`${source} is not in the project.`);
+      for (const statement of contract.statements) {
+        if (isTypeAliasDeclaration(statement) || isInterfaceDeclaration(statement)) this.declarations.set(statement.name.text, statement);
+      }
     }
     const count = this.declarations.get("Count");
     if (!count) throw new ContractError(`${config.source} declares no Count type.`);
