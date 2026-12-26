@@ -243,10 +243,14 @@ test("a query names a thread and a comparison, and travels to the window like a 
   assert.equal(isMobileClientMessage({ kind: "query", requestId: "q1", query: { kind: "archived" } }), true);
 });
 
-test("a phone answers decisions, starts one suggestion where it was suggested, settles a usage pause, snoozes, stops a coordinator, and edits a queued message", () => {
+test("a phone answers decisions and site requests, starts or turns down suggestions, settles a usage pause, snoozes, stops a coordinator, and edits a queued message", () => {
   const allowed: unknown[] = [
     { type: "decision.answer", taskId: "t1", decisionId: "d1", answer: "SQLite" },
     { type: "proposal.start", taskId: "lead", proposalId: "p1" },
+    { type: "proposal.start", taskId: "lead", proposalIds: ["p1", "p2"] },
+    { type: "proposal.start", taskId: "lead", proposalId: "p1", place: { project: "project-app", worktree: true } },
+    { type: "proposal.dismiss", taskId: "lead", proposalIds: ["p1", "p2"] },
+    { type: "browser.decide", taskId: "t1", approvalId: "a1", allow: true },
     { type: "limit.resume", taskId: "t1" },
     { type: "limit.cancel", taskId: "t1" },
     { type: "task.snooze", taskId: "t1", hours: 24 },
@@ -261,8 +265,9 @@ test("a phone answers decisions, starts one suggestion where it was suggested, s
     { type: "decision.answer", taskId: "t1", decisionId: "d1", answer: "SQLite", sender: { threadId: "lead", title: "Lead", computer: "Mac" } },
     { type: "decision.answer", taskId: "t1", decisionId: "d1", answer: "x".repeat(4_001) },
     { type: "proposal.start", taskId: "lead" },
-    { type: "proposal.start", taskId: "lead", proposalIds: ["p1", "p2"] },
-    { type: "proposal.start", taskId: "lead", proposalId: "p1", place: { project: "project-app", worktree: true } },
+    { type: "proposal.start", taskId: "lead", proposalIds: ["p1", "p2"], place: { project: "project-app", worktree: true } },
+    { type: "proposal.dismiss", taskId: "lead" },
+    { type: "browser.decide", approvalId: "a1", allow: true },
     { type: "limit.resume" },
     { type: "task.snooze", taskId: "t1", hours: 2 },
     { type: "task.unsnooze" },
@@ -331,9 +336,9 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "app.update": true, "app.cancel-update": true, "app.check-for-updates": true, "engine.read": true, "engine.update": true,
     "usage.read": true, "usage.dismiss-warning": true, "view.set-appended-skill": true,
     "decision.answer": true, "proposal.start": true, "resource.resume": true, "limit.resume": true, "limit.cancel": true, "task.set-pinned": true, "task.snooze": true, "task.unsnooze": true,
-    "coordination.stop-all": true, "task.edit-queued": true,
+    "coordination.stop-all": true, "task.edit-queued": true, "proposal.dismiss": true, "browser.decide": true,
   };
-  assert.equal(Object.keys(types).length, 51);
+  assert.equal(Object.keys(types).length, 53);
   for (const type of ["terminal.input", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "run.compact"]) {
     assert.equal(isPhoneCommand({ type, taskId: "task-1" }), false, type);
   }

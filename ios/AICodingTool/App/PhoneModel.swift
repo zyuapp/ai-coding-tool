@@ -96,6 +96,9 @@ final class PhoneModel {
         thread.question = nil
         thread.decisions = nil
         thread.suggestions = nil
+        thread.requests = nil
+        thread.site = nil
+        thread.memoryStop = nil
         thread.limit = nil
         thread.members = nil
         thread.background = nil

@@ -182,6 +182,16 @@ struct ThreadScreen: View {
                                 .id(approval.approvalId)
                                 .fitsShortScreens()
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                            } else if let site = thread.site {
+                                SiteCard(site: site, refused: refused(.browserDecide), failure: model.view.error) { model.send(.decide(site, allow: $0)) }
+                                    .id(site.approvalId)
+                                    .fitsShortScreens()
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            } else if let requests = thread.requests, let request = requests.first, let elsewhere = request.elsewhere {
+                                RequestCard(request: request, elsewhere: elsewhere, count: requests.count, refused: refused(.proposalStart) ?? refused(.proposalDismiss), failure: model.view.error, onAllow: { model.send(.allowRequest(thread.id, proposalId: request.id, in: $0)) }, onDeny: { model.send(.dismissSuggestions(thread.id, [request.id])) })
+                                    .id(request.id)
+                                    .fitsShortScreens()
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
                             } else if let decisions = thread.decisions, let decision = decisions.first {
                                 DecisionCard(decision: decision, count: decisions.count, refused: refused(.decisionAnswer), failure: model.view.error) { answer in
                                     model.send(.answerDecision(decision, answer: answer))
@@ -190,12 +200,16 @@ struct ThreadScreen: View {
                                 .fitsShortScreens()
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                             } else if let suggestions = thread.suggestions, !suggestions.isEmpty {
-                                SuggestionsCard(suggestions: suggestions, refused: refused(.proposalStart), failure: model.view.error) { proposalId in
-                                    model.send(.startSuggestion(thread.id, proposalId: proposalId))
-                                }
+                                SuggestionsCard(suggestions: suggestions, refused: refused(.proposalStart), failure: model.view.error, onStart: { model.send(.startSuggestions(thread.id, $0)) }, onDismiss: thread.requests == nil ? nil : { model.send(.dismissSuggestions(thread.id, $0)) })
                                 .id(thread.id)
                                 .fitsShortScreens()
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+                            if let stop = thread.memoryStop {
+                                MemoryStopCard(stop: stop, refused: refused(.resourceResume), failure: model.view.error) { model.send(.resumeMemoryStop(thread.id)) }
+                                    .id(thread.id)
+                                    .fitsShortScreens()
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
                             if let limit = thread.limit {
                                 LimitRow(pause: limit, refused: refused(.limitResume) ?? refused(.limitCancel), failure: model.view.error, onResume: { model.send(.resumeLimit(thread.id)) }, onCancel: { model.send(.cancelLimit(thread.id)) })
@@ -209,6 +223,9 @@ struct ThreadScreen: View {
             }
             .animation(.glide, value: thread.approval?.approvalId)
             .animation(.glide, value: thread.decisions?.first?.id)
+            .animation(.glide, value: thread.site?.approvalId)
+            .animation(.glide, value: thread.requests?.first?.id)
+            .animation(.glide, value: thread.memoryStop == nil)
             .animation(.glide, value: thread.suggestions?.isEmpty == false)
             .animation(.glide, value: thread.limit == nil)
             .animation(.glide, value: thread.background?.contains(where: \.live) == true)

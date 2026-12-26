@@ -16,6 +16,7 @@ extension PhoneCommand {
         case appCheckForUpdates = "app.check-for-updates"
         case appUpdate = "app.update"
         case attachmentsSend = "attachments.send"
+        case browserDecide = "browser.decide"
         case coordinationStopAll = "coordination.stop-all"
         case decisionAnswer = "decision.answer"
         case engineRead = "engine.read"
@@ -26,6 +27,7 @@ extension PhoneCommand {
         case pasteRecall = "paste.recall"
         case pasteRemove = "paste.remove"
         case projectAdd = "project.add"
+        case proposalDismiss = "proposal.dismiss"
         case proposalStart = "proposal.start"
         case questionAnswer = "question.answer"
         case questionDismiss = "question.dismiss"
@@ -69,6 +71,7 @@ extension PhoneCommand {
     static func appCheckForUpdates(quiet: Bool = false) -> PhoneCommand { PhoneCommand(.appCheckForUpdates, ["quiet": quiet ? .bool(true) : nil]) }
     static func appUpdate() -> PhoneCommand { PhoneCommand(.appUpdate) }
     static func attachmentsSend(taskId: String? = nil, steer: Bool? = nil, attachments: [OutgoingAttachment], text: String? = nil) -> PhoneCommand { PhoneCommand(.attachmentsSend, ["taskId": taskId.map { JSONValue.string($0) }, "steer": steer.map { JSONValue.bool($0) }, "attachments": JSONValue.array(attachments.map { $0.json }), "text": text.map { JSONValue.string($0) }]) }
+    static func browserDecide(taskId: String? = nil, allow: Bool, approvalId: String) -> PhoneCommand { PhoneCommand(.browserDecide, ["taskId": taskId.map { JSONValue.string($0) }, "allow": JSONValue.bool(allow), "approvalId": JSONValue.string(approvalId)]) }
     static func coordinationStopAll(taskId: String) -> PhoneCommand { PhoneCommand(.coordinationStopAll, ["taskId": JSONValue.string(taskId)]) }
     static func decisionAnswer(taskId: String, decisionId: String, answer: String) -> PhoneCommand { PhoneCommand(.decisionAnswer, ["taskId": JSONValue.string(taskId), "decisionId": JSONValue.string(decisionId), "answer": JSONValue.string(answer)]) }
     static func engineRead(refresh: Bool? = nil) -> PhoneCommand { PhoneCommand(.engineRead, ["refresh": refresh.map { JSONValue.bool($0) }]) }
@@ -79,7 +82,8 @@ extension PhoneCommand {
     static func pasteRecall(taskId: String? = nil, pastes: [PastedText]) -> PhoneCommand { PhoneCommand(.pasteRecall, ["taskId": taskId.map { JSONValue.string($0) }, "pastes": JSONValue.array(pastes.map { $0.json })]) }
     static func pasteRemove(taskId: String? = nil, pasteId: String) -> PhoneCommand { PhoneCommand(.pasteRemove, ["taskId": taskId.map { JSONValue.string($0) }, "pasteId": JSONValue.string(pasteId)]) }
     static func projectAdd(root: String, start: Bool = false) -> PhoneCommand { PhoneCommand(.projectAdd, ["root": JSONValue.string(root), "start": start ? .bool(true) : nil]) }
-    static func proposalStart(taskId: String, proposalId: String? = nil) -> PhoneCommand { PhoneCommand(.proposalStart, ["taskId": JSONValue.string(taskId), "proposalId": proposalId.map { JSONValue.string($0) }]) }
+    static func proposalDismiss(taskId: String, proposalId: String? = nil, proposalIds: [String]? = nil) -> PhoneCommand { PhoneCommand(.proposalDismiss, ["taskId": JSONValue.string(taskId), "proposalId": proposalId.map { JSONValue.string($0) }, "proposalIds": proposalIds.map { JSONValue.array($0.map { JSONValue.string($0) }) }]) }
+    static func proposalStart(taskId: String, proposalId: String? = nil, proposalIds: [String]? = nil, place: StartPlace? = nil) -> PhoneCommand { PhoneCommand(.proposalStart, ["taskId": JSONValue.string(taskId), "proposalId": proposalId.map { JSONValue.string($0) }, "proposalIds": proposalIds.map { JSONValue.array($0.map { JSONValue.string($0) }) }, "place": place.map { $0.json }]) }
     static func questionAnswer(taskId: String, runId: String, requestId: String, questionId: String, text: String? = nil) -> PhoneCommand { PhoneCommand(.questionAnswer, ["taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "requestId": JSONValue.string(requestId), "questionId": JSONValue.string(questionId), "text": text.map { JSONValue.string($0) }]) }
     static func questionDismiss(taskId: String, runId: String, requestId: String, questionId: String) -> PhoneCommand { PhoneCommand(.questionDismiss, ["taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "requestId": JSONValue.string(requestId), "questionId": JSONValue.string(questionId)]) }
     static func resourceResume(taskId: String) -> PhoneCommand { PhoneCommand(.resourceResume, ["taskId": JSONValue.string(taskId)]) }

@@ -193,6 +193,21 @@ struct MobileDecision: Codable, Equatable, Identifiable, Sendable {
     var options: [Option]
 }
 
+/// A site an agent asked to open in the computer's browser, which `browser.decide` allows from then on
+/// or blocks. A coordinator's view carries one a thread under it asked for, naming that thread in `from`.
+struct MobileSiteRequest: Codable, Equatable, Sendable {
+    var taskId: String
+    var from: String?
+    var approvalId: String
+    var url: String
+}
+
+/// The open thread stopped because its computer ran short of memory. `resource.resume` picks it up once `cleanup` is "complete".
+struct MobileMemoryStop: Codable, Equatable, Sendable {
+    var bytes: Double
+    var cleanup: String
+}
+
 /// What a coordinator handed a suggested thread, as its brief reads it. `delivers` is already a label.
 struct MobileBrief: Codable, Equatable, Sendable {
     var intent: String
@@ -200,8 +215,24 @@ struct MobileBrief: Codable, Equatable, Sendable {
     var delivers: String
 }
 
-/// A thread the open coordinator suggested here, which `proposal.start` starts with its id. Its prompt
-/// is cut to length, since the phone shows it only on request. `starting` is set while its start is on its way.
+/// Where a thread asked for on a paired computer would run: the folders there it can start in, the one
+/// it starts in unless another is picked, and why that computer cannot take one now.
+struct MobileElsewhere: Codable, Equatable, Sendable {
+    struct Project: Codable, Equatable, Sendable {
+        var id: String
+        var name: String
+    }
+
+    var computer: String
+    var projects: [Project]
+    var project: String?
+    var worktree: Bool
+    var refusal: String?
+}
+
+/// A thread the open coordinator suggested, which `proposal.start` starts with its id and
+/// `proposal.dismiss` turns down. Its prompt is cut to length, since the phone shows it only on
+/// request. `starting` is set while its start is on its way.
 struct MobileSuggestion: Codable, Equatable, Identifiable, Sendable {
     var id: String
     var title: String
@@ -210,6 +241,8 @@ struct MobileSuggestion: Codable, Equatable, Identifiable, Sendable {
     var starting: Bool?
     /// Why the user's last start of it failed.
     var error: String?
+    /// Set on one asked for on a paired computer, which starts in the `place` the user picks there.
+    var elsewhere: MobileElsewhere?
 }
 
 /// The open thread waiting out its account's usage limit. A session limit resumes on its own once it
@@ -365,6 +398,12 @@ struct MobileThreadView: Codable, Equatable, Sendable {
     var decisions: [MobileDecision]?
     /// The threads a coordinator suggested here and the user has yet to start. Absent from older desktops.
     var suggestions: [MobileSuggestion]?
+    /// Those it asked to run on paired computers. Absent from older desktops.
+    var requests: [MobileSuggestion]?
+    /// Null unless a site waits on the user. Absent from older desktops.
+    var site: MobileSiteRequest?
+    /// Null unless its computer stopped it for memory. Absent from older desktops.
+    var memoryStop: MobileMemoryStop?
     /// Null unless it waits out a usage limit. Absent from older desktops.
     var limit: MobileLimitPause?
     /// The paired computer holding it, when it is a thread under a coordinator here that runs there.
@@ -528,6 +567,12 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var decisions: PatchField<[MobileDecision]?> = .absent
     /// The threads a coordinator suggested here and the user has yet to start. Absent from older desktops.
     var suggestions: PatchField<[MobileSuggestion]?> = .absent
+    /// Those it asked to run on paired computers. Absent from older desktops.
+    var requests: PatchField<[MobileSuggestion]?> = .absent
+    /// Null unless a site waits on the user. Absent from older desktops.
+    var site: PatchField<MobileSiteRequest?> = .absent
+    /// Null unless its computer stopped it for memory. Absent from older desktops.
+    var memoryStop: PatchField<MobileMemoryStop?> = .absent
     /// Null unless it waits out a usage limit. Absent from older desktops.
     var limit: PatchField<MobileLimitPause?> = .absent
     /// The paired computer holding it, when it is a thread under a coordinator here that runs there.
@@ -545,7 +590,7 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var tail: Tail?
 
     private enum CodingKeys: String, CodingKey {
-        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, role, background, branchRange, decisions, suggestions, limit, computer, stoppable, spliced, messages, tail
+        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, role, background, branchRange, decisions, suggestions, requests, site, memoryStop, limit, computer, stoppable, spliced, messages, tail
     }
 
     init() {}
@@ -575,6 +620,9 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
         branchRange = try container.patchValue(DiffRange.self, forKey: .branchRange)
         decisions = try container.patchField([MobileDecision].self, forKey: .decisions)
         suggestions = try container.patchField([MobileSuggestion].self, forKey: .suggestions)
+        requests = try container.patchField([MobileSuggestion].self, forKey: .requests)
+        site = try container.patchField(MobileSiteRequest.self, forKey: .site)
+        memoryStop = try container.patchField(MobileMemoryStop.self, forKey: .memoryStop)
         limit = try container.patchField(MobileLimitPause.self, forKey: .limit)
         computer = try container.patchField(String.self, forKey: .computer)
         stoppable = try container.patchField(Bool.self, forKey: .stoppable)
@@ -611,6 +659,9 @@ extension MobileThreadView {
         next.branchRange = delta.branchRange.applied(to: branchRange)
         next.decisions = delta.decisions.applied(to: decisions)
         next.suggestions = delta.suggestions.applied(to: suggestions)
+        next.requests = delta.requests.applied(to: requests)
+        next.site = delta.site.applied(to: site)
+        next.memoryStop = delta.memoryStop.applied(to: memoryStop)
         next.limit = delta.limit.applied(to: limit)
         next.computer = delta.computer.applied(to: computer)
         next.stoppable = delta.stoppable.applied(to: stoppable)
@@ -887,6 +938,18 @@ extension MobileServerMessage {
         default:
             return nil
         }
+    }
+}
+
+/// Where on a paired computer a thread asked for there starts: a project it holds, and whether in a worktree of its own.
+struct StartPlace: Codable, Equatable, Sendable {
+    var project: String
+    var worktree: Bool
+}
+
+extension StartPlace {
+    var json: JSONValue {
+        JSONValue.fields(["project": JSONValue.string(project), "worktree": JSONValue.bool(worktree)])
     }
 }
 

@@ -264,7 +264,9 @@ struct SuggestionsCard: View {
     var suggestions: [MobileSuggestion]
     var refused: String?
     var failure: String?
-    var onStart: (String) -> Void
+    var onStart: ([String]) -> Void
+    /// Nil on a computer too old to take a dismissal from a phone.
+    var onDismiss: (([String]) -> Void)?
     @Environment(\.palette) private var palette
     @State private var folded = false
     @State private var opened: String?
@@ -274,24 +276,40 @@ struct SuggestionsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                withAnimation(.glide) { folded.toggle() }
-            } label: {
-                HStack(alignment: .center, spacing: 12) {
-                    GlyphDisc(symbol: "rectangle.stack.badge.plus")
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Suggested threads").font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
-                        Text(suggestions.count == 1 ? "1 thread to start" : "\(suggestions.count) threads to start").font(.headline).foregroundStyle(palette.ink)
+            HStack(spacing: Space.xs) {
+                Button {
+                    withAnimation(.glide) { folded.toggle() }
+                } label: {
+                    HStack(alignment: .center, spacing: 12) {
+                        GlyphDisc(symbol: "rectangle.stack.badge.plus")
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Suggested threads").font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
+                            Text(suggestions.count == 1 ? "1 thread to start" : "\(suggestions.count) threads to start").font(.headline).foregroundStyle(palette.ink)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(palette.quiet)
+                            .rotationEffect(.degrees(folded ? -90 : 0))
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.down")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(palette.quiet)
-                        .rotationEffect(.degrees(folded ? -90 : 0))
+                }
+                .buttonStyle(.target)
+                .accessibilityValue(folded ? "Collapsed" : "Expanded")
+                if let onDismiss, suggestions.count > 1 {
+                    Menu {
+                        Button { start(idle) } label: { Label("Start All", systemImage: "play") }
+                        Button(role: .destructive) { onDismiss(idle.map(\.id)) } label: { Label("Dismiss All", systemImage: "xmark") }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(palette.muted)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(idle.isEmpty)
+                    .accessibilityLabel("All suggested threads")
                 }
             }
-            .buttonStyle(.target)
-            .accessibilityValue(folded ? "Collapsed" : "Expanded")
             if !folded {
                 ViewThatFits(in: .vertical) {
                     rows
@@ -307,6 +325,16 @@ struct SuggestionsCard: View {
             asked = asked.filter { id, error in next.contains { $0.id == id && $0.starting != true && $0.error == error } }
             if let opened, !next.contains(where: { $0.id == opened }) { self.opened = nil }
         }
+    }
+
+    /// The suggestions not already on their way.
+    private var idle: [MobileSuggestion] {
+        suggestions.filter { $0.starting != true && !asked.keys.contains($0.id) }
+    }
+
+    private func start(_ chosen: [MobileSuggestion]) {
+        for suggestion in chosen { asked[suggestion.id] = .some(suggestion.error) }
+        onStart(chosen.map(\.id))
     }
 
     private var rows: some View {
@@ -343,10 +371,7 @@ struct SuggestionsCard: View {
                 .buttonStyle(.target)
                 .accessibilityValue(open ? "Expanded" : "Collapsed")
                 .accessibilityHint("Shows its brief")
-                Button {
-                    asked[suggestion.id] = .some(suggestion.error)
-                    onStart(suggestion.id)
-                } label: {
+                Button { start([suggestion]) } label: {
                     HStack(spacing: 5) {
                         if starting {
                             Spinner(size: 11, color: palette.accentInk)
@@ -371,13 +396,17 @@ struct SuggestionsCard: View {
             }
             if open {
                 VStack(alignment: .leading, spacing: 8) {
-                    if let brief = suggestion.brief {
-                        briefLine("Your words", brief.intent)
-                        briefLine("Done when", brief.doneWhen)
-                        briefLine("Delivers", brief.delivers)
-                    }
-                    Disclosure(label: "Full prompt", symbol: "text.alignleft", open: $promptOpen) {
-                        Text(suggestion.prompt).font(.footnote).foregroundStyle(palette.inkDim).textSelection(.enabled)
+                    SuggestionBrief(suggestion: suggestion, promptOpen: $promptOpen)
+                    if let onDismiss, !starting {
+                        Button { onDismiss([suggestion.id]) } label: {
+                            Text("Dismiss")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(palette.inkDim)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.press)
+                        .accessibilityLabel("Dismiss \(suggestion.title)")
                     }
                 }
                 .transition(.opacity)
@@ -387,13 +416,203 @@ struct SuggestionsCard: View {
         .padding(.vertical, 6)
         .background(palette.raised, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
     }
+}
 
-    private func briefLine(_ label: String, _ value: String) -> some View {
+/// What a suggested thread was asked for, and its full prompt behind a tap.
+struct SuggestionBrief: View {
+    var suggestion: MobileSuggestion
+    @Binding var promptOpen: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if let brief = suggestion.brief {
+            line("Your words", brief.intent)
+            line("Done when", brief.doneWhen)
+            line("Delivers", brief.delivers)
+        }
+        Disclosure(label: "Full prompt", symbol: "text.alignleft", open: $promptOpen) {
+            Text(suggestion.prompt).font(.footnote).foregroundStyle(palette.inkDim).textSelection(.enabled)
+        }
+    }
+
+    private func line(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption.weight(.semibold)).foregroundStyle(palette.muted)
             Text(value).font(.subheadline).foregroundStyle(palette.inkDim).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A thread the coordinator asked to run on a paired computer: which folder there, whether in a
+/// worktree of its own, and the user's yes or no.
+struct RequestCard: View {
+    var request: MobileSuggestion
+    var elsewhere: MobileElsewhere
+    var count: Int
+    var refused: String?
+    var failure: String?
+    var onAllow: (StartPlace) -> Void
+    var onDeny: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var picked: String?
+    @State private var worktree: Bool
+    @State private var decided: Bool?
+    @State private var promptOpen = false
+
+    init(request: MobileSuggestion, elsewhere: MobileElsewhere, count: Int, refused: String?, failure: String?, onAllow: @escaping (StartPlace) -> Void, onDeny: @escaping () -> Void) {
+        self.request = request
+        self.elsewhere = elsewhere
+        self.count = count
+        self.refused = refused
+        self.failure = failure
+        self.onAllow = onAllow
+        self.onDeny = onDeny
+        _worktree = State(initialValue: elsewhere.worktree)
+    }
+
+    /// The folder picked while that computer still has it, else the one it settled on.
+    private var project: MobileElsewhere.Project? {
+        elsewhere.projects.first { $0.id == picked } ?? elsewhere.projects.first { $0.id == elsewhere.project }
+    }
+
+    var body: some View {
+        let busy = decided != nil || request.starting == true
+        VStack(alignment: .leading, spacing: Space.m) {
+            CardHead(symbol: "desktopcomputer", caption: "Run on \(elsewhere.computer)?", count: count > 1 ? "1 of \(count)" : nil, title: request.title)
+            if let project {
+                VStack(spacing: 0) {
+                    Menu {
+                        Picker("Folder", selection: Binding(get: { project.id }, set: { picked = $0 })) {
+                            ForEach(elsewhere.projects, id: \.id) { Text($0.name).tag($0.id) }
+                        }
+                    } label: {
+                        HStack(spacing: Space.s) {
+                            Text("Folder").foregroundStyle(palette.ink)
+                            Spacer(minLength: Space.s)
+                            Text(project.name).foregroundStyle(palette.muted).lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(palette.quiet)
+                        }
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
+                    }
+                    palette.line.frame(height: 0.5)
+                    Toggle("New worktree", isOn: $worktree).tint(palette.accent).foregroundStyle(palette.ink).frame(minHeight: 46)
+                }
+                .padding(.horizontal, 14)
+                .background(palette.raised, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
+                .disabled(busy)
+            }
+            SuggestionBrief(suggestion: request, promptOpen: $promptOpen)
+            if let problem = elsewhere.refusal ?? (busy ? nil : request.error) {
+                Text(problem).font(.footnote).foregroundStyle(palette.danger).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                Button {
+                    decided = false
+                    onDeny()
+                } label: {
+                    ActionLabel(title: decided == false ? "Denying…" : "Deny", busy: decided == false, prominent: false)
+                }
+                .buttonStyle(.press)
+                .disabled(busy)
+                Button {
+                    guard let project else { return }
+                    decided = true
+                    onAllow(StartPlace(project: project.id, worktree: worktree))
+                } label: {
+                    ActionLabel(title: decided == true || request.starting == true ? "Starting…" : "Allow", busy: decided == true || request.starting == true, enabled: project != nil && elsewhere.refusal == nil)
+                }
+                .buttonStyle(.press)
+                .disabled(busy || project == nil || elsewhere.refusal != nil)
+            }
+        }
+        .modifier(CardFrame())
+        .releasing(decided, refused: refused, failure: failure) { decided = nil }
+        .onChange(of: request) { _, next in
+            if next.starting != true { decided = nil }
+        }
+    }
+}
+
+/// A site an agent wants to open in the computer's browser, which carries the user's own logins.
+struct SiteCard: View {
+    var site: MobileSiteRequest
+    var refused: String?
+    var failure: String?
+    var onDecide: (Bool) -> Void
+    @Environment(\.palette) private var palette
+    @State private var decided: Bool?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            CardHead(symbol: "globe", caption: site.from.map { "\($0) · Needs your approval" } ?? "Needs your approval", title: "Open \(URL(string: site.url)?.host() ?? site.url)?", detail: "It browses with every login you have on your computer.")
+            Text(site.url)
+                .font(.footnote.monospaced())
+                .foregroundStyle(palette.codeInk)
+                .lineLimit(3)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Space.m)
+                .background(palette.codeSurface, in: RoundedRectangle(cornerRadius: Radius.block, style: .continuous))
+            HStack(spacing: 10) {
+                answer(allow: false)
+                answer(allow: true)
+            }
+        }
+        .modifier(CardFrame())
+        .sensoryFeedback(trigger: decided) { _, next in next.map { $0 ? .success : .warning } }
+        .releasing(decided, refused: refused, failure: failure) { decided = nil }
+    }
+
+    private func answer(allow: Bool) -> some View {
+        let chosen = decided == allow
+        return Button {
+            decided = allow
+            onDecide(allow)
+        } label: {
+            ActionLabel(title: allow ? "Always Allow" : "Block", busy: chosen, prominent: allow)
+        }
+        .buttonStyle(.press)
+        .disabled(decided != nil)
+        .opacity(decided != nil && !chosen ? 0.45 : 1)
+    }
+}
+
+/// The open thread stopped because its computer ran short of memory, and the way back into it.
+struct MemoryStopCard: View {
+    var stop: MobileMemoryStop
+    var refused: String?
+    var failure: String?
+    var onResume: () -> Void
+    @Environment(\.palette) private var palette
+    @State private var acting = false
+
+    private var ready: Bool { stop.cleanup == "complete" }
+
+    private var state: String {
+        let size = String(format: "%.1f GB", stop.bytes / 1_073_741_824)
+        switch stop.cleanup {
+        case "complete": return "It was using \(size). An interrupted action may have partly completed."
+        case "incomplete": return "It was using \(size). Some of its processes are still running. Resume once they stop."
+        default: return "It was using \(size). Its processes are stopping."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            CardHead(symbol: "memorychip", caption: "Stopped", title: "Stopped due to high memory usage", detail: state)
+            Button {
+                acting = true
+                onResume()
+            } label: {
+                ActionLabel(title: acting ? "Resuming…" : "Resume", busy: acting, enabled: ready)
+            }
+            .buttonStyle(.press)
+            .disabled(!ready || acting)
+        }
+        .modifier(CardFrame())
+        .releasing(acting, refused: refused, failure: failure) { acting = false }
     }
 }
 

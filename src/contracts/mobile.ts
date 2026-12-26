@@ -168,12 +168,28 @@ export type MobileDecision = {
   options: Array<{ label: string; description?: string; recommended?: true }>;
 };
 
+/**
+ * A site an agent asked to open in the computer's browser, which `browser.decide` allows from then on
+ * or blocks. A coordinator's view carries one a thread under it asked for, naming that thread in `from`.
+ */
+export type MobileSiteRequest = { taskId: string; from?: string; approvalId: string; url: string };
+
+/** The open thread stopped because its computer ran short of memory. `resource.resume` picks it up once `cleanup` is "complete". */
+export type MobileMemoryStop = { bytes: number; cleanup: "stopping" | "incomplete" | "complete" };
+
 /** What a coordinator handed a suggested thread, as its brief reads it. `delivers` is already a label. */
 export type MobileBrief = { intent: string; doneWhen: string; delivers: string };
 
 /**
- * A thread the open coordinator suggested here, which `proposal.start` starts with its id. Its prompt
- * is cut to length, since the phone shows it only on request. `starting` is set while its start is on its way.
+ * Where a thread asked for on a paired computer would run: the folders there it can start in, the one
+ * it starts in unless another is picked, and why that computer cannot take one now.
+ */
+export type MobileElsewhere = { computer: string; projects: Array<{ id: string; name: string }>; project: string | null; worktree: boolean; refusal?: string };
+
+/**
+ * A thread the open coordinator suggested, which `proposal.start` starts with its id and
+ * `proposal.dismiss` turns down. Its prompt is cut to length, since the phone shows it only on
+ * request. `starting` is set while its start is on its way.
  */
 export type MobileSuggestion = {
   id: string;
@@ -183,6 +199,8 @@ export type MobileSuggestion = {
   starting?: true;
   /** Why the user's last start of it failed. */
   error?: string;
+  /** Set on one asked for on a paired computer, which starts in the `place` the user picks there. */
+  elsewhere?: MobileElsewhere;
 };
 
 /**
@@ -295,6 +313,12 @@ export type MobileThreadView = {
   decisions?: MobileDecision[];
   /** The threads a coordinator suggested here and the user has yet to start. Absent from older desktops. */
   suggestions?: MobileSuggestion[];
+  /** Those it asked to run on paired computers. Absent from older desktops. */
+  requests?: MobileSuggestion[];
+  /** Null unless a site waits on the user. Absent from older desktops. */
+  site?: MobileSiteRequest | null;
+  /** Null unless its computer stopped it for memory. Absent from older desktops. */
+  memoryStop?: MobileMemoryStop | null;
   /** Null unless it waits out a usage limit. Absent from older desktops. */
   limit?: MobileLimitPause | null;
   /** The paired computer holding it, when it is a thread under a coordinator here that runs there. */

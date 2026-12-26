@@ -719,7 +719,7 @@ test("an open coordinator carries the decisions its threads raised, naming each 
   assert.deepEqual(projectMobileView({ ...state, currentId: "member" }, NOW).thread?.decisions, [], "a thread under a coordinator is answered through it");
 });
 
-test("an open coordinator carries the suggestions to start here, their prompts cut to length, and none asked for elsewhere", () => {
+test("an open coordinator carries the suggestions to start here, their prompts cut to length, apart from those asked for elsewhere", () => {
   const long = "x".repeat(MOBILE_SUGGESTION_PROMPT_LIMIT + 50);
   const lead = task("lead", { role: "coordinator", projectId: "project-app", proposals: [
     { id: "p1", title: "Tests", prompt: long, brief: { intent: "Cover it", doneWhen: "Green", delivers: "commit" }, place: {}, proposedAt: NOW },
@@ -727,7 +727,8 @@ test("an open coordinator carries the suggestions to start here, their prompts c
     { id: "p3", title: "GPU", prompt: "Run them", place: { computer: { id: "studio", name: "Studio" } }, proposedAt: NOW },
   ] });
   const state = workspace([lead], { currentId: "lead" });
-  const suggestions = projectMobileView(state, NOW).thread?.suggestions;
+  const { suggestions, requests } = projectMobileView(state, NOW).thread!;
+  assert.deepEqual(requests?.map((item) => [item.id, item.elsewhere?.computer, item.elsewhere?.refusal]), [["p3", "Studio", "That computer is no longer paired."]]);
   assert.deepEqual(suggestions?.map((item) => [item.id, item.brief?.delivers ?? null, item.error ?? null]), [["p1", "Commits", null], ["p2", null, "No folder."]]);
   assert.ok(suggestions![0]!.prompt.length <= MOBILE_SUGGESTION_PROMPT_LIMIT + 1);
   const starting = projectMobileView({ ...state, startingProposals: ["p2"] }, NOW).thread?.suggestions?.[1];

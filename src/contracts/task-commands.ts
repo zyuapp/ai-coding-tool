@@ -20,6 +20,9 @@ export type TaskDropTarget = ThreadDropTarget;
 /** Where a new thread starts and what it runs as, carried by the send that starts it. */
 export type ThreadStart = { project?: string; worktree?: boolean; worktreeId?: string; engine?: AgentEngine; model?: AgentModel; effort?: AgentEffort; role?: ThreadRole; policy?: ExecutionPolicy; fastMode?: boolean };
 
+/** Where on a paired computer a thread asked for there starts: a project it holds, and whether in a worktree of its own. */
+export type StartPlace = { project: string; worktree: boolean };
+
 export type TaskCommand =
   /** `worktreeId` starts the thread in a checkout the project already has, rather than in the project. */
   | { type: "task.new"; projectId?: string; worktreeId?: string }
@@ -68,7 +71,7 @@ export type TaskCommand =
    * asked for on a paired computer starts there in the `place` the user picked: a project there, and
    * whether it gets a worktree of its own.
    */
-  | { type: "proposal.start"; taskId: string; proposalId?: string; proposalIds?: string[]; place?: { project: string; worktree: boolean } }
+  | { type: "proposal.start"; taskId: string; proposalId?: string; proposalIds?: string[]; place?: StartPlace }
   /**
    * Turns a suggested thread down, or those of `proposalIds` suggested here, or with neither every one
    * suggested here. The coordinator hears so once, without being woken.
@@ -168,7 +171,7 @@ const memoryText: Validator<string> = (value): value is string => typeof value =
 /** The name a thread starts with holds words, and runs no longer than a suggestion's, which becomes one. */
 const promptText: Validator<string> = (value): value is string => isString(value, MAX_PROMPT_LENGTH) && value.trim().length > 0;
 export const startTitle: Validator<string> = (value): value is string => typeof value === "string" && value.trim().length > 0 && value.length <= MAX_PROPOSAL_TITLE;
-const proposalPlace = object<{ project: string; worktree: boolean }>({ project: text, worktree: boolean });
+const proposalPlace = object<StartPlace>({ project: text, worktree: boolean });
 /** The suggestions Start all or Dismiss all names, each as a single one is named, and never more than wait at once. */
 const proposalIds: Validator<string[]> = (value): value is string[] => array(text)(value) && value.length > 0 && value.length <= MAX_PROPOSALS;
 const imageAnnotation = object<ImageAnnotation>({ kind: literals("box", "arrow"), x: number, y: number, width: number, height: number, text });
@@ -261,9 +264,14 @@ const editsQueued: phone.PhoneRule = (command) => phone.isString(command.taskId)
 /** An answer to a decision a thread raised, in the user's own words or an option's label. */
 const answersDecision: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.decisionId) && phone.isString(command.answer, MAX_ANSWER) && command.from === undefined && command.sender === undefined;
 
-/** One suggestion started where its coordinator suggested it, never several at once or in a place the phone picked. */
-const startsProposal: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.proposalId)
-  && command.proposalIds === undefined && command.place === undefined;
+const namesProposals: phone.PhoneRule = (command) => phone.isString(command.taskId)
+  && (command.proposalId === undefined || phone.isString(command.proposalId))
+  && (command.proposalIds === undefined || proposalIds(command.proposalIds))
+  && (command.proposalId === undefined) !== (command.proposalIds === undefined);
+
+/** One suggestion or those named, and for one on another computer, the place there the user picked. */
+const startsProposal: phone.PhoneRule = (command) => namesProposals(command)
+  && (command.place === undefined || (command.proposalId !== undefined && phone.isRecord(command.place) && phone.isString(command.place.project, MAX_PROPOSAL_PROJECT) && typeof command.place.worktree === "boolean"));
 
 const pins: phone.PhoneRule = (command) => phone.isString(command.taskId) && typeof command.pinned === "boolean";
 
@@ -316,7 +324,7 @@ export const taskCommands = {
   "memory.forget": { fields: { taskId: text, noteId: text }, at: "thread" },
   "coordination.next-step": { fields: { taskId: text, step: isNextStep }, at: "thread" },
   "proposal.start": { fields: { taskId: text, proposalId: optionalText, proposalIds: optional(proposalIds), place: optional(proposalPlace) }, at: "thread", phone: startsProposal },
-  "proposal.dismiss": { fields: { taskId: text, proposalId: optionalText, proposalIds: optional(proposalIds) }, at: "thread" },
+  "proposal.dismiss": { fields: { taskId: text, proposalId: optionalText, proposalIds: optional(proposalIds) }, at: "thread", phone: namesProposals },
   "task.dismiss": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: phone.namesThread },
   "task.set-pinned": { fields: { taskId: optionalText, pinned: boolean }, at: "thread", agent: agentThread, phone: pins },
   "task.snooze": { fields: { taskId: text, hours: isSnoozeHours }, at: "thread", phone: snoozes },

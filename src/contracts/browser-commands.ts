@@ -2,6 +2,7 @@ import type { BrowserAction } from "../domain/browser.js";
 import { isImportSite, isImportSourceId } from "../domain/browser-import.js";
 import { agentId, boolean, nullable, optionalBoolean, optionalText, step, text, type Declarations } from "./command-declaration.js";
 import { isBrowserAction, isString, MAX_URL_LENGTH } from "./ipc.js";
+import * as phone from "./phone-commands.js";
 
 /**
  * The browser panel, which holds one session for the whole app rather than one per project or thread.
@@ -18,7 +19,7 @@ export type BrowserCommand =
   | { type: "browser.reload"; taskId?: string; tabId?: string }
   | { type: "browser.act"; taskId?: string; tabId?: string; action: BrowserAction }
   /** Answers the navigation a run is waiting on. Allowing it also allows that origin from now on. */
-  | { type: "browser.decide"; allow: boolean; approvalId: string }
+  | { type: "browser.decide"; taskId?: string; allow: boolean; approvalId: string }
   /** Takes back one allowed site, so a run asks before it opens it again. */
   | { type: "browser.forget-origin"; origin: string }
   /** Signs the whole app out: cookies, storage, and caches for every site. */
@@ -44,6 +45,9 @@ function drivesBrowser(command: { taskId?: string; tabId?: string; url?: string 
   return isString(command.taskId) && agentId(command.tabId) && (command.url === undefined || isString(command.url, MAX_URL_LENGTH));
 }
 
+/** A phone answers for the thread that asked, whatever the window has open. */
+const decidesSite: phone.PhoneRule = (command) => phone.isString(command.taskId) && phone.isString(command.approvalId) && typeof command.allow === "boolean";
+
 export const browserCommands = {
   "browser.open": { fields: { taskId: optionalText, url: text, tabId: optionalText, newTab: optionalBoolean }, at: "panel", agent: drivesBrowser },
   "browser.new-tab": { fields: {}, at: "panel" },
@@ -52,7 +56,7 @@ export const browserCommands = {
   "browser.go": { fields: { taskId: optionalText, tabId: optionalText, delta: step }, at: "panel", agent: drivesBrowser },
   "browser.reload": { fields: { taskId: optionalText, tabId: optionalText }, at: "panel", agent: drivesBrowser },
   "browser.act": { fields: { taskId: optionalText, tabId: optionalText, action: isBrowserAction }, at: "panel", agent: drivesBrowser },
-  "browser.decide": { fields: { allow: boolean, approvalId: text }, at: "panel" },
+  "browser.decide": { fields: { taskId: optionalText, allow: boolean, approvalId: text }, at: "panel", phone: decidesSite },
   "browser.forget-origin": { fields: { origin: text }, at: "panel" },
   "browser.clear-data": { fields: {}, at: "panel" },
 } satisfies Declarations<BrowserCommand>;

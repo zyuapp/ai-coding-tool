@@ -38,6 +38,7 @@ import type {
   MobileActivity,
   MobileArchivedThread,
   MobileDecision,
+  MobileSiteRequest,
   MobileSuggestion,
   MobileBackgroundItem,
   MobileChanges,
@@ -200,7 +201,7 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
     const roster = thread ? coordinatorRoster(state, thread, here) : undefined;
     const waiting = roster ? waitingLine(roster.waiting) : null;
     const headline = thread ? rowHeadline(thread, waiting) : null;
-    const blocked = home.blockedThreadIds.has(summary.id) || Boolean(roster?.blocked);
+    const blocked = home.blockedThreadIds.has(summary.id) || Boolean(roster?.blocked) || (thread !== undefined && siteAsker(state, thread) !== undefined);
     const running = summary.status === "running" || Boolean(roster?.running);
     const entry: MobileThreadEntry = {
       id: summary.id,
@@ -449,7 +450,9 @@ function projectMobileThread(state: WorkspaceState, view: ReturnType<typeof deri
     role: thread.role ?? null,
     background: projectBackground(view.workflows, view.backgroundProcesses, view.subagents),
     decisions: projectDecisions(thread, view.coordination.decisions),
-    suggestions: projectSuggestions(view.coordination.proposals),
+    ...projectSuggestions(view.coordination.proposals),
+    site: elsewhere ? null : projectSite(state, thread),
+    memoryStop: thread.resourceStop ? { bytes: thread.resourceStop.bytes, cleanup: thread.resourceStop.cleanup } : null,
     limit: view.limitPause ? { resetsAt: view.limitPause.resetsAt, window: view.limitPause.window, position: view.limitPause.position } : null,
     ...(elsewhere ? { computer: elsewhere.name } : {}),
     stoppable: stoppable.has(thread.id),
@@ -471,26 +474,59 @@ function projectDecisions(open: Thread, decisions: readonly CoordinationDecision
   }));
 }
 
-const NO_SUGGESTIONS: MobileSuggestion[] = [];
+/** The site waiting on the user that the open thread or, for a coordinator, a thread under it asked for. */
+function projectSite(state: WorkspaceState, open: Thread): MobileSiteRequest | null {
+  const approval = state.browserApproval;
+  if (!approval) return null;
+  const asking = siteAsker(state, open);
+  if (!asking) return null;
+  return { taskId: asking.id, ...(asking.id !== open.id ? { from: asking.title || "Untitled thread" } : {}), approvalId: approval.approvalId, url: approval.url };
+}
 
-const projectedSuggestions = new WeakMap<readonly ProposalView[], MobileSuggestion[]>();
+/** The thread whose site request the given thread's screen answers: its own, or on a coordinator one under it. */
+function siteAsker(state: WorkspaceState, open: Thread): Thread | undefined {
+  const taskId = state.browserApproval?.taskId;
+  if (taskId === undefined) return undefined;
+  if (taskId === open.id) return open;
+  return isCoordinator(open) ? coordinationMembers(state, open.id).find((member) => !member.computer && member.thread.id === taskId)?.thread : undefined;
+}
 
-/** The suggestions to start here, kept per list since the view holds the list while no suggestion moves. */
-function projectSuggestions(proposals: readonly ProposalView[]): MobileSuggestion[] {
+type ProjectedSuggestions = { suggestions: MobileSuggestion[]; requests: MobileSuggestion[] };
+
+const NO_SUGGESTIONS: ProjectedSuggestions = { suggestions: [], requests: [] };
+
+const projectedSuggestions = new WeakMap<readonly ProposalView[], ProjectedSuggestions>();
+
+/** The suggestions to start here and those for paired computers, kept per list since the view holds the list while none moves. */
+function projectSuggestions(proposals: readonly ProposalView[]): ProjectedSuggestions {
   if (!proposals.length) return NO_SUGGESTIONS;
-  let suggestions = projectedSuggestions.get(proposals);
-  if (!suggestions) {
-    suggestions = proposals.flatMap(({ proposal, starting, elsewhere }): MobileSuggestion[] => elsewhere ? [] : [{
-      id: proposal.id,
-      title: proposal.title,
-      ...(proposal.brief ? { brief: { intent: proposal.brief.intent, doneWhen: proposal.brief.doneWhen, delivers: deliveryLabel(proposal.brief.delivers) } } : {}),
-      prompt: clipText(proposal.prompt, MOBILE_SUGGESTION_PROMPT_LIMIT),
-      ...(starting ? { starting: true as const } : {}),
-      ...(proposal.error && !starting ? { error: proposal.error } : {}),
-    }]);
-    projectedSuggestions.set(proposals, suggestions);
+  let projected = projectedSuggestions.get(proposals);
+  if (!projected) {
+    projected = { suggestions: [], requests: [] };
+    for (const view of proposals) (view.elsewhere ? projected.requests : projected.suggestions).push(projectSuggestion(view));
+    projectedSuggestions.set(proposals, projected);
   }
-  return suggestions;
+  return projected;
+}
+
+function projectSuggestion({ proposal, starting, elsewhere }: ProposalView): MobileSuggestion {
+  return {
+    id: proposal.id,
+    title: proposal.title,
+    ...(proposal.brief ? { brief: { intent: proposal.brief.intent, doneWhen: proposal.brief.doneWhen, delivers: deliveryLabel(proposal.brief.delivers) } } : {}),
+    prompt: clipText(proposal.prompt, MOBILE_SUGGESTION_PROMPT_LIMIT),
+    ...(starting ? { starting: true as const } : {}),
+    ...(proposal.error && !starting ? { error: proposal.error } : {}),
+    ...(elsewhere ? {
+      elsewhere: {
+        computer: elsewhere.computer.name,
+        projects: elsewhere.projects.map((project) => ({ id: project.id, name: projectName(project) })),
+        project: elsewhere.project,
+        worktree: proposal.place.worktree === true,
+        ...(elsewhere.refusal ? { refusal: elsewhere.refusal } : {}),
+      },
+    } : {}),
+  };
 }
 
 /** Every archived thread as the phone's Archived list reads it, newest first. Retention bounds the list, and only a query reads it. */
@@ -682,7 +718,7 @@ function diffMobileThread(previous: MobileThreadView | null, next: MobileThreadV
  */
 const MOVING_KEYS = [
   "loading", "title", "projectId", "projectName", "worktreeId", "omitted", "status", "question", "approval",
-  "queued", "settings", "location", "worktrees", "canMove", "changes", "reviewable", "branchRange", "members", "role", "background", "decisions", "suggestions", "limit", "computer", "stoppable",
+  "queued", "settings", "location", "worktrees", "canMove", "changes", "reviewable", "branchRange", "members", "role", "background", "decisions", "suggestions", "requests", "site", "memoryStop", "limit", "computer", "stoppable",
 ] as const satisfies ReadonlyArray<keyof Omit<MobileThreadView, "id" | "messages" | "streamingTail">>;
 
 /**

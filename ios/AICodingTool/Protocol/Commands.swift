@@ -72,7 +72,16 @@ extension PhoneCommand {
         .questionDismiss(taskId: taskId, runId: question.runId, requestId: question.requestId, questionId: question.questionId)
     }
     static func answerDecision(_ decision: MobileDecision, answer: String) -> PhoneCommand { .decisionAnswer(taskId: decision.taskId, decisionId: decision.id, answer: answer) }
-    static func startSuggestion(_ coordinatorId: String, proposalId: String) -> PhoneCommand { .proposalStart(taskId: coordinatorId, proposalId: proposalId) }
+    static func startSuggestions(_ coordinatorId: String, _ ids: [String]) -> PhoneCommand {
+        ids.count == 1 ? .proposalStart(taskId: coordinatorId, proposalId: ids[0]) : .proposalStart(taskId: coordinatorId, proposalIds: ids)
+    }
+    static func dismissSuggestions(_ coordinatorId: String, _ ids: [String]) -> PhoneCommand {
+        ids.count == 1 ? .proposalDismiss(taskId: coordinatorId, proposalId: ids[0]) : .proposalDismiss(taskId: coordinatorId, proposalIds: ids)
+    }
+    /// Lets a thread run on a paired computer, in the folder there the user picked.
+    static func allowRequest(_ coordinatorId: String, proposalId: String, in place: StartPlace) -> PhoneCommand { .proposalStart(taskId: coordinatorId, proposalId: proposalId, place: place) }
+    static func decide(_ site: MobileSiteRequest, allow: Bool) -> PhoneCommand { .browserDecide(taskId: site.taskId, allow: allow, approvalId: site.approvalId) }
+    static func resumeMemoryStop(_ taskId: String) -> PhoneCommand { .resourceResume(taskId: taskId) }
     static func resumeLimit(_ taskId: String) -> PhoneCommand { .limitResume(taskId: taskId) }
     static func cancelLimit(_ taskId: String) -> PhoneCommand { .limitCancel(taskId: taskId) }
     static func snooze(_ taskId: String, hours: Int) -> PhoneCommand { .taskSnooze(taskId: taskId, hours: hours) }
