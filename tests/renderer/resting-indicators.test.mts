@@ -5,21 +5,20 @@ import { mount, query } from "../support/renderer-dom.mts";
 
 const { WorkingMark } = await import("../../src/renderer/components/WorkingMark.tsx");
 const { installCaretRest } = await import("../../src/renderer/caret-rest.ts");
-const { WINDOW_ACTIVITY_EVENT } = await import("../../src/renderer/window-activity.ts");
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }); });
 afterEach(() => { vi.useRealTimers(); });
 
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-function setActive(active: boolean) {
+function setShown(shown: boolean) {
   return act(async () => {
-    document.documentElement.toggleAttribute("data-window-inactive", !active);
-    window.dispatchEvent(new window.Event(WINDOW_ACTIVITY_EVENT));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: shown ? "visible" : "hidden" });
+    document.dispatchEvent(new window.Event("visibilitychange"));
   });
 }
 
-test("working marks turn in step, and rest while another app is in front", async () => {
+test("working marks turn in step, and rest while the window is out of sight", async () => {
   const view = await mount(React.createElement(WorkingMark));
   await pass(500);
   const later = await mount(React.createElement(WorkingMark));
@@ -30,12 +29,12 @@ test("working marks turn in step, and rest while another app is in front", async
   assert.notEqual(step(), start);
   assert.equal(step(later), step());
 
-  await setActive(false);
+  await setShown(false);
   const rested = step();
   await pass(200);
   assert.equal(step(), rested);
 
-  await setActive(true);
+  await setShown(true);
   await pass(200);
   assert.notEqual(step(), rested, "coming back sets it turning again");
   await later.unmount();

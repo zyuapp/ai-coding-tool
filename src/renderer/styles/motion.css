@@ -2,7 +2,7 @@
 .spinning { animation: spin 0.9s steps(18) infinite; }
 @keyframes command-menu-in { from { opacity: 0; transform: translateY(5px); } }
 @keyframes working-pulse { 50% { opacity: 0.35; } }
-/** Indicators that loop for as long as work runs rest while another app is in front. */
+/** Looping animations make Chromium draw on every display refresh, so they rest while another app is in front. */
 :root[data-window-inactive] :is(.spinning, .send-spinner, .toast.progress .toast-icon, .worktree-safety-dot) { animation-name: none !important; }
 :root[data-window-inactive] .sweep-band { display: none; }
 :root[data-caret-resting] :is(input, textarea, [contenteditable]) { caret-animation: manual; }

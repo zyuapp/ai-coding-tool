@@ -17,9 +17,9 @@ export function installGlassTint() {
 }
 
 /**
- * Marks the root while the window is not the one in use. Working indicators rest then, since each
- * one that moves makes Chromium draw the window on every display refresh. Main reports it, because
- * the page loses focus to its own browser panel while the window is still in front.
+ * Marks the root while the window is not the one in use. Looping CSS animations rest then, since each
+ * one makes Chromium draw the window on every display refresh. Main reports it, because the page
+ * loses focus to its own browser panel while the window is still in front.
  */
 export function installWindowActivity() {
   const root = document.documentElement;

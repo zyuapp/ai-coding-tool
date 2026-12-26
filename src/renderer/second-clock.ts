@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { WINDOW_ACTIVITY_EVENT, windowInUse } from "./window-activity";
 
 /**
  * One timer for every count that moves once a second, aligned to the wall clock's second, so they
@@ -35,25 +34,26 @@ const current = () => now;
 const second = (at: number) => Math.floor(at / 1_000);
 const loadedAt = second(now);
 
-function subscribeInUse(listener: () => void) {
-  let stop = windowInUse() ? subscribe(listener) : undefined;
+function subscribeInSight(listener: () => void) {
+  const start = () => document.visibilityState === "hidden" ? undefined : subscribe(listener);
+  let stop = start();
   const follow = () => {
     stop?.();
-    stop = windowInUse() ? subscribe(listener) : undefined;
+    stop = start();
   };
-  window.addEventListener(WINDOW_ACTIVITY_EVENT, follow);
+  document.addEventListener("visibilitychange", follow);
   return () => {
-    window.removeEventListener(WINDOW_ACTIVITY_EVENT, follow);
+    document.removeEventListener("visibilitychange", follow);
     stop?.();
   };
 }
 
 /**
  * Seconds counted since the page loaded, for an icon that dims while work runs. It rests while
- * another app is in front, and costs only the one frame the counts already redraw in.
+ * the window is out of sight, and costs only the one frame the counts already redraw in.
  */
 export function useBeat() {
-  return useSyncExternalStore(subscribeInUse, () => second(now) - loadedAt);
+  return useSyncExternalStore(subscribeInSight, () => second(now) - loadedAt);
 }
 
 /** The time, moving once a second while `live`; otherwise read once, when the caller renders. */
