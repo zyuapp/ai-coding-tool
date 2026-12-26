@@ -46,6 +46,7 @@ import type {
   MobileEngineUsage,
   MobileEngine,
   MobileEngines,
+  MobileListPatch,
   MobileLocation,
   MobileMember,
   MobileMessage,
@@ -294,8 +295,11 @@ function projectMobileActivity(state: WorkspaceState, here: Pick<ThreadActivity,
   const listed = workspaceViewCollections(state).visibleThreads.filter((thread) => entriesById.has(thread.id));
   const { sections } = ownCoordinationSections(state, listed, here, state.computers.paired);
   const rows = (threads: Thread[]) => threads.flatMap((thread) => entriesById.get(thread.id) ?? []);
-  const snoozable = (entry: MobileThreadEntry): MobileThreadEntry => ({ ...entry, snoozable: true });
   return { priority: rows(sections.priority).map(snoozable), running: rows(sections.running), threads: rows([...sections.pinned, ...sections.threads]), snoozed: rows(sections.snoozed) };
+}
+
+function snoozable(entry: MobileThreadEntry): MobileThreadEntry {
+  return { ...entry, snoozable: true };
 }
 
 /** The desktop's family in both faces, so a phone on "auto" can pick its own without asking. */
@@ -700,15 +704,63 @@ function transcriptDelta(previous: MobileMessage[], next: MobileMessage[]): Pick
   return { spliced: { dropped, kept, messages: next.slice(kept) } };
 }
 
+/** The rows a view holds, by thread, without the mark only those in `priority` carry. */
+function rowsOf(view: Pick<MobileView, "groups" | "activity">): Map<string, MobileThreadEntry> {
+  const { priority, running, threads, snoozed } = view.activity;
+  return new Map([...view.groups.map((group) => group.threads), priority, running, threads, snoozed].flat().map((row) => {
+    if (!row.snoozable) return [row.id, row];
+    const plain = { ...row };
+    delete plain.snoozable;
+    return [row.id, plain];
+  }));
+}
+
+/** The same patch with the thread list said as the rows that moved from `previous`, which is what the phone holds. */
+export function leanPatch(previous: MobileView, patch: MobilePatch): MobilePatch {
+  const { groups = previous.groups, activity = previous.activity, ...rest } = patch;
+  if (!patch.groups && !patch.activity) return patch;
+  const held = rowsOf(previous);
+  const ids = (rows: MobileThreadEntry[]) => rows.map((row) => row.id);
+  return {
+    ...rest,
+    list: {
+      rows: [...rowsOf({ groups, activity }).values()].filter((row) => !same(row, held.get(row.id))),
+      groups: groups.map((group) => ({ projectId: group.projectId, name: group.name, threads: ids(group.threads) })),
+      priority: ids(activity.priority),
+      running: ids(activity.running),
+      threads: ids(activity.threads),
+      snoozed: ids(activity.snoozed),
+    },
+  };
+}
+
+/** The list a lean patch describes, or null when it names a row that is not held. */
+function listed(view: MobileView, list: MobileListPatch): Pick<MobileView, "groups" | "activity"> | null {
+  const held = rowsOf(view);
+  for (const row of list.rows) held.set(row.id, row);
+  let whole = true;
+  const rows = (ids: string[]) => ids.flatMap((id) => {
+    const row = held.get(id);
+    if (!row) whole = false;
+    return row ? [row] : [];
+  });
+  const next = {
+    groups: list.groups.map((group) => ({ ...group, threads: rows(group.threads) })),
+    activity: { priority: rows(list.priority).map(snoozable), running: rows(list.running), threads: rows(list.threads), snoozed: rows(list.snoozed) },
+  };
+  return whole ? next : null;
+}
+
 /**
  * Puts a patch back on the view the phone holds, which is the other half of {@link diffMobileView}.
  * Null when it does not fit: a transcript or tail that grew from something other than what is held
  * would be drawn wrong in silence, so whoever holds the view fetches it whole instead.
  */
 export function applyMobilePatch(view: MobileView, patch: MobilePatch): MobileView | null {
+  const list = patch.list ? listed(view, patch.list) : { groups: patch.groups ?? view.groups, activity: patch.activity ?? view.activity };
+  if (!list) return null;
   const rest = {
-    groups: patch.groups ?? view.groups,
-    activity: patch.activity ?? view.activity,
+    ...list,
     theme: patch.theme ?? view.theme,
     engines: patch.engines ?? view.engines,
     upkeep: patch.upkeep ?? view.upkeep,

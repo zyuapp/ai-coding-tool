@@ -3,11 +3,13 @@ import type { AppCommand } from "../../contracts/commands.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
-import { WebSocketServer, type WebSocket } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 import {
+  LEAN_PHONE_PROTOCOL_VERSION,
   MOBILE_PROTOCOL_VERSION,
   OLDEST_PHONE_PROTOCOL_VERSION,
   type MobileClientMessage,
+  type MobileUploadMessage,
   type MobileCommand,
   type MobileErrorCode,
   type MobilePairRequest,
@@ -16,14 +18,12 @@ import {
   type MobileQueryRequest,
   type MobileServerMessage,
   type MobileView,
-  type MobileViewUpdate,
 } from "../../contracts/mobile.js";
 import {
   MAX_PENDING_SOCKETS,
   MAX_SESSIONS_PER_DEVICE,
   MOBILE_APP_PATH,
   MOBILE_BUFFER_BYTES,
-  MOBILE_CONGESTED_BYTES,
   MOBILE_DEAD_AFTER_MS,
   MOBILE_EVENT_BUFFER,
   MOBILE_PING_INTERVAL_MS,
@@ -33,7 +33,8 @@ import {
 } from "../../domain/mobile.js";
 import { MOBILE_HEALTH_PATH, MOBILE_HEALTH_RESPONSE, MOBILE_INSTANCE, MOBILE_INSTANCE_HEADER } from "./addresses.mjs";
 import type { PairingStore } from "./pairing.mjs";
-import { forwardedHost, forwardedScheme, listen, readClientMessage, rejectedComputerRequest, rejectedPhoneRequest, sourceOf } from "./socket-requests.mjs";
+import { MOBILE_WHOLE_ANSWER, PhoneLine } from "./phone-line.mjs";
+import { forwardedHost, forwardedScheme, listen, readClientMessage, PhoneUpload, rejectedComputerRequest, rejectedPhoneRequest, sourceOf } from "./socket-requests.mjs";
 import type { ThreadNotice } from "../../contracts/ipc.js";
 import { COMPUTER_TRANSFER_TIMEOUT_MS, MAX_COMPUTER_MESSAGE_BYTES, type ComputerQuery, type ComputerServerMessage } from "../../contracts/computers.js";
 import { isComputerTransfer, type ComputerClientMessage } from "../../application/computer-requests.js";
@@ -66,8 +67,11 @@ const MAX_QUERIES_IN_FLIGHT = 8;
  * would otherwise keep delivering messages for `ws`'s own half-minute, so it is cut instead.
  */
 const CLOSE_GRACE_MS = 250;
-/** How often a phone behind a congested line is looked at again, to hand it the view once it drains. */
-const CATCH_UP_MS = 250;
+/**
+ * What a phone is sent is deflated as one stream, so a list or transcript much like one it was sent
+ * before costs next to nothing the second time.
+ */
+const PHONE_COMPRESSION = { threshold: 64 };
 /** What a phone is told when it sends something the server cannot read, instead of being hung up on. */
 const PHONE_UNREADABLE = "Your computer could not read that request.";
 
@@ -89,14 +93,21 @@ type Buffered = { sequence: number; text: string };
 type Session = MobileSession & {
   deviceName: string;
   socket: WebSocket | null;
-  /** Recent outbound messages, newest last, so a phone that dropped is given only what it missed. */
+  /** The connection under {@link socket}, whose count of bytes read tells a long upload from a dead line. */
+  wire: { bytesRead: number } | null;
+  /** {@link wire}'s count when it was last looked at. */
+  bytesRead: number;
+  /** What a phone is sent and what it holds. Null for a computer. */
+  line: PhoneLine | null;
+  /** What a phone is part-way through sending. */
+  upload: PhoneUpload;
+  /** The protocol a phone speaks. */
+  version: number;
+  /** A computer's recent outbound messages, newest last, so one that dropped is given only what it missed. */
   buffer: Buffered[];
   /** What {@link buffer} costs, so a long run's patches cannot grow it without bound. */
   bufferBytes: number;
-  /**
-   * Whether this session's first snapshot is still being fetched. Patches sent before it lands
-   * describe a view the phone has never seen and are numbered below what it is still counting from.
-   */
+  /** Whether the view a session opens or resumes with is still being asked for. */
   awaitingSnapshot: boolean;
   /** When an offline session stops being worth keeping. Null while a socket is attached. */
   expiresAt: number | null;
@@ -104,8 +115,6 @@ type Session = MobileSession & {
   queries: number;
   /** Upload announcements and attachment requests still being handled or written to the socket. */
   transfers: Map<string, number>;
-  /** A phone that fell behind a congested line, waiting for it to drain before it is handed the view whole. */
-  catchingUp?: ReturnType<typeof setTimeout>;
 };
 
 /**
@@ -154,14 +163,16 @@ type MobileServerOptions = {
  * holds one socket per phone. Nothing here decides anything about the workspace: a command is
  * relayed to the window and acknowledged with what the window said.
  *
- * Sessions outlive their sockets. Every message a session sends is numbered and kept, so a phone
- * that loses the line resumes by naming the last number it saw and is handed the rest, and a phone
- * that fell further behind than the buffer reaches pays for a fresh snapshot instead. What a phone
- * has already run is remembered against its device rather than its session, so falling that far
- * behind still does not run a resent command twice.
+ * Sessions outlive their sockets. Every message a session sends is numbered, so a device that loses
+ * the line resumes by naming the last number it saw. A computer is handed the messages after it, and
+ * a phone what moved since the view it held then. One whose place is no longer known pays for a fresh
+ * snapshot instead. What a device has already run is remembered against the device rather than its
+ * session, so losing its place still does not run a resent command twice.
  */
 export class MobileServer {
   private readonly sessions = new Map<string, Session>();
+  /** Each phone's last session once its grace ran out, so it still resumes from the view it kept. */
+  private readonly parted = new Map<string, Session>();
   /**
    * Which running server this is. What a device has run is remembered only as long as the server
    * runs, so a device that finds a new one does not send it what the old one may have run already.
@@ -171,7 +182,7 @@ export class MobileServer {
   /** Per device: every request ID it has sent, and what came of it. Null while one is in flight. */
   private readonly handled = new Map<string, Map<string, AckOutcome | null>>();
   private http: Server | null = null;
-  private sockets: WebSocketServer | null = null;
+  private sockets: Record<PairedDeviceKind, WebSocketServer> | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private listening: number | null = null;
   private failure: string | null = null;
@@ -211,7 +222,10 @@ export class MobileServer {
     });
     server.on("upgrade", (request, socket, head) => this.upgrade(request, socket, head));
     this.http = server;
-    this.sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE });
+    this.sockets = {
+      phone: new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE, perMessageDeflate: PHONE_COMPRESSION }),
+      computer: new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE }),
+    };
     try {
       this.listening = await listen(server, host, this.options.port);
     } catch (error) {
@@ -268,9 +282,12 @@ export class MobileServer {
     this.stopWorkspace = null;
     for (const session of this.sessions.values()) hangUp(session.socket, 1001, "The bridge was turned off.");
     this.sessions.clear();
+    this.parted.clear();
     this.handled.clear();
-    for (const socket of this.sockets?.clients ?? []) hangUp(socket, 1001, "The bridge was turned off.");
-    this.sockets?.close();
+    for (const sockets of this.sockets ? Object.values(this.sockets) : []) {
+      for (const socket of sockets.clients) hangUp(socket, 1001, "The bridge was turned off.");
+      sockets.close();
+    }
     this.sockets = null;
     const server = this.http;
     this.http = null;
@@ -293,37 +310,12 @@ export class MobileServer {
     return this.sessions.get(sessionId)?.deviceId;
   }
 
-  /**
-   * What one phone's session should see now. An offline session is numbered too, so a resume replays
-   * it. A whole view is ground truth, so a session still waiting for one takes it.
-   */
-  publish(update: MobileViewUpdate, sessionId: string) {
+  /** What one phone's session should see moved. An offline session is told too, and is sent it when it resumes. */
+  publish(view: () => MobileView, sessionId: string) {
     const session = this.sessions.get(sessionId);
-    if (session?.kind !== "phone") return;
-    if (update.kind === "snapshot") {
-      session.awaitingSnapshot = false;
-      this.emit(session, { kind: "snapshot", sessionId: session.id, view: update.view, instance: this.instance, vocabulary: MOBILE_VOCABULARY, ...this.computerName(), push: true });
-    } else if (!session.awaitingSnapshot) {
-      if (congested(session)) this.fallBehind(session);
-      else this.emit(session, { kind: "patch", patch: update.patch });
-    }
-  }
-
-  /**
-   * A phone whose socket still holds what it was handed earlier is handed no more: patches would
-   * queue faster than they drain, and the phone would read a reply seconds late, step by step. It is
-   * owed the view instead, handed whole once the line drains, or kept for its resume if it drops.
-   */
-  private fallBehind(session: Session) {
-    session.awaitingSnapshot = true;
-    if (session.catchingUp) return;
-    session.catchingUp = setTimeout(() => {
-      session.catchingUp = undefined;
-      if (this.sessions.get(session.id) !== session || !session.awaitingSnapshot) return;
-      if (congested(session)) this.fallBehind(session);
-      else void this.sendSnapshot(session);
-    }, CATCH_UP_MS);
-    session.catchingUp.unref?.();
+    if (!session?.line) return;
+    session.awaitingSnapshot = false;
+    session.line.offer(view);
   }
 
   /** A revoked phone loses its session with its token, mid-conversation if that is where it is. */
@@ -333,6 +325,7 @@ export class MobileServer {
       this.forget(session);
       hangUp(session.socket, 4003, session.kind === "computer" ? "This computer was unpaired." : "This phone was unpaired.");
     }
+    this.parted.delete(deviceId);
     this.handled.delete(deviceId);
   }
 
@@ -348,6 +341,7 @@ export class MobileServer {
   private emit(session: Session, message: OutboundMessage, sent?: () => void) {
     session.sequence += 1;
     const text = stringifyWorkspaceJson({ ...message, sequence: session.sequence });
+    if (session.line) return write(session.socket, text, sent);
     session.buffer.push({ sequence: session.sequence, text });
     session.bufferBytes += text.length;
     while (session.buffer.length > MOBILE_EVENT_BUFFER || (session.bufferBytes > MOBILE_BUFFER_BYTES && session.buffer.length > 1)) {
@@ -369,6 +363,11 @@ export class MobileServer {
       sequence: 0,
       connection: "live",
       socket: null,
+      wire: null,
+      bytesRead: 0,
+      line: null,
+      upload: new PhoneUpload(MAX_SOCKET_MESSAGE),
+      version: 0,
       buffer: [],
       bufferBytes: 0,
       awaitingSnapshot: true,
@@ -376,6 +375,7 @@ export class MobileServer {
       queries: 0,
       transfers: new Map(),
     };
+    if (kind === "phone") session.line = this.phoneLine(session);
     this.sessions.set(session.id, session);
     if (!this.handled.has(deviceId)) this.handled.set(deviceId, new Map());
     const held = [...this.sessions.values()].filter((entry) => entry.deviceId === deviceId);
@@ -393,10 +393,31 @@ export class MobileServer {
     return session;
   }
 
+  private phoneLine(session: Session): PhoneLine {
+    return new PhoneLine({
+      open: () => session.socket?.readyState === WebSocket.OPEN,
+      lean: () => session.version >= LEAN_PHONE_PROTOCOL_VERSION,
+      view: (update) => {
+        this.emit(session, "patch" in update
+          ? { kind: "patch", patch: update.patch }
+          : { kind: "snapshot", sessionId: session.id, view: update.view, instance: this.instance, vocabulary: MOBILE_VOCABULARY, ...this.computerName(), push: true, protocol: MOBILE_PROTOCOL_VERSION });
+        return session.sequence;
+      },
+      part: (part) => this.emit(session, { kind: "part", ...part }),
+      mark: () => {
+        session.socket?.ping(String(session.sequence));
+        return session.sequence;
+      },
+    });
+  }
+
   /** One socket per session: a phone that opens a second one takes the session, and the first is closed. */
-  private attach(session: Session, socket: WebSocket) {
+  private attach(session: Session, socket: WebSocket, wire: Session["wire"], version: number) {
     if (session.socket && session.socket !== socket) hangUp(session.socket, 4002, "This phone connected again.");
     session.socket = socket;
+    session.wire = wire;
+    session.bytesRead = wire?.bytesRead ?? 0;
+    session.version = version;
     session.transfers.clear();
     session.connection = "live";
     session.expiresAt = null;
@@ -404,6 +425,7 @@ export class MobileServer {
     socket.on("close", () => {
       if (session.socket !== socket) return;
       session.socket = null;
+      session.wire = null;
       session.transfers.clear();
       session.connection = "offline";
       session.expiresAt = Date.now() + (this.options.sessionGraceMs ?? SESSION_GRACE_MS);
@@ -424,9 +446,7 @@ export class MobileServer {
       }
       /** The window publishes the view it answers with, so it is usually handed over before the answer is read. */
       const view = await this.options.snapshot(session.id);
-      if (!session.awaitingSnapshot) return;
-      session.awaitingSnapshot = false;
-      this.emit(session, { kind: "snapshot", sessionId: session.id, view, instance: this.instance, vocabulary: MOBILE_VOCABULARY, ...this.computerName(), push: true });
+      if (session.awaitingSnapshot) this.publish(() => view, session.id);
     } catch (error) {
       /**
        * A session with no view to patch is no session. The phone hears why, is hung up on, and
@@ -447,7 +467,7 @@ export class MobileServer {
     if (!sockets || !kind) return refuseUpgrade(socket, "400 Bad Request");
     if (!this.originAllowed(request)) return refuseUpgrade(socket, "403 Forbidden");
     if (this.pending >= MAX_PENDING_SOCKETS) return refuseUpgrade(socket, "503 Service Unavailable");
-    sockets.handleUpgrade(request, socket, head, (accepted) => this.accept(accepted, sourceOf(request), kind));
+    sockets[kind].handleUpgrade(request, socket, head, (accepted) => this.accept(accepted, sourceOf(request), kind, request.socket));
   }
 
   /**
@@ -468,7 +488,7 @@ export class MobileServer {
     return host !== null && origin === `${scheme}://${host}`;
   }
 
-  private accept(socket: WebSocket, source: string, kind: PairedDeviceKind) {
+  private accept(socket: WebSocket, source: string, kind: PairedDeviceKind, wire: Session["wire"]) {
     let session: Session | null = null;
     this.pending += 1;
     const named = () => {
@@ -479,7 +499,12 @@ export class MobileServer {
     deadline.unref?.();
     socket.on("close", () => { if (!session) named(); else clearTimeout(deadline); });
     socket.on("error", () => socket.terminate());
-    socket.on("message", (data) => {
+    socket.on("pong", (mark) => {
+      if (session?.socket !== socket) return;
+      session.lastSeenAt = Date.now();
+      session.line?.arrived(Number(String(mark)));
+    });
+    const hear = (data: WebSocket.RawData): void => {
       const message = readClientMessage(data, kind);
       if (!message && session?.kind === "computer" && this.sessions.get(session.id) === session) {
         const rejected = rejectedComputerRequest(data);
@@ -503,16 +528,29 @@ export class MobileServer {
         /** A session dropped while its socket lingers — revoked, or the bridge turned off — is over. */
         if (this.sessions.get(session.id) !== session) return;
         session.lastSeenAt = Date.now();
+        if (message.kind === "part") {
+          const whole = this.takePart(session, message);
+          return whole === null ? undefined : hear(Buffer.from(whole));
+        }
         return session.kind === "computer" ? this.onComputerMessage(session, message as ComputerClientMessage) : this.onSessionMessage(session, message as MobileClientMessage);
       }
-      const opened = message.kind === "pair" ? this.onPair(socket, message, source, kind)
-        : message.kind === "resume" ? this.onResume(socket, message, kind)
+      const opened = message.kind === "pair" ? this.onPair(socket, wire, message, source, kind)
+        : message.kind === "resume" ? this.onResume(socket, wire, message, kind)
           : null;
       if (!opened) return;
       named();
       session = opened;
       this.options.onChange();
-    });
+    };
+    socket.on("message", hear);
+  }
+
+  /** A command that has already run is acknowledged at the first part of it, so a phone that missed that sends no more. */
+  private takePart(session: Session, part: MobileUploadMessage): string | null {
+    const handled = this.handled.get(session.deviceId);
+    const settled = handled?.get(part.id);
+    if (settled) this.ack(session, part.id, settled);
+    return handled?.has(part.id) ? null : session.upload.add(part);
   }
 
   /**
@@ -526,6 +564,7 @@ export class MobileServer {
     /** A phone checking the line after a sleep or a change of network is answered at once. */
     if (message.kind === "ping") return this.emit(session, { kind: "ping", at: Date.now() });
     if (message.kind === "push-token") return this.options.devices.setPush(session.deviceId, message.push);
+    if (message.kind === "saved") return session.line?.keep(message.sequence);
     if (message.kind !== "command") return;
     const { requestId } = message;
     const handled = this.handled.get(session.deviceId);
@@ -641,9 +680,18 @@ export class MobileServer {
     }
     session.queries += 1;
     this.options.query(session.id, message.query).then(
-      (result) => this.emit(session, { kind: "answer", requestId, ok: true, result }),
+      (result) => this.answer(session, requestId, result),
       (error: unknown) => this.emit(session, { kind: "answer", requestId, ok: false, message: error instanceof Error ? error.message : String(error) }),
     ).finally(() => { session.queries -= 1; });
+  }
+
+  /** A large answer goes in parts to a phone that takes them, so its own taps and the open thread are not held up behind it. */
+  private answer(session: Session, requestId: string, result: unknown) {
+    if (session.line && session.version >= LEAN_PHONE_PROTOCOL_VERSION) {
+      const text = stringifyWorkspaceJson(result);
+      if (text.length > MOBILE_WHOLE_ANSWER) return session.line.answer(requestId, text);
+    }
+    this.emit(session, { kind: "answer", requestId, ok: true, result });
   }
 
   /** Only a settled request may be forgotten: forgetting one in flight would let a resend run it twice. */
@@ -660,11 +708,13 @@ export class MobileServer {
     this.ack(this.answering(session), requestId, outcome);
   }
 
+  /** A phone takes an acknowledged command to be on its screen already, so what it changed goes first. */
   private ack(session: Session, requestId: string, outcome: AckOutcome) {
+    session.line?.flush();
     this.emit(session, outcome.ok ? { kind: "ack", requestId, ok: true } : { kind: "ack", requestId, ok: false, message: outcome.message });
   }
 
-  private onPair(socket: WebSocket, request: MobilePairRequest, source: string, kind: PairedDeviceKind): Session | null {
+  private onPair(socket: WebSocket, wire: Session["wire"], request: MobilePairRequest, source: string, kind: PairedDeviceKind): Session | null {
     if (!versionAccepted(request, kind, socket)) return null;
     /** A code buys a device, so it is not spent on a socket that has already gone. */
     if (socket.readyState !== socket.OPEN) return null;
@@ -674,7 +724,7 @@ export class MobileServer {
       return null;
     }
     const session = this.openSession(kind, outcome.device.id, outcome.device.name, Date.now());
-    this.attach(session, socket);
+    this.attach(session, socket, wire, request.version);
     this.emit(session, { kind: "paired", deviceId: outcome.device.id, deviceName: outcome.device.name, token: outcome.token });
     /** A token nobody received is a device that will never connect, so it is taken back. */
     if (socket.readyState !== socket.OPEN) {
@@ -693,7 +743,7 @@ export class MobileServer {
    * unknown tokens against the pairing bucket would let any peer that can reach the port lock the
    * real phone out, since a reverse proxy makes every phone the same source address.
    */
-  private onResume(socket: WebSocket, request: MobileResumeRequest, kind: PairedDeviceKind): Session | null {
+  private onResume(socket: WebSocket, wire: Session["wire"], request: MobileResumeRequest, kind: PairedDeviceKind): Session | null {
     if (!versionAccepted(request, kind, socket)) return null;
     const now = Date.now();
     const device = this.options.devices.authenticate(request.token);
@@ -707,21 +757,36 @@ export class MobileServer {
       return null;
     }
     this.options.devices.markSeen(device.id, now);
-    const held = request.sessionId ? this.sessions.get(request.sessionId) : undefined;
-    if (held && held.deviceId === device.id && resumable(held, request.lastSequence)) {
-      this.attach(held, socket);
+    const held = this.resumed(device.id, request);
+    if (held) {
+      this.attach(held, socket, wire, request.version);
       for (const entry of held.buffer) if (entry.sequence > request.lastSequence) write(socket, entry.text);
-      /** A phone with nothing to catch up on is still owed a frame, or it waits for the next tick to call itself live. */
+      /** A device with nothing to catch up on is still owed a frame, or it waits for the next tick to call itself live. */
       this.emit(held, { kind: "ping", at: now });
       this.sendCapabilities(held);
       this.sendName(held);
+      if (held.line) void this.sendSnapshot(held);
       return held;
     }
     const session = this.openSession(kind, device.id, device.name, now);
-    this.attach(session, socket);
+    this.attach(session, socket, wire, request.version);
     this.sendCapabilities(session);
     this.sendName(session);
     void this.sendSnapshot(session);
+    return session;
+  }
+
+  /** The session a device comes back to, if it still knows the device's place, with its numbering back at that place. */
+  private resumed(deviceId: string, { sessionId, lastSequence }: MobileResumeRequest): Session | null {
+    const parted = this.parted.get(deviceId);
+    const session = sessionId === undefined ? undefined : this.sessions.get(sessionId) ?? (parted?.id === sessionId ? parted : undefined);
+    if (session?.deviceId !== deviceId || lastSequence > session.sequence) return null;
+    if (!session.line) return replayable(session, lastSequence) ? session : null;
+    if (!session.line.resume(lastSequence)) return null;
+    session.sequence = lastSequence;
+    session.awaitingSnapshot = true;
+    if (session === parted) this.parted.delete(deviceId);
+    this.sessions.set(session.id, session);
     return session;
   }
 
@@ -731,6 +796,9 @@ export class MobileServer {
     let moved = false;
     for (const session of [...this.sessions.values()]) {
       if (session.socket) {
+        const read = session.wire?.bytesRead ?? 0;
+        if (read !== session.bytesRead) session.lastSeenAt = now;
+        session.bytesRead = read;
         for (const [id, deadline] of session.transfers) if (deadline <= now) session.transfers.delete(id);
         if (!session.transfers.size && now - session.lastSeenAt > MOBILE_DEAD_AFTER_MS) {
           session.socket.terminate();
@@ -741,6 +809,7 @@ export class MobileServer {
       }
       if (session.expiresAt !== null && now >= session.expiresAt) {
         this.forget(session);
+        if (session.line) this.parted.set(session.deviceId, session);
         moved = true;
       }
     }
@@ -757,9 +826,8 @@ export class MobileServer {
   }
 }
 
-/** Whether the buffer still reaches back to what the phone says it saw. */
-function resumable(session: Session, lastSequence: number) {
-  if (lastSequence > session.sequence) return false;
+/** Whether the buffer still reaches back to what a computer says it saw. */
+function replayable(session: Session, lastSequence: number) {
   if (lastSequence === session.sequence) return true;
   const oldest = session.buffer[0];
   return oldest !== undefined && oldest.sequence <= lastSequence + 1;
@@ -791,11 +859,6 @@ function refuse(socket: WebSocket, code: MobileErrorCode, message: string) {
 function refuseUpgrade(socket: Duplex, status: string) {
   socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
   socket.destroy();
-}
-
-/** Whether a phone's socket still holds more unsent than a patch should queue behind. */
-function congested(session: Session) {
-  return session.socket !== null && session.socket.bufferedAmount > MOBILE_CONGESTED_BYTES;
 }
 
 /** Computers connect best effort across versions; a phone app and this computer must each read the other. */

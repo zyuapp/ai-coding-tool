@@ -1,4 +1,4 @@
-import { applyMobilePatch, diffMobileView, mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEditsQueued, phoneReachesThread, projectMobileView, remoteMemberHolder, saysQueuedGone } from "../application/mobile-projection.js";
+import { mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEditsQueued, phoneReachesThread, projectMobileView, remoteMemberHolder, saysQueuedGone } from "../application/mobile-projection.js";
 import type { WorkspaceState } from "../application/workspace-state.js";
 import { reduce } from "../application/workspace-reducer.js";
 import { coordinatorOf } from "../domain/coordination.js";
@@ -9,7 +9,7 @@ import type { WorkspaceEffect, WorkspaceInput } from "../application/workspace-r
 import type { WorkspaceCommandResult } from "../contracts/workspace-result.js";
 import type { AppCommand } from "../contracts/commands.js";
 import type { CommandDiscoveryResult } from "../contracts/ipc.js";
-import { isMobileQuery, isMobileRequest, type MobileQuery, type MobileRequest, type MobileResponse, type MobileView, type MobileViewUpdate } from "../contracts/mobile.js";
+import { isMobileQuery, isMobileRequest, type MobileQuery, type MobileRequest, type MobileResponse, type MobileView } from "../contracts/mobile.js";
 import { commandTakesThread, isPhoneCommand, isWorkspaceViewInput } from "../contracts/workspace-view-input.js";
 import type { RuntimeDesktop } from "./runtime-desktop.js";
 import type { MobileServerState } from "../domain/mobile.js";
@@ -209,21 +209,15 @@ type PhoneView = {
   moves: number;
 };
 
-/**
- * Every phone's screen by device, so a phone that sleeps past its session wakes where it was, and the
- * view each session holds, so a change is sent as the difference. A held view is what the patches
- * built rather than the newest projection: a patch may leave out what moved too little to draw, and
- * the next one is measured against what the phone actually has.
- */
+/** Every phone's screen by device, so a phone that sleeps past its session wakes where it was. */
 export type PhoneViews = {
   byDevice: Map<string, PhoneView>;
   /** `listed` once the bridge's own state names the session, after which leaving that list ends it. */
   sessions: Map<string, { deviceId: string; listed: boolean; since: number }>;
-  held: Map<string, MobileView>;
 };
 
 export function noPhoneViews(): PhoneViews {
-  return { byDevice: new Map(), sessions: new Map(), held: new Map() };
+  return { byDevice: new Map(), sessions: new Map() };
 }
 
 /** How long a session that asked for a view may go unnamed by the bridge's state before it is taken for gone. */
@@ -252,7 +246,9 @@ function phoneSight(state: WorkspaceState, phone: Pick<PhoneView, "open" | "draf
   return same ? state : { ...state, ...draft, draftBranch: null, currentId: open, computers };
 }
 
+/** A thread a phone had open that is gone leaves it on its draft. */
 function viewFor(state: WorkspaceState, phone: PhoneView, at: number): MobileView {
+  if (phone.open !== null && !phoneReachesThread(state, phone.open)) phone.open = null;
   return projectMobileView(state, at, { shown: phoneSight(state, phone), ...(phone.starting ? { starting: phone.starting.text } : {}), ...(phone.unsent ? { unsent: phone.unsent } : {}) });
 }
 
@@ -449,11 +445,9 @@ export async function answerMobileRequest(host: MobileBridgeHost, request: Mobil
     const deviceId = deviceOf(host.state(), request);
     const phone = phoneOf(host.phones, deviceId);
     if (request.op === "snapshot") {
-      /** The view goes out with the patches, in their order, so none that follows it is measured against another. */
       if (!host.phones.sessions.has(request.sessionId)) host.phones.sessions.set(request.sessionId, { deviceId, listed: false, since: Date.now() });
-      host.phones.held.delete(request.sessionId);
       host.refresh();
-      return ok(host.phones.held.get(request.sessionId) ?? viewFor(host.state(), phone, Date.now()));
+      return ok(viewFor(host.state(), phone, Date.now()));
     }
     if (request.op === "query") {
       if (!isMobileQuery(request.query)) return failed(MOBILE_REFUSED);
@@ -481,35 +475,16 @@ function trackSessions(views: PhoneViews, state: WorkspaceState, at: number) {
   for (const [id, session] of views.sessions) {
     if (listed.has(id) || (!session.listed && at - session.since < UNLISTED_SESSION_MS)) continue;
     views.sessions.delete(id);
-    views.held.delete(id);
   }
 }
 
-/**
- * What to push after a state change, to each phone's session on its own: a whole view to one that
- * holds none, and the difference to the rest. A thread a phone had open that is gone leaves it on its draft.
- */
-export function nextMobileUpdates(views: PhoneViews, state: WorkspaceState, at: number): { sessionId: string; update: MobileViewUpdate }[] {
-  trackSessions(views, state, at);
-  const updates: { sessionId: string; update: MobileViewUpdate }[] = [];
-  const projected = new Map<PhoneView, MobileView>();
-  for (const [sessionId, session] of views.sessions) {
+/** What each phone's session is now shown. A view is read when it is asked for, from the state as it then stands. */
+export function nextMobileViews(views: PhoneViews, state: () => WorkspaceState): { sessionId: string; view: () => MobileView }[] {
+  trackSessions(views, state(), Date.now());
+  return [...views.sessions].map(([sessionId, session]) => {
     const phone = phoneOf(views, session.deviceId);
-    if (phone.open !== null && !phoneReachesThread(state, phone.open)) phone.open = null;
-    const view = projected.get(phone) ?? viewFor(state, phone, at);
-    projected.set(phone, view);
-    const previous = views.held.get(sessionId);
-    if (!previous) {
-      views.held.set(sessionId, view);
-      updates.push({ sessionId, update: { kind: "snapshot", view } });
-      continue;
-    }
-    const patch = diffMobileView(previous, view);
-    if (!patch) continue;
-    views.held.set(sessionId, applyMobilePatch(previous, patch) ?? view);
-    updates.push({ sessionId, update: { kind: "patch", patch } });
-  }
-  return updates;
+    return { sessionId, view: () => viewFor(state(), phone, Date.now()) };
+  });
 }
 
 /**

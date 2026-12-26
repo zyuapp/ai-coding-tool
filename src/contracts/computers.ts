@@ -1,4 +1,5 @@
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_ENCODED_BYTES } from "../domain/conversation.js";
+import { attachmentType } from "../domain/attachment-name.js";
 import { isCommitHashes, isMessageImageReference } from "../domain/message-artifacts.js";
 import type { WorkspaceCommandResult } from "./workspace-result.js";
 import { isAgentEngine, type AgentEngine } from "../domain/agent-engine.js";
@@ -96,7 +97,7 @@ const queryShapes = {
   },
   "terminal-output": { terminalId: isString, after: (v) => v === undefined || Number.isSafeInteger(v) && (v as number) >= 0 },
   directories: { prefix: (v) => typeof v === "string" && v.length <= MAX_PATH_LENGTH && !v.includes("\0") },
-  attachment: { name: (v) => isString(v) && /^[A-Za-z0-9-]+\.png$/.test(v) },
+  attachment: { name: (v) => isString(v) && attachmentType(v) !== null },
   "message-image": { path: (v) => typeof v === "string", root: (v) => typeof v === "string", message: (v) => typeof v === "string", thumbnail: (v) => v === undefined || typeof v === "boolean" },
   "diff-patch": { workspaceId: isString, range: isDiffRange, path: (v) => isString(v, MAX_PATH_LENGTH), previousPath: (v) => v === undefined || isString(v, MAX_PATH_LENGTH), ignoreWhitespace: (v) => v === undefined || typeof v === "boolean" },
   branches: { workspaceId: isString },

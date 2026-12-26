@@ -1,18 +1,20 @@
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import path from "node:path";
+import { attachmentType, type AttachmentType } from "../../domain/attachment-name.js";
 import { claudeProcess } from "./claude-agent-provider.mjs";
 import { IMAGE_BYTE_LIMIT, TITLE_INSTRUCTIONS, TITLE_SCHEMA, readableImages, titleOf, titleQuestion } from "../agent/title-text.mjs";
 
 type QueryFactory = typeof query;
-type ImageBlock = { type: "image"; source: { type: "base64"; media_type: "image/png"; data: string } };
+type ImageBlock = { type: "image"; source: { type: "base64"; media_type: AttachmentType; data: string } };
 
 async function imageBlocks(attachments: string[]): Promise<ImageBlock[]> {
   const read = await Promise.all((await readableImages(attachments)).map(async (file) => {
     try {
       const bytes = await readFile(file);
       if (bytes.byteLength === 0 || bytes.byteLength > IMAGE_BYTE_LIMIT) return null;
-      return { type: "image", source: { type: "base64", media_type: "image/png", data: bytes.toString("base64") } } as const;
+      return { type: "image", source: { type: "base64", media_type: attachmentType(path.basename(file)) ?? "image/png", data: bytes.toString("base64") } } as const;
     } catch {
       return null;
     }

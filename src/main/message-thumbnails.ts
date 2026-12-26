@@ -10,3 +10,12 @@ export function messageThumbnail(bytes: Buffer): Buffer {
   const scale = Math.min(1, 640 / size.width, 360 / size.height);
   return decoded.resize({ width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) }).toPNG();
 }
+
+/** The same preview in fewer bytes where JPEG manages it. JPEG has no transparency, so a preview with any is left as it is. */
+export function lightPreview(bytes: Buffer): Buffer | null {
+  const decoded = nativeImage.createFromBuffer(bytes);
+  const pixels = decoded.toBitmap();
+  for (let at = 3; at < pixels.length; at += 4) if (pixels[at]! < 255) return null;
+  const light = decoded.toJPEG(80);
+  return light.length > 0 && light.length < bytes.length ? light : null;
+}

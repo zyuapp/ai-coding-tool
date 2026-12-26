@@ -14,13 +14,17 @@ final class PhoneConnection {
     /// Every computer this phone is paired with. The connection talks to one at a time.
     private(set) var computers: [PairedComputer]
 
-    static let connectTimeout: Duration = .seconds(10)
+    /// How long a line is given to come up, more each time it has not.
+    static func connectTimeout(attempt: Int) -> Duration { .seconds(min(30, 10 * (attempt + 1))) }
     /// The computer pings every 15 seconds, so silence past this means the line is gone.
     static let staleAfter: Duration = .seconds(20)
     static let probeTimeout: Duration = .seconds(5)
     /// A line that has said nothing for this long is asked whether it still answers before it is given more to carry.
     static let quietAfter: Duration = .seconds(2)
     static let largeWrite = 64 * 1024
+    /// How often a view that keeps moving is written down.
+    static let keepEvery: Duration = .seconds(10)
+    private static let disk = DispatchQueue(label: "com.zyuapp.aicodingtool.views", qos: .utility)
     static let offline = "Not connected to your computer."
 
     @ObservationIgnored private let storage: PhoneStorage
@@ -32,13 +36,22 @@ final class PhoneConnection {
     @ObservationIgnored private var deadline: Task<Void, Never>?
     @ObservationIgnored private var reminder: Task<Void, Never>?
     @ObservationIgnored private var lastHeardAt = Date()
+    @ObservationIgnored private var dialledAt = Date()
+    /// How long this line took to come up, a few round trips: how much longer than usual its answers may take.
+    @ObservationIgnored private var slack: Duration = .zero
+    @ObservationIgnored private var keeping: Task<Void, Never>?
+    @ObservationIgnored private var keptSession: String?
     /// Whether the line has been asked if it still answers, and has yet to say anything.
     @ObservationIgnored private var probing = false
     @ObservationIgnored private var recheck: Task<Void, Never>?
-    /// Large writes still leaving the phone. A ping sent behind one waits its turn, so its answer says nothing about the line.
+    /// Large writes the computer does not have yet. A ping sent behind one waits its turn, so its answer says nothing about the line.
     @ObservationIgnored private var uploads = 0
+    @ObservationIgnored private var queue = UploadQueue()
+    private var uploading: Bool { uploads > 0 || !queue.isEmpty }
     @ObservationIgnored private var reads: [String: CheckedContinuation<JSONValue, Error>] = [:]
-    @ObservationIgnored private var readTimers: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var readTimers: [String: (until: Date, timer: Task<Void, Never>)] = [:]
+    /// What has arrived of the answers that come in parts.
+    @ObservationIgnored private var parts: [String: String] = [:]
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var pathSatisfied = true
     @ObservationIgnored private var pathSignature: String?
@@ -54,13 +67,17 @@ final class PhoneConnection {
         let current = computers.first { $0.origin == storage.origin } ?? computers.first
         let dialled = current?.origin ?? storage.origin
         origin = dialled
-        storedVocabulary = storage.vocabulary(for: dialled)
-        state = MobileClientState(credential: current?.credential, code: nil, deviceName: Self.deviceName, outbox: storage.readOutbox(for: dialled), vocabulary: storage.vocabulary(for: dialled))
+        let vocabulary = storage.vocabulary(for: dialled)
+        storedVocabulary = vocabulary
+        state = MobileClientState(credential: current?.credential, code: nil, deviceName: Self.deviceName, outbox: storage.readOutbox(for: dialled), vocabulary: vocabulary)
         state.computerName = current?.name
+        if current != nil, let saved = storage.readView(for: dialled) { state.restore(saved) }
         reminder = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(MobileClient.resendMs))
-                self?.dispatch(.remind)
+                guard let self else { return }
+                // What a large write still holds up is not unanswered yet.
+                if !self.uploading { self.dispatch(.remind) }
             }
         }
         watchNetwork()
@@ -83,19 +100,22 @@ final class PhoneConnection {
         state = MobileClientState(credential: nil, code: link.code, deviceName: Self.deviceName, vocabulary: storedVocabulary)
         state.push = push
         storage.writeOutbox([], for: link.origin)
+        storage.forgetView(for: link.origin)
         open()
     }
 
     /// Talks to another paired computer instead. What is still owed to the one left waits for the phone to come back to it.
     func switchTo(_ computer: PairedComputer) {
         guard computer.origin != origin || state.credential == nil else { return }
+        keep()
         hangUp()
         origin = computer.origin
         storage.origin = computer.origin
         storedVocabulary = storage.vocabulary(for: computer.origin)
         state = MobileClientState(credential: computer.credential, code: nil, deviceName: Self.deviceName, outbox: storage.readOutbox(for: computer.origin), vocabulary: storedVocabulary)
         state.computerName = computer.name
-        state.push = push
+        if let saved = storage.readView(for: computer.origin) { state.restore(saved) }
+        dispatch(.pushChanged(push))
         open()
     }
 
@@ -107,6 +127,7 @@ final class PhoneConnection {
         computers.removeAll { $0.origin == computer.origin }
         storage.writeComputers(computers)
         storage.writeOutbox([], for: computer.origin)
+        forgetView(of: computer.origin)
         guard computer.origin == origin else { return }
         if let next = computers.first {
             switchTo(next)
@@ -154,15 +175,28 @@ final class PhoneConnection {
         let requestId = UUID().uuidString.lowercased()
         return try await withCheckedThrowingContinuation { continuation in
             reads[requestId] = continuation
-            readTimers[requestId] = Task { [weak self] in
-                try? await Task.sleep(for: query.timeout)
-                guard !Task.isCancelled else { return }
-                self?.finishRead(requestId, .failure(QueryError(message: "Your computer did not answer in time.")))
-            }
-            write(MobileClientMessage.query(requestId: requestId, query: query).text, to: socket) { [weak self] in
-                self?.finishRead(requestId, .failure(QueryError(message: Self.offline)))
+            write(.query(requestId: requestId, query: query), to: socket) { [weak self] arrived in
+                guard let self else { return }
+                if arrived { self.expect(requestId, for: query.timeout) } else { self.finishRead(requestId, .failure(QueryError(message: Self.offline))) }
             }
         }
+    }
+
+    /// Gives up on a read once the computer has had it this long, or its last part came this long ago, on a line as quick as most.
+    private func expect(_ requestId: String, for patience: Duration) {
+        guard reads[requestId] != nil else { return }
+        let patience = patience + slack * 3
+        let until = Date().addingTimeInterval(patience.seconds)
+        if let set = readTimers[requestId] {
+            guard until > set.until else { return }
+            set.timer.cancel()
+        }
+        let timer = Task { [weak self] in
+            try? await Task.sleep(for: patience)
+            guard !Task.isCancelled else { return }
+            self?.finishRead(requestId, .failure(QueryError(message: "Your computer did not answer in time.")))
+        }
+        readTimers[requestId] = (until, timer)
     }
 
     struct QueryError: LocalizedError {
@@ -181,20 +215,61 @@ final class PhoneConnection {
 
     func resignedActive() {
         foreground = false
+        keep()
     }
 
     private func dispatch(_ event: MobileClientEvent) {
         let (next, effects) = MobileClient.reduce(state, event)
+        let moved = next.view != state.view || next.sessionId != state.sessionId
+        if next.sessionId != state.sessionId { queue.forget() }
         if next != state { state = next }
         for effect in effects { perform(effect) }
         rememberComputer()
+        if moved { keepSoon() }
+    }
+
+    private func keepSoon() {
+        guard keeping == nil else { return }
+        let first = keptSession != state.sessionId
+        keeping = Task { [weak self] in
+            try? await Task.sleep(for: first ? .seconds(1) : Self.keepEvery)
+            guard !Task.isCancelled else { return }
+            self?.keep()
+        }
+    }
+
+    /// Writes the view down for the next launch if it has moved since it last was, then tells the
+    /// computer, which holds this phone's place at it for as long as it runs.
+    private func keep() {
+        guard keeping != nil else { return }
+        keeping?.cancel()
+        keeping = nil
+        guard let saved = state.saved, let origin else { return }
+        keptSession = saved.sessionId
+        let storage = storage
+        Self.disk.async { [weak self] in
+            guard storage.writeView(saved, for: origin) else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.state.sessionId == saved.sessionId, self.state.connection == .live, let socket = self.socket else { return }
+                self.write(.saved(sequence: saved.sequence), to: socket)
+            }
+        }
+    }
+
+    private func forgetView(of origin: URL) {
+        if origin == self.origin {
+            keeping?.cancel()
+            keeping = nil
+        }
+        let storage = storage
+        Self.disk.async { storage.forgetView(for: origin) }
     }
 
     private func perform(_ effect: MobileClientEffect) {
         switch effect {
         case .send(let message):
             guard let socket, socket.state == .running else { return }
-            write(message.text, to: socket)
+            write(message, to: socket)
         case .store(let credential):
             guard let origin else { break }
             if let credential {
@@ -202,6 +277,7 @@ final class PhoneConnection {
             } else {
                 computers.removeAll { $0.origin == origin }
                 storage.writeComputers(computers)
+                forgetView(of: origin)
             }
         case .keep(let outbox):
             storage.writeOutbox(outbox, for: origin)
@@ -271,17 +347,22 @@ final class PhoneConnection {
 
     /// Closes the line without asking for another: a deliberate hang-up is not a dropped call.
     private func drop() {
+        let closing = socket
+        socketDelegate?.owner = nil
+        lineLost()
+        closing?.cancel(with: .normalClosure, reason: nil)
+    }
+
+    private func lineLost() {
         disarm()
         recheck?.cancel()
         recheck = nil
         probing = false
-        uploads = 0
-        refuseReads()
-        let closing = socket
         socket = nil
-        socketDelegate?.owner = nil
         socketDelegate = nil
-        closing?.cancel(with: .normalClosure, reason: nil)
+        uploads = 0
+        for done in queue.lineLost() { done(false) }
+        refuseReads()
     }
 
     private func open() {
@@ -292,13 +373,15 @@ final class PhoneConnection {
         task.maximumMessageSize = 64 * 1024 * 1024
         socketDelegate = delegate
         socket = task
-        arm(Self.connectTimeout)
+        dialledAt = Date()
+        arm(Self.connectTimeout(attempt: state.attempt))
         task.resume()
         receive(on: task)
     }
 
     fileprivate func socketOpened(_ task: URLSessionWebSocketTask) {
         guard task === socket else { return }
+        slack = .seconds(Date().timeIntervalSince(dialledAt))
         watch()
         dispatch(.opened(at: Self.now))
         rememberComputer()
@@ -306,10 +389,7 @@ final class PhoneConnection {
 
     fileprivate func socketClosed(_ task: URLSessionWebSocketTask) {
         guard task === socket else { return }
-        disarm()
-        socket = nil
-        socketDelegate = nil
-        refuseReads()
+        lineLost()
         dispatch(.closed)
     }
 
@@ -338,11 +418,24 @@ final class PhoneConnection {
         if case .answer(_, let requestId, let result) = message {
             finishRead(requestId, result.mapError { QueryError(message: $0.message) as Error })
         }
+        if case .part(_, let requestId, let text, let last) = message { take(text, of: requestId, last: last) }
+        if case .ack(_, let requestId, _, _) = message { queue.settled(requestId) }
         dispatch(.received(message))
     }
 
+    /// Answers come one after another, so a part of any of them says the others are still on their way.
+    private func take(_ text: String, of requestId: String, last: Bool) {
+        for waiting in readTimers.keys { expect(waiting, for: Self.staleAfter) }
+        guard reads[requestId] != nil else { return }
+        parts[requestId, default: ""] += text
+        guard last else { return }
+        let whole = Data(parts[requestId, default: ""].utf8)
+        finishRead(requestId, Result { try JSONDecoder().decode(JSONValue.self, from: whole) })
+    }
+
     private func finishRead(_ requestId: String, _ result: Result<JSONValue, Error>) {
-        readTimers.removeValue(forKey: requestId)?.cancel()
+        parts[requestId] = nil
+        readTimers.removeValue(forKey: requestId)?.timer.cancel()
         reads.removeValue(forKey: requestId)?.resume(with: result)
     }
 
@@ -351,10 +444,10 @@ final class PhoneConnection {
     }
 
     private func probe() {
-        guard let socket, socket.state == .running, state.connection == .live, !probing else { return }
+        guard let socket, socket.state == .running, state.connection == .live, !probing, !uploading else { return }
         probing = true
         socket.send(.string(MobileClientMessage.ping(at: Self.now).text)) { _ in }
-        arm(Self.probeTimeout)
+        arm(max(Self.probeTimeout, slack * 3))
     }
 
     /// Something is about to be asked of the line. One gone quiet is asked first whether it still
@@ -363,25 +456,48 @@ final class PhoneConnection {
     private func checkLine() {
         recheck?.cancel()
         recheck = nil
-        guard uploads == 0 else { return }
+        guard !uploading else { return }
         guard Date().timeIntervalSince(lastHeardAt) <= Self.quietAfter.seconds else { return probe() }
         let asked = Date()
         recheck = Task { [weak self] in
             try? await Task.sleep(for: Self.quietAfter)
-            guard !Task.isCancelled, let self, self.lastHeardAt < asked, self.uploads == 0 else { return }
+            guard !Task.isCancelled, let self, self.lastHeardAt < asked, !self.uploading else { return }
             self.probe()
         }
     }
 
-    private func write(_ text: String, to socket: URLSessionWebSocketTask, failed: (@MainActor () -> Void)? = nil) {
+    /// Writes to the line. `done` hears whether the write went, and for a large one waits until the
+    /// computer has all of it, which its answer to a ping sent behind it says. A computer that takes a
+    /// large one in parts is sent it so.
+    private func write(_ message: MobileClientMessage, to socket: URLSessionWebSocketTask, done: (@MainActor (Bool) -> Void)? = nil) {
+        if state.lean, queue.take(message, done: done) { return sendPart(to: socket) }
+        let text = message.text
         let large = text.utf8.count > Self.largeWrite
         if large { uploads += 1 }
-        socket.send(.string(text)) { [weak self] error in
-            guard large || error != nil else { return }
+        let finish: @Sendable (Error?) -> Void = { [weak self] error in
             Task { @MainActor [weak self] in
                 if large, let self, self.socket === socket, self.uploads > 0 { self.uploads -= 1 }
-                if error != nil { failed?() }
+                done?(error == nil)
             }
+        }
+        socket.send(.string(text)) { error in
+            guard large, error == nil else { return finish(error) }
+            socket.sendPing(pongReceiveHandler: finish)
+        }
+    }
+
+    private func sendPart(to socket: URLSessionWebSocketTask) {
+        guard let part = queue.next() else { return }
+        let sentAt = Date()
+        let finish: @Sendable (Error?) -> Void = { [weak self] error in
+            Task { @MainActor [weak self] in
+                guard let self, self.socket === socket, error == nil else { return }
+                self.queue.arrived(after: Date().timeIntervalSince(sentAt))?(true)
+                self.sendPart(to: socket)
+            }
+        }
+        socket.send(.string(part)) { error in
+            if let error { finish(error) } else { socket.sendPing(pongReceiveHandler: finish) }
         }
     }
 

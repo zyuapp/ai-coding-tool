@@ -11,7 +11,7 @@ import { MobileServer } from "../../../src/main/mobile/mobile-server.mts";
 import { MOBILE_VOCABULARY } from "../../../src/application/mobile-projection.ts";
 import { PairingStore } from "../../../src/main/mobile/pairing.mts";
 import { MobileRelay } from "../../../src/main/mobile/session-host.mts";
-import { MAX_PENDING_SOCKETS, MOBILE_EVENT_BUFFER } from "../../../src/domain/mobile.ts";
+import { MAX_PENDING_SOCKETS } from "../../../src/domain/mobile.ts";
 import { MOBILE_PROTOCOL_VERSION, OLDEST_PHONE_PROTOCOL_VERSION, type MobileClientMessage, type MobileCommand, type MobileQuery, type MobileRequest, type MobileServerMessage, type MobileView } from "../../../src/contracts/mobile.ts";
 
 function view(title: string): MobileView {
@@ -33,6 +33,7 @@ async function harness(t: { onTestFinished(callback: () => void | Promise<void>)
   const commands: MobileCommand[] = [];
   const queries: MobileQuery[] = [];
   let refuseQuery: string | null = null;
+  let answer: unknown = { status: "available", patch: "" };
   let snapshot = view("first");
   let refuseSnapshot: string | null = null;
   let held: Promise<void> | null = null;
@@ -50,7 +51,7 @@ async function harness(t: { onTestFinished(callback: () => void | Promise<void>)
     query: async (_sessionId, query) => {
       if (refuseQuery) throw new Error(refuseQuery);
       queries.push(query);
-      return { status: "available", patch: "" };
+      return answer;
     },
     onChange: () => { changes += 1; },
     sessionGraceMs: 0,
@@ -72,6 +73,7 @@ async function harness(t: { onTestFinished(callback: () => void | Promise<void>)
     refuse: (message: string | null) => { refuseSnapshot = message; },
     queries,
     refuseQuery: (message: string | null) => { refuseQuery = message; },
+    answerQuery: (next: unknown) => { answer = next; },
     /** Makes the next snapshot wait, so a test can publish into the gap before it lands. */
     hold: () => {
       held = new Promise<void>((resolve) => { release = resolve; });
@@ -189,29 +191,31 @@ test("a phone that drops resumes where it was, and falls back to a snapshot when
 
   first.socket.close();
   await until(() => server.sessionViews()[0]?.connection === "offline", "the session never went offline");
-  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "while away", threads: [] }] } }, server.sessionViews()[0]!.id);
+  for (const title of ["on the way", "while away"]) {
+    setSnapshot(view(title));
+    server.publish(() => view(title), sessionId);
+  }
 
   const back = phone(socketUrl);
   t.onTestFinished(() => back.socket.close());
   await back.opened();
   back.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token: paired.token, sessionId, lastSequence: opening.sequence });
   const missed = await back.waitFor("patch");
-  assert.equal(missed.sequence, opening.sequence + 1);
-  assert.deepEqual(missed.patch.groups?.[0]?.name, "while away");
+  assert.equal(missed.sequence, opening.sequence + 2, "the numbering goes on from what the phone saw, after the frame that says the line is up");
+  assert.deepEqual(missed.patch, { list: { rows: [], groups: [{ projectId: null, name: "while away", threads: [] }], priority: [], running: [], threads: [], snoozed: [] } });
   assert.equal(back.messages.some((message) => message.kind === "snapshot"), false, "a resume that worked costs no snapshot");
   assert.equal(server.sessionViews().length, 1, "the session was picked up rather than replaced");
 
   back.socket.close();
   await until(() => server.sessionViews()[0]?.connection === "offline", "the session never went offline");
   setSnapshot(view("second"));
-  for (let sent = 0; sent <= MOBILE_EVENT_BUFFER; sent += 1) server.publish({ kind: "patch", patch: { groups: [] } }, server.sessionViews()[0]!.id);
   const behind = phone(socketUrl);
   t.onTestFinished(() => behind.socket.close());
   await behind.opened();
-  behind.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token: paired.token, sessionId, lastSequence: missed.sequence });
+  behind.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token: paired.token, sessionId, lastSequence: 1 });
   const snapshot = await behind.waitFor("snapshot");
-  assert.deepEqual(snapshot.view, view("second"), "a phone too far behind is handed the view the window has now");
-  assert.notEqual(snapshot.sessionId, sessionId, "a phone too far behind is given a session of its own");
+  assert.deepEqual(snapshot.view, view("second"), "a phone whose place is not known is handed the view the window has now");
+  assert.notEqual(snapshot.sessionId, sessionId, "a phone whose place is not known is given a session of its own");
 });
 
 test("a socket is refused without a token this Mac knows, and without an origin it served", async (t) => {
@@ -352,11 +356,12 @@ test("a command whose acknowledgement was lost before the session expired is sti
   t.onTestFinished(() => back.socket.close());
   await back.opened();
   back.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token: paired.token, sessionId: opening.sessionId, lastSequence: opening.sequence + 1 });
-  await back.waitFor("snapshot");
+  await back.waitFor("ping");
   back.send({ kind: "command", requestId: "request-1", command });
   const again = await back.waitFor("ack");
   assert.equal(again.ok, true);
   assert.deepEqual(commands, [command], "the window ran the resent command a second time");
+  assert.equal(back.messages.some((message) => message.kind === "snapshot"), false, "the phone still resumes from the view it held");
 });
 
 test("a resume with nothing to replay is still handed a frame, so the phone calls itself live at once", async (t) => {
@@ -520,7 +525,7 @@ test("turning the bridge off finishes even while a phone refuses to hang up", as
   assert.equal(server.port, null);
 });
 
-test("a command a phone re-sends after falling past the buffer is still only run once", async (t) => {
+test("a command a phone re-sends after losing its place is still only run once", async (t) => {
   const { devices, socketUrl, server, commands } = await harness(t);
   const code = devices.mint(Date.now());
   const first = phone(socketUrl);
@@ -535,21 +540,19 @@ test("a command a phone re-sends after falling past the buffer is still only run
 
   first.socket.close();
   await until(() => server.sessionViews()[0]?.connection === "offline", "the session never went offline");
-  for (let sent = 0; sent <= MOBILE_EVENT_BUFFER; sent += 1) server.publish({ kind: "patch", patch: { groups: [] } }, server.sessionViews()[0]!.id);
-
   const behind = phone(socketUrl);
   t.onTestFinished(() => behind.socket.close());
   await behind.opened();
-  behind.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token: paired.token, sessionId: opening.sessionId, lastSequence: opening.sequence });
+  behind.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token: paired.token, sessionId: opening.sessionId, lastSequence: 1 });
   const fresh = await behind.waitFor("snapshot");
-  assert.notEqual(fresh.sessionId, opening.sessionId, "the phone fell too far behind to resume");
+  assert.notEqual(fresh.sessionId, opening.sessionId, "the phone's place was not known");
 
   behind.send({ kind: "command", requestId: "request-1", command });
   await until(() => behind.messages.some((message) => message.kind === "ack"), "the resend went unanswered");
   assert.deepEqual(commands, [command], "the window was asked once across two sessions");
 });
 
-test("what a phone missed before its first snapshot is not sent with the wrong numbering", async (t) => {
+test("the first view a phone is sent is whole, even one that moved before its snapshot was read", async (t) => {
   const { devices, socketUrl, server, hold } = await harness(t);
   const code = devices.mint(Date.now());
   const release = hold();
@@ -559,15 +562,77 @@ test("what a phone missed before its first snapshot is not sent with the wrong n
   client.send({ kind: "pair", version: MOBILE_PROTOCOL_VERSION, code: code.code, deviceName: "iPhone" });
   await client.waitFor("paired");
 
-  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "too early", threads: [] }] } }, server.sessionViews()[0]!.id);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(client.messages.some((message) => message.kind === "patch"), false, "a patch outran the snapshot it belongs after");
-
-  release();
+  server.publish(() => view("early"), server.sessionViews()[0]!.id);
   const snapshot = await client.waitFor("snapshot");
-  server.publish({ kind: "patch", patch: { groups: [{ projectId: null, name: "in order", threads: [] }] } }, server.sessionViews()[0]!.id);
+  assert.deepEqual(snapshot.view, view("early"));
+  release();
+  server.publish(() => view("next"), server.sessionViews()[0]!.id);
   const patch = await client.waitFor("patch");
   assert.equal(patch.sequence, snapshot.sequence + 1);
+  assert.equal(client.messages.filter((message) => message.kind === "snapshot").length, 1);
+});
+
+test("what a command changed reaches the phone before the command is acknowledged, however slow the line", async (t) => {
+  const { devices, socketUrl, server } = await harness(t);
+  const code = devices.mint(Date.now());
+  const client = phone(socketUrl, { autoPong: false });
+  t.onTestFinished(() => client.socket.close());
+  await client.opened();
+  client.send({ kind: "pair", version: MOBILE_PROTOCOL_VERSION, code: code.code, deviceName: "iPhone" });
+  await client.waitFor("snapshot");
+
+  server.publish(() => view("changed"), server.sessionViews()[0]!.id);
+  client.send({ kind: "command", requestId: "request-1", command: { type: "task.select", taskId: "task-1" } });
+  await client.waitFor("ack");
+  assert.deepEqual(client.messages.slice(-2).map((message) => message.kind), ["patch", "ack"]);
+});
+
+test("a large read reaches a phone in parts, and one from before parts whole", async (t) => {
+  const { devices, socketUrl, answerQuery } = await harness(t);
+  const patch = "🙂".repeat(100_000);
+  answerQuery({ status: "available", patch });
+  const query: MobileQuery = { kind: "diff-patch", taskId: "task-1", range: { kind: "uncommitted" }, path: "a.ts" };
+  const read = async (version: number) => {
+    const client = phone(socketUrl);
+    t.onTestFinished(() => client.socket.close());
+    await client.opened();
+    client.send({ kind: "pair", version, code: devices.mint(Date.now()).code, deviceName: "iPhone" });
+    await client.waitFor("snapshot");
+    client.send({ kind: "query", requestId: "q1", query });
+    await until(() => client.messages.some((message) => message.kind === "answer" || (message.kind === "part" && message.last)), "the read went unanswered");
+    return client.messages;
+  };
+  const parts = (await read(MOBILE_PROTOCOL_VERSION)).filter((message) => message.kind === "part");
+  assert.ok(parts.length > 1);
+  assert.ok(parts.every((part) => part.text.isWellFormed()), "a part ends in half a character");
+  assert.deepEqual(JSON.parse(parts.map((part) => part.text).join("")), { status: "available", patch });
+  assert.equal((await read(9)).some((message) => message.kind === "part"), false);
+});
+
+test("a command sent in parts lets others by, carries on after a drop, and is run once", async (t) => {
+  const { devices, commands, socketUrl } = await harness(t);
+  const first = phone(socketUrl);
+  await first.opened();
+  first.send({ kind: "pair", version: MOBILE_PROTOCOL_VERSION, code: devices.mint(Date.now()).code, deviceName: "iPhone" });
+  const { token } = await first.waitFor("paired");
+  const opening = await first.waitFor("snapshot");
+  const command: MobileCommand = { type: "task.send", taskId: "a", text: "a long one" };
+  const text = JSON.stringify({ kind: "command", requestId: "upload", command });
+  first.send({ kind: "part", id: "upload", at: 0, text: text.slice(0, 30), last: false });
+  first.send({ kind: "command", requestId: "tap", command: { type: "task.select", taskId: "b" } });
+  await first.waitFor("ack");
+  first.send({ kind: "part", id: "upload", at: 30, text: text.slice(30, 40), last: false });
+  first.socket.terminate();
+
+  const second = phone(socketUrl);
+  t.onTestFinished(() => second.socket.close());
+  await second.opened();
+  second.send({ kind: "resume", version: MOBILE_PROTOCOL_VERSION, token, sessionId: opening.sessionId, lastSequence: opening.sequence });
+  second.send({ kind: "part", id: "upload", at: 30, text: text.slice(30), last: true });
+  await second.waitFor("ack");
+  second.send({ kind: "part", id: "upload", at: 30, text: text.slice(30), last: true });
+  await until(() => second.messages.filter((message) => message.kind === "ack" && message.requestId === "upload" && message.ok).length === 2, "the repeat was not acknowledged");
+  assert.deepEqual(commands, [{ type: "task.select", taskId: "b" }, command]);
 });
 
 test("sockets that never say who they are cannot be piled up without limit", async (t) => {

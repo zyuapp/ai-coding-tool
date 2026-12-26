@@ -8,12 +8,13 @@ final class StorageTests: XCTestCase {
 
     override func setUp() {
         suite = "aicodingtool.tests.\(UUID().uuidString)"
-        storage = PhoneStorage(defaults: UserDefaults(suiteName: suite)!, keychainService: suite)
+        storage = PhoneStorage(defaults: UserDefaults(suiteName: suite)!, viewFolder: FileManager.default.temporaryDirectory.appendingPathComponent(suite), keychainService: suite)
     }
 
     override func tearDown() {
         for account in ["paired-computer", "paired-computers"] { SecItemDelete(item(account) as CFDictionary) }
         UserDefaults().removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: storage.viewFolder)
     }
 
     private func item(_ account: String) -> [String: Any] {
@@ -50,6 +51,15 @@ final class StorageTests: XCTestCase {
 
         storage.writeOutbox([], for: origin)
         XCTAssertEqual(storage.readOutbox(for: origin), [], "the old outbox is let go once this computer's own is written")
+    }
+
+    func testAViewIsKeptPerComputerUntilForgotten() {
+        let saved = SavedView(sessionId: "s1", sequence: 4, instance: "one", computerProtocol: 10, push: nil, view: .empty)
+        XCTAssertTrue(storage.writeView(saved, for: origin))
+        XCTAssertEqual(storage.readView(for: origin), saved)
+        XCTAssertNil(storage.readView(for: URL(string: "https://laptop.ts.net")))
+        storage.forgetView(for: origin)
+        XCTAssertNil(storage.readView(for: origin))
     }
 
     func testComputersAreKeptAndForgotten() {

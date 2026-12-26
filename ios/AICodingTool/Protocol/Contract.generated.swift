@@ -5,7 +5,7 @@
 
 import Foundation
 
-let mobileProtocolVersion = 9
+let mobileProtocolVersion = 10
 
 /// A comparison's file list. Patches are fetched one at a time and never travel with the list.
 enum DiffSummaryResult: Decodable, Equatable, Sendable {
@@ -638,11 +638,32 @@ enum MobileThreadPatch: Decodable, Equatable, Sendable {
     }
 }
 
+/// How the thread list moved, for a phone that takes it this way: the rows that changed or are new, and
+/// every place a row stands, by thread id. The list repeats each row wherever it stands, so sent as
+/// `groups` and `activity` it is by far the heaviest thing a phone is sent. Every row in `priority` is
+/// snoozable, which `rows` leaves unsaid.
+struct MobileListPatch: Codable, Equatable, Sendable {
+    struct Group: Codable, Equatable, Sendable {
+        var projectId: String?
+        var name: String
+        var threads: [String]
+    }
+
+    var rows: [MobileThreadEntry]
+    var groups: [Group]
+    var priority: [String]
+    var running: [String]
+    var threads: [String]
+    var snoozed: [String]
+}
+
 /// What changed between two views. The open thread is described three ways because they mean three
 /// different things to a phone: it went away, it is a thread the phone has never seen, or it moved.
 struct MobilePatch: Decodable, Equatable, Sendable {
     var groups: [MobileProjectGroup]?
     var activity: MobileActivity?
+    /// In place of `groups` and `activity`.
+    var list: MobileListPatch?
     var theme: MobileTheme?
     var engines: [String: MobileEngine]?
     var upkeep: [MobileUpkeepItem]?
@@ -656,7 +677,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
     var error: PatchField<String?> = .absent
 
     private enum CodingKeys: String, CodingKey {
-        case groups, activity, theme, engines, upkeep, dictation, usage, archived, thread, draft, error
+        case groups, activity, list, theme, engines, upkeep, dictation, usage, archived, thread, draft, error
     }
 
     init() {}
@@ -665,6 +686,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         groups = try container.decodeIfPresent([MobileProjectGroup].self, forKey: .groups)
         activity = try container.decodeIfPresent(MobileActivity.self, forKey: .activity)
+        list = try container.decodeIfPresent(MobileListPatch.self, forKey: .list)
         theme = try container.decodeIfPresent(MobileTheme.self, forKey: .theme)
         engines = try container.decodeIfPresent([String: MobileEngine].self, forKey: .engines)
         upkeep = try container.decodeIfPresent([MobileUpkeepItem].self, forKey: .upkeep)
@@ -678,7 +700,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
 }
 
 extension MobileView {
-    /// What `patch` names applied, all but `thread`.
+    /// What `patch` names applied, all but `list`, `thread`.
     func applyingFields(_ patch: MobilePatch) -> MobileView {
         var next = self
         if let groups = patch.groups { next.groups = groups }
@@ -758,6 +780,8 @@ enum MobileClientMessage: Equatable, Sendable {
     case pong(at: Double)
     case ping(at: Double)
     case pushToken(push: PhonePush?)
+    case saved(sequence: Int)
+    case part(id: String, at: Int, text: String, last: Bool)
 
     var json: JSONValue {
         switch self {
@@ -768,6 +792,8 @@ enum MobileClientMessage: Equatable, Sendable {
         case .pong(let at): JSONValue.fields(["kind": .string("pong"), "at": JSONValue.number(at)])
         case .ping(let at): JSONValue.fields(["kind": .string("ping"), "at": JSONValue.number(at)])
         case .pushToken(let push): JSONValue.fields(["kind": .string("push-token"), "push": push.map { $0.json } ?? .null])
+        case .saved(let sequence): JSONValue.fields(["kind": .string("saved"), "sequence": JSONValue.number(Double(sequence))])
+        case .part(let id, let at, let text, let last): JSONValue.fields(["kind": .string("part"), "id": JSONValue.string(id), "at": JSONValue.number(Double(at)), "text": JSONValue.string(text), "last": JSONValue.bool(last)])
         }
     }
 }
@@ -814,16 +840,17 @@ struct MobileVocabulary: Codable, Equatable, Sendable {
 
 enum MobileServerMessage: Equatable, Sendable {
     case paired(sequence: Int, deviceId: String, deviceName: String, token: String)
-    case snapshot(sequence: Int, sessionId: String, view: MobileView, instance: String?, vocabulary: MobileVocabulary?, computer: String?, push: Bool = false)
+    case snapshot(sequence: Int, sessionId: String, view: MobileView, instance: String?, vocabulary: MobileVocabulary?, computer: String?, push: Bool = false, protocol: Int?)
     case patch(sequence: Int, patch: MobilePatch)
     case ack(sequence: Int, requestId: String, ok: Bool, message: String)
     case answer(sequence: Int, requestId: String, result: Result<JSONValue, MobileServerMessage.AnswerError>)
+    case part(sequence: Int, requestId: String, text: String, last: Bool)
     case error(sequence: Int, code: MobileErrorCode, message: String)
     case ping(sequence: Int, at: Double)
 
     var sequence: Int {
         switch self {
-        case .paired(let sequence, _, _, _), .snapshot(let sequence, _, _, _, _, _, _), .patch(let sequence, _), .ack(let sequence, _, _, _), .answer(let sequence, _, _), .error(let sequence, _, _), .ping(let sequence, _):
+        case .paired(let sequence, _, _, _), .snapshot(let sequence, _, _, _, _, _, _, _), .patch(let sequence, _), .ack(let sequence, _, _, _), .answer(let sequence, _, _), .part(let sequence, _, _, _), .error(let sequence, _, _), .ping(let sequence, _):
             sequence
         }
     }
@@ -838,7 +865,7 @@ extension MobileServerMessage {
             return .paired(sequence: sequence, deviceId: deviceId, deviceName: deviceName, token: token)
         case "snapshot":
             guard let sessionId = object["sessionId"]?.stringValue, let view = object["view"].flatMap({ try? $0.decode(MobileView.self) }) else { return nil }
-            return .snapshot(sequence: sequence, sessionId: sessionId, view: view, instance: object["instance"]?.stringValue, vocabulary: object["vocabulary"].flatMap({ try? $0.decode(MobileVocabulary.self) }), computer: object["computer"]?.stringValue, push: object["push"] == .bool(true))
+            return .snapshot(sequence: sequence, sessionId: sessionId, view: view, instance: object["instance"]?.stringValue, vocabulary: object["vocabulary"].flatMap({ try? $0.decode(MobileVocabulary.self) }), computer: object["computer"]?.stringValue, push: object["push"] == .bool(true), protocol: object["protocol"]?.numberValue.flatMap({ Int(exactly: $0) }))
         case "patch":
             guard let patch = object["patch"].flatMap({ try? $0.decode(MobilePatch.self) }) else { return nil }
             return .patch(sequence: sequence, patch: patch)
@@ -848,6 +875,9 @@ extension MobileServerMessage {
         case "answer":
             guard let requestId = object["requestId"]?.stringValue, case .bool(let ok) = object["ok"] else { return nil }
             return .answer(sequence: sequence, requestId: requestId, result: ok ? .success(object["result"] ?? .null) : .failure(.init(message: object["message"]?.stringValue ?? "")))
+        case "part":
+            guard let requestId = object["requestId"]?.stringValue, let text = object["text"]?.stringValue, let last = object["last"]?.boolValue else { return nil }
+            return .part(sequence: sequence, requestId: requestId, text: text, last: last)
         case "error":
             guard let code = object["code"]?.stringValue.flatMap(MobileErrorCode.init(rawValue:)) else { return nil }
             return .error(sequence: sequence, code: code, message: object["message"]?.stringValue ?? "")

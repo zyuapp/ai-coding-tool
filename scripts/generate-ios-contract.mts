@@ -25,8 +25,8 @@ const CONFIG: Config = {
   discriminators: ["kind", "status"],
   /** Records whose absent and null differ, by the view they change. */
   patches: { MobilePatch: "MobileView", MobileThreadDelta: "MobileThreadView" },
-  /** Patch fields the app applies by hand: a transcript's end, a streaming tail, and the open thread. */
-  handApplied: ["MobilePatch.thread", "MobileThreadDelta.spliced", "MobileThreadDelta.tail"],
+  /** Patch fields the app applies by hand: the thread list, the open thread, a transcript's end, and a streaming tail. */
+  handApplied: ["MobilePatch.list", "MobilePatch.thread", "MobileThreadDelta.spliced", "MobileThreadDelta.tail"],
   /** Unions read from a frame's JSON by the field every member carries, which the app reads first. */
   frames: { MobileServerMessage: "sequence" },
   /** Cases whose `ok` chooses between a value and a failure's message. */

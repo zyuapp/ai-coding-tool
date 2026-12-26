@@ -13,7 +13,7 @@ import { readAttachmentContext, savedAttachmentPath, writeAttachment } from "./a
 import { cliStatus, installCli, uninstallCli } from "./cli-install.js";
 import type { ComputerReads } from "./computer-queries.js";
 import type { DesktopEvents } from "./desktop-events.js";
-import { preserveMessageImages } from "./message-image-store.js";
+import { phonePreview, preserveMessageImages } from "./message-image-store.js";
 import type { RunBridge } from "./run-host.js";
 import { terminalDesktop } from "./terminal-host.js";
 import { automationDesktop } from "./automation-desktop.js";
@@ -131,7 +131,8 @@ function storeDesktop(host: ServiceDesktopHost) {
     },
     preserveMessageImages: (files, root, messageId) => preserveMessageImages(files, root, messageId),
     readMessageImage: async (file, root, messageId, preview, taskId) => {
-      const { bytes, contentType } = await host.reads.read({ kind: "message-image", path: file, root, message: messageId, thumbnail: preview }, { thread: taskId });
+      const read = await host.reads.read({ kind: "message-image", path: file, root, message: messageId, thumbnail: preview }, { thread: taskId });
+      const { bytes, contentType } = preview ? phonePreview(read) : read;
       return { data: bytes.toString("base64"), contentType };
     },
     suggestTaskTitle: async (text, attachments, engine, model) => {

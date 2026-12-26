@@ -14,7 +14,7 @@ import { createToastTimers } from "./toast-timers.js";
 import { createRuntimeHistory } from "./runtime-history.js";
 import { errorMessage } from "../contracts/errors.js";
 import { releaseThreadWaiters, type ThreadWaiter } from "./thread-requests.js";
-import { nextMobileUpdates, noPhoneViews, seenOnPhones } from "./mobile-bridge.js";
+import { nextMobileViews, noPhoneViews, seenOnPhones } from "./mobile-bridge.js";
 import type { EnvironmentRefreshEffect } from "./effect-host.js";
 import { runWorkspaceEffect } from "./workspace-effects.js";
 import { subscribeWorkspaceRuntime } from "./runtime-subscriptions.js";
@@ -85,7 +85,7 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
 
   function refreshPhones() {
     if (disposed) return;
-    for (const { sessionId, update } of nextMobileUpdates(phones, state, Date.now())) desktop.publishMobileView(update, sessionId);
+    for (const { sessionId, view } of nextMobileViews(phones, () => state)) desktop.publishMobileView(view, sessionId);
   }
 
   function commit(next: WorkspaceState, input: WorkspaceInput) {

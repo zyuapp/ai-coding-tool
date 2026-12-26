@@ -409,12 +409,29 @@ export type MobileThreadPatch =
   | { kind: "changed"; id: string; delta: MobileThreadDelta };
 
 /**
+ * How the thread list moved, for a phone that takes it this way: the rows that changed or are new, and
+ * every place a row stands, by thread id. The list repeats each row wherever it stands, so sent as
+ * `groups` and `activity` it is by far the heaviest thing a phone is sent. Every row in `priority` is
+ * snoozable, which `rows` leaves unsaid.
+ */
+export type MobileListPatch = {
+  rows: MobileThreadEntry[];
+  groups: { projectId: string | null; name: string; threads: string[] }[];
+  priority: string[];
+  running: string[];
+  threads: string[];
+  snoozed: string[];
+};
+
+/**
  * What changed between two views. The open thread is described three ways because they mean three
  * different things to a phone: it went away, it is a thread the phone has never seen, or it moved.
  */
 export type MobilePatch = {
   groups?: MobileProjectGroup[];
   activity?: MobileActivity;
+  /** In place of `groups` and `activity`. */
+  list?: MobileListPatch;
   theme?: MobileTheme;
   engines?: MobileEngines;
   upkeep?: MobileUpkeepItem[];
@@ -429,7 +446,7 @@ export type MobilePatch = {
 };
 
 /** Bumped when either side needs to know the other has a change, such as a field it now relies on. */
-export const MOBILE_PROTOCOL_VERSION = 9;
+export const MOBILE_PROTOCOL_VERSION = 10;
 
 /**
  * The oldest phone app this computer serves. Raised only when an older app would misread what the
@@ -437,6 +454,9 @@ export const MOBILE_PROTOCOL_VERSION = 9;
  * where one left running is wrong in silence.
  */
 export const OLDEST_PHONE_PROTOCOL_VERSION = 8;
+
+/** The first phone app that takes a large answer in parts, and the thread list as the rows that moved. */
+export const LEAN_PHONE_PROTOCOL_VERSION = 10;
 
 const MAX_DEVICE_NAME_LENGTH = 128;
 const MAX_TOKEN_LENGTH = 512;
@@ -454,7 +474,7 @@ export type MobileQuery =
   | { kind: "thread"; taskId: string }
   /** The page of a thread's messages just before index `before`, answered as {@link MobileThreadHistory}. */
   | { kind: "history"; taskId: string; before: Count }
-  /** A held recording, base64 WAV, turned into words by this computer's speech model. Answers `{ text }`. */
+  /** A held recording, base64 WAV of plain samples or IMA ADPCM, turned into words by this computer's speech model. Answers `{ text }`. */
   | { kind: "transcribe"; audio: string }
   /** The phone began recording, so this computer loads its speech model while it is spoken to. */
   | { kind: "listening" }
@@ -522,7 +542,7 @@ export type MobilePairRequest = {
 
 /**
  * The phone coming back with the token it already holds. `lastSequence` is the newest message it
- * saw, so a session whose buffer still reaches that far resumes instead of reloading.
+ * saw, so a session that still knows what the phone held then sends what moved since instead of reloading.
  */
 export type MobileResumeRequest = {
   kind: "resume";
@@ -563,7 +583,21 @@ type MobileProbeMessage = { kind: "ping"; at: number };
  */
 type MobilePushTokenMessage = { kind: "push-token"; push: PhonePush | null };
 
-export type MobileClientMessage = MobilePairRequest | MobileResumeRequest | MobileCommandRequest | MobileQueryRequest | MobilePongMessage | MobileProbeMessage | MobilePushTokenMessage;
+/**
+ * The phone wrote down the view it held at `sequence`, which it opens with at its next launch and
+ * resumes from. Sent only to a computer whose snapshot names its protocol.
+ */
+type MobileSavedMessage = { kind: "saved"; sequence: Count };
+
+/**
+ * Some of a command or read too large to send whole, such as one carrying a photo, so what else the
+ * phone has to say goes between its parts. The texts of one `id`, joined, are the message, and `at` is
+ * how much of it came before: a phone whose line dropped carries on in the same session from the last
+ * part it knows arrived. Sent only to a computer whose snapshot names its protocol.
+ */
+export type MobileUploadMessage = { kind: "part"; id: string; at: Count; text: string; last: boolean };
+
+export type MobileClientMessage = MobilePairRequest | MobileResumeRequest | MobileCommandRequest | MobileQueryRequest | MobilePongMessage | MobileProbeMessage | MobilePushTokenMessage | MobileSavedMessage | MobileUploadMessage;
 
 /**
  * Every message the server sends carries a sequence, counting from one within a session and never
@@ -591,6 +625,8 @@ type MobileSnapshotMessage = Sequenced & {
   computer?: string;
   /** That this computer takes the phone's push token. Absent from older desktops. */
   push?: true;
+  /** The protocol this computer speaks, which says what else it takes. Absent before version 10. */
+  protocol?: Count;
 };
 
 /** One effort as a picker names it. `delegates` is an effort a coordinator never takes. */
@@ -629,11 +665,17 @@ type MobileAckMessage = Sequenced & { kind: "ack"; requestId: string } & ({ ok: 
 
 type MobileAnswerMessage = Sequenced & { kind: "answer"; requestId: string } & ({ ok: true; result: unknown } | { ok: false; message: string });
 
+/**
+ * A piece of an answer too large to hold the line for: the result's JSON, cut anywhere, in order.
+ * The last piece completes it. Sent only to a phone that takes them.
+ */
+type MobilePartMessage = Sequenced & { kind: "part"; requestId: string; text: string; last: boolean };
+
 type MobileErrorMessage = Sequenced & { kind: "error"; code: MobileErrorCode; message: string };
 
 type MobilePingMessage = Sequenced & { kind: "ping"; at: number };
 
-export type MobileServerMessage = MobilePairedMessage | MobileSnapshotMessage | MobilePatchMessage | MobileAckMessage | MobileAnswerMessage | MobileErrorMessage | MobilePingMessage;
+export type MobileServerMessage = MobilePairedMessage | MobileSnapshotMessage | MobilePatchMessage | MobileAckMessage | MobileAnswerMessage | MobilePartMessage | MobileErrorMessage | MobilePingMessage;
 
 /** What a phone sends is the security boundary, so every field of it is read defensively. */
 export function isMobileClientMessage(value: unknown): value is MobileClientMessage {
@@ -655,6 +697,8 @@ export function isMobileClientMessage(value: unknown): value is MobileClientMess
   if (value.kind === "query") return isString(value.requestId) && isMobileQuery(value.query);
   if (value.kind === "pong" || value.kind === "ping") return isCount(value.at);
   if (value.kind === "push-token") return value.push === null || isPhonePush(value.push);
+  if (value.kind === "saved") return isCount(value.sequence);
+  if (value.kind === "part") return isString(value.id) && isCount(value.at) && typeof value.text === "string" && typeof value.last === "boolean";
   return false;
 }
 
@@ -694,14 +738,6 @@ export function isMobileRequest(value: unknown): value is MobileRequest {
 }
 
 /**
- * The window pushing what one phone should see. A snapshot answers a phone that has just arrived or
- * fallen too far behind; a patch is what every later change costs.
- */
-export type MobileViewUpdate =
-  | { kind: "snapshot"; view: MobileView }
-  | { kind: "patch"; patch: MobilePatch };
-
-/**
  * What the renderer calls and the main process implements, merged into `DesktopAPI`. Reading and
  * changing the bridge's settings are promises; the two subscriptions and the two pushes are not,
  * because a phone's traffic must never wait on the window's own turn.
@@ -719,6 +755,9 @@ export type MobileDesktopAPI = {
   onMobileState(listener: (state: MobileServerState) => void): () => void;
   onMobileRequest(listener: (request: MobileRequest) => void): () => void;
   answerMobileRequest(response: MobileResponse): void;
-  /** What one phone's session is shown, pushed as the window's own state or that phone's screen moves. */
-  publishMobileView(update: MobileViewUpdate, sessionId: string): void;
+  /**
+   * What one phone's session is shown moved, with the window's own state or that phone's screen. `view`
+   * reads it as it stands when it is called, which is once that phone's line can carry it.
+   */
+  publishMobileView(view: () => MobileView, sessionId: string): void;
 };

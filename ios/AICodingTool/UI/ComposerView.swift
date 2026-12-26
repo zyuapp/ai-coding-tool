@@ -201,7 +201,7 @@ struct ComposerView<Above: View>: View {
             CameraPicker { data in
                 shooting = false
                 guard let data else { return }
-                Task { if images.count < PickedImage.limit, let image = await PickedImage.make(from: data) { images.append(image) } }
+                Task { if images.count < PickedImage.limit, let image = await PickedImage.make(from: data, jpeg: model.state.lean) { images.append(image) } }
             }
             .ignoresSafeArea()
         }
@@ -697,7 +697,7 @@ struct ComposerView<Above: View>: View {
     private func load(_ items: [PhotosPickerItem]) {
         Task {
             for item in items {
-                guard images.count < PickedImage.limit, let data = try? await item.loadTransferable(type: Data.self), let image = await PickedImage.make(from: data) else { continue }
+                guard images.count < PickedImage.limit, let data = try? await item.loadTransferable(type: Data.self), let image = await PickedImage.make(from: data, jpeg: model.state.lean) else { continue }
                 images.append(image)
             }
         }
@@ -1239,17 +1239,18 @@ struct QuestionPromptView: View {
 struct PickedImage: Identifiable {
     /// As many as the desktop's composer strip holds.
     static let limit = 6
-    /// The longest side a sent picture keeps: the most a model reads, and small enough to send as PNG.
+    /// The longest side a sent picture keeps: the most a model reads.
     static let longestSide: CGFloat = 1568
     /// The computer's `MAX_PHONE_IMAGE_LENGTH`; a busier picture shrinks until it fits.
     static let maxSourceLength = 8 * 1024 * 1024
 
     let id = UUID()
     let thumbnail: UIImage
-    /// A PNG data URL, the one image format the computer keeps attachments in.
+    /// A data URL.
     let source: String
 
-    static func make(from data: Data) async -> PickedImage? {
+    /// `jpeg` says the computer takes one, which it is sent when that is smaller than the PNG, as a photo's is many times over.
+    static func make(from data: Data, jpeg: Bool) async -> PickedImage? {
         await Task.detached(priority: .userInitiated) {
             guard let original = UIImage(data: data) else { return nil }
             var side = min(longestSide, max(original.size.width, original.size.height))
@@ -1261,7 +1262,8 @@ struct PickedImage: Identifiable {
                 format.opaque = true
                 let shrunk = UIGraphicsImageRenderer(size: size, format: format).image { _ in original.draw(in: CGRect(origin: .zero, size: size)) }
                 guard let png = shrunk.pngData() else { return nil }
-                let source = "data:image/png;base64,\(png.base64EncodedString())"
+                let photo = jpeg ? shrunk.jpegData(compressionQuality: 0.8).flatMap { $0.count < png.count ? $0 : nil } : nil
+                let source = "data:image/\(photo == nil ? "png" : "jpeg");base64,\((photo ?? png).base64EncodedString())"
                 if source.utf8.count <= maxSourceLength {
                     let thumbnail = shrunk.preparingThumbnail(of: CGSize(width: 168, height: 168 * size.height / max(size.width, 1))) ?? shrunk
                     return PickedImage(thumbnail: thumbnail, source: source)

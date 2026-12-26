@@ -17,7 +17,7 @@ struct ThreadScreen: View {
     /// Whether what the computer shows this phone is what it asked for: never while that is still on
     /// its way, nor once the computer turned it down, when it still shows what was there before.
     private var settled: Bool { !model.pending && model.missed == nil }
-    private var thread: MobileThreadView? { settled ? model.view.thread : nil }
+    private var thread: MobileThreadView? { settled ? model.view.thread : model.recalled }
     private var draft: MobileDraftView? { settled && model.view.thread == nil ? model.view.draft : nil }
 
     private var title: String {
@@ -54,7 +54,7 @@ struct ThreadScreen: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .barSubtitle(subtitle)
-            .titleMenu(thread) { titleMenu($0) }
+            .titleMenu(settled ? thread : nil) { titleMenu($0) }
             .toolbar {
                 if #unavailable(iOS 26) {
                     LegacyBarTitle(title: title, subtitle: subtitle)

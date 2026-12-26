@@ -17,12 +17,12 @@ final class ProtocolTests: XCTestCase {
     }
 
     private func snapshotView() throws -> MobileView {
-        guard case .snapshot(_, _, let view, _, _, _, _)? = frame(snapshotFrame()) else { throw XCTSkip("snapshot did not parse") }
+        guard case .snapshot(_, _, let view, _, _, _, _, _)? = frame(snapshotFrame()) else { throw XCTSkip("snapshot did not parse") }
         return view
     }
 
     func testSnapshotDecodes() throws {
-        guard case .snapshot(let sequence, let session, let view, let instance, let vocabulary, let computer, _)? = frame(snapshotFrame()) else { return XCTFail("snapshot did not parse") }
+        guard case .snapshot(let sequence, let session, let view, let instance, let vocabulary, let computer, _, _)? = frame(snapshotFrame()) else { return XCTFail("snapshot did not parse") }
         XCTAssertEqual(sequence, 1)
         XCTAssertEqual(session, "s1")
         XCTAssertEqual(instance, "one")
@@ -139,6 +139,21 @@ final class ProtocolTests: XCTestCase {
         let view = try snapshotView()
         let patch = try JSONDecoder().decode(MobilePatch.self, from: Data(#"{"thread":{"kind":"changed","id":"t9","delta":{"title":"Other"}}}"#.utf8))
         XCTAssertEqual(view.applying(patch)?.thread?.title, "Fix tests")
+    }
+
+    func testListArrivesAsTheRowsThatMoved() throws {
+        func row(_ id: String, _ title: String) -> String { "{\"id\":\"\(id)\",\"title\":\"\(title)\",\"projectId\":null,\"projectName\":null,\"status\":\"idle\",\"lastActivityAt\":1,\"unread\":false,\"outcome\":null,\"attention\":false}" }
+        func patch(_ rows: String, _ ids: String) throws -> MobilePatch {
+            guard case .patch(_, let patch)? = frame("{\"kind\":\"patch\",\"sequence\":2,\"patch\":{\"list\":{\"rows\":[\(rows)],\"groups\":[{\"projectId\":\"p\",\"name\":\"App\",\"threads\":[\(ids)]}],\"priority\":[\"b\"],\"running\":[],\"threads\":[\(ids)],\"snoozed\":[]}}}") else { throw XCTSkip("patch did not parse") }
+            return patch
+        }
+        let first = try XCTUnwrap(snapshotView().applying(patch("\(row("a", "One")),\(row("b", "Two"))", "\"a\",\"b\"")))
+        let moved = try XCTUnwrap(first.applying(patch(row("b", "Renamed"), "\"b\",\"a\"")))
+        XCTAssertEqual(moved.groups.first?.threads.map(\.title), ["Renamed", "One"])
+        XCTAssertEqual(moved.activity.threads, moved.groups.first?.threads)
+        XCTAssertEqual(moved.activity.priority.map(\.snoozable), [true])
+        XCTAssertEqual(moved.activity.threads.map(\.snoozable), [nil, nil])
+        XCTAssertNil(try first.applying(patch("", "\"c\"")), "a row neither sent nor held means a frame was lost")
     }
 
     func testUnreadableFrameStillCounts() {
@@ -299,7 +314,7 @@ final class ProtocolTests: XCTestCase {
 
     func testSnapshotNamesTheComputer() {
         let frame = snapshotFrame().replacingOccurrences(of: #""instance":"one""#, with: #""instance":"one","computer":"Studio""#)
-        guard case .snapshot(_, _, _, _, _, let computer, _)? = parseServerFrame(frame).message else { return XCTFail("snapshot did not parse") }
+        guard case .snapshot(_, _, _, _, _, let computer, _, _)? = parseServerFrame(frame).message else { return XCTFail("snapshot did not parse") }
         XCTAssertEqual(computer, "Studio")
     }
 

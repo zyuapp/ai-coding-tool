@@ -32,6 +32,7 @@ extension MobileView {
     /// means a frame was lost and the phone must start over from a snapshot.
     func applying(_ patch: MobilePatch) -> MobileView? {
         var next = applyingFields(patch)
+        if let list = patch.list, !next.take(list) { return nil }
         switch patch.thread {
         case nil: break
         case .closed: next.thread = nil
@@ -42,6 +43,28 @@ extension MobileView {
             next.thread = changed
         }
         return next
+    }
+}
+
+private extension MobileView {
+    /// Puts together the thread list a patch names by id, from its rows and the ones already held. False when one is neither.
+    mutating func take(_ list: MobileListPatch) -> Bool {
+        var rows: [String: MobileThreadEntry] = [:]
+        for row in groups.flatMap(\.threads) + activity.priority + activity.running + activity.threads + activity.snoozed + list.rows {
+            rows[row.id] = row
+            rows[row.id]?.snoozable = nil
+        }
+        var whole = true
+        func placed(_ ids: [String]) -> [MobileThreadEntry] {
+            let found = ids.compactMap { rows[$0] }
+            if found.count != ids.count { whole = false }
+            return found
+        }
+        groups = list.groups.map { MobileProjectGroup(projectId: $0.projectId, name: $0.name, threads: placed($0.threads)) }
+        var priority = placed(list.priority)
+        for index in priority.indices { priority[index].snoozable = true }
+        activity = MobileActivity(priority: priority, running: placed(list.running), threads: placed(list.threads), snoozed: placed(list.snoozed))
+        return whole
     }
 }
 

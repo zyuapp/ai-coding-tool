@@ -54,9 +54,11 @@ struct ThreadListScreen: View {
         let activity = shown
         List {
             if bare {
-                EmptyList { model.newThread(projectId: nil, project: nil) }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                Group {
+                    if model.state.sessionId == nil { ProgressView("Loading threads").frame(maxWidth: .infinity, minHeight: 280) } else { EmptyList { model.newThread(projectId: nil, project: nil) } }
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } else if searching, activity.priority.isEmpty, activity.running.isEmpty, activity.threads.isEmpty, activity.snoozed.isEmpty {
                 ContentUnavailableView.search(text: query.trimmingCharacters(in: .whitespaces))
                     .listRowBackground(Color.clear)

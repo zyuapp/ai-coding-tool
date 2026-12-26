@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, open, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { attachmentName } from "../application/attachments.js";
+import { attachmentType } from "../domain/attachment-name.js";
 import { isScreenshotContext, type ScreenshotContext } from "../domain/screenshot-context.js";
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_ENCODED_BYTES } from "../domain/conversation.js";
 
@@ -18,7 +19,7 @@ export function attachmentsDirectory() {
 }
 
 export function isSavedAttachmentName(name: string) {
-  return /^[A-Za-z0-9-]+\.png$/.test(name);
+  return attachmentType(name) !== null;
 }
 
 /** Reads only a saved name, never an arbitrary path supplied by another computer. */
@@ -42,7 +43,7 @@ export function savedAttachmentPath(file: string) {
   return path.resolve(file) === saved ? saved : null;
 }
 
-/** Puts base64 PNG bytes in the attachments directory under a name of this app's own making. */
+/** Puts base64 PNG or JPEG bytes in the attachments directory under a name of this app's own making, which says which they are. */
 export async function writeAttachment(data: string, context?: ScreenshotContext | null) {
   if (data.length === 0 || data.length > MAX_ATTACHMENT_ENCODED_BYTES) throw new Error("Attachment is empty or too large.");
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error("Attachment payload is not base64.");
@@ -50,14 +51,15 @@ export async function writeAttachment(data: string, context?: ScreenshotContext 
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("Attachment is empty or too large.");
   const directory = attachmentsDirectory();
   await mkdir(directory, { recursive: true });
-  const file = path.join(directory, `${randomUUID()}.png`);
+  const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+  const file = path.join(directory, `${randomUUID()}.${jpeg ? "jpg" : "png"}`);
   await writeFile(file, bytes);
   // Context is optional: a sidecar storage failure must not discard a successful screenshot.
   if (context) await writeFile(`${file}.context.json`, JSON.stringify(context)).catch(() => undefined);
   return file;
 }
 
-/** Immutable context follows the PNG path across drafts, history, and app restarts. */
+/** Immutable context follows the image's path across drafts, history, and app restarts. */
 export async function readAttachmentContext(file: string): Promise<ScreenshotContext | null> {
   const saved = savedAttachmentPath(file);
   if (!saved) return null;

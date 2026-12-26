@@ -277,7 +277,7 @@ export const MAX_PHONE_IMAGE_LENGTH = 8 * 1024 * 1024;
 /** How many images one phone send carries, as the desktop's composer strip holds. */
 const MAX_PHONE_IMAGES = 6;
 
-const PHONE_IMAGE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+const PHONE_IMAGE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 /**
  * Images a phone sends into a thread or the draft, with the words that go with them: each a picture

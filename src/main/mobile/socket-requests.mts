@@ -1,6 +1,6 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { WebSocket } from "ws";
-import { isMobileClientMessage, type MobileClientMessage } from "../../contracts/mobile.js";
+import { isMobileClientMessage, type MobileClientMessage, type MobileUploadMessage } from "../../contracts/mobile.js";
 import { isComputerClientMessage, type ComputerClientMessage } from "../../application/computer-requests.js";
 import type { PairedDeviceKind } from "../../domain/mobile.js";
 
@@ -16,6 +16,23 @@ export function readClientMessage(data: unknown, kind: PairedDeviceKind): Client
   const parsed = parseJson(text);
   if (kind === "computer") return isComputerClientMessage(parsed) ? parsed : null;
   return isMobileClientMessage(parsed) ? parsed : null;
+}
+
+/** The message a phone is part-way through sending. It outlives the line, so a phone that drops carries on with it. */
+export class PhoneUpload {
+  private held = { id: "", text: "" };
+
+  constructor(private readonly limit: number) {}
+
+  /** The whole message once its last part is in, or as it stands once it is past the limit, which no reader takes. */
+  add({ id, at, text, last }: MobileUploadMessage): string | null {
+    if (this.held.id !== id) this.held = { id, text: "" };
+    if (at > this.held.text.length) return null;
+    const joined = (at < this.held.text.length ? this.held.text.slice(0, at) : this.held.text) + text;
+    const over = last || joined.length > this.limit;
+    this.held = over ? { id: "", text: "" } : { id, text: joined };
+    return over ? joined : null;
+  }
 }
 
 /** A paired phone's command or read the guard turned away, by the ID it can be answered under. */

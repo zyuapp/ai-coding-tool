@@ -14,6 +14,7 @@ import { DICTATION_UNSUPPORTED, MAX_DICTATION_AUDIO_BYTES, isDictationAudio } fr
 import type { DictationModelStatus } from "../contracts/ipc.js";
 import type { DictationPort } from "../contracts/dictation-port.js";
 import { dictationModelPlace, type DictationModelPlace } from "./dictation-models.js";
+import { speechWav } from "./speech-wav.js";
 
 /** A helper that holds the whole model in memory goes after this long without a hold. */
 const IDLE_MS = 3 * 60_000;
@@ -59,12 +60,9 @@ type DictationHostOptions = {
 
 /** A phone's recording, checked to be the small WAV it says it is before it touches the disk. */
 function wavBytes(audio: string): Buffer {
-  if (!isDictationAudio(audio)) throw new Error(UNREADABLE_RECORDING);
-  const bytes = Buffer.from(audio, "base64");
-  if (bytes.length > MAX_DICTATION_AUDIO_BYTES || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE") {
-    throw new Error(UNREADABLE_RECORDING);
-  }
-  return bytes;
+  const wav = isDictationAudio(audio) ? speechWav(Buffer.from(audio, "base64"), MAX_DICTATION_AUDIO_BYTES) : null;
+  if (!wav) throw new Error(UNREADABLE_RECORDING);
+  return wav;
 }
 
 /** One helper per process, started on first use. One that isn't kept stops after {@link IDLE_MS} idle. */

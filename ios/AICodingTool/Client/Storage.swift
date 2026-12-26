@@ -29,6 +29,8 @@ struct PairedComputer: Codable, Equatable, Identifiable, Sendable {
 /// What the phone keeps between launches. The token lives in the Keychain; the rest is preferences.
 struct PhoneStorage {
     var defaults: UserDefaults = .standard
+    /// Where views are kept. The system may empty it, since a computer sends its view whole to a phone that lost it.
+    var viewFolder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("views", isDirectory: true)
     var keychainService = "com.zyuapp.aicodingtool.phone"
 
     private static let computerAccount = "paired-computer"
@@ -115,6 +117,44 @@ struct PhoneStorage {
     func writeVocabulary(_ vocabulary: MobileVocabulary?, for origin: URL?) {
         defaults.removeObject(forKey: Self.vocabularyKey)
         defaults.set(vocabulary.flatMap { try? JSONEncoder().encode($0) }, forKey: "\(Self.vocabularyKey).\(origin?.absoluteString ?? "none")")
+    }
+
+    /// What this phone last held of a computer's view. One another build of the app wrote is let go of: it
+    /// lacks what that build did not read, which the computer would take this one to have.
+    func readView(for origin: URL?) -> SavedView? {
+        guard let data = try? Data(contentsOf: viewFile(origin)), let kept = try? JSONDecoder().decode(KeptView.self, from: data), kept.build == Self.build else { return nil }
+        return kept.saved
+    }
+
+    /// Whether the view was kept.
+    func writeView(_ saved: SavedView, for origin: URL?) -> Bool {
+        guard let data = try? JSONEncoder().encode(KeptView(build: Self.build, saved: saved)) else { return false }
+        try? FileManager.default.createDirectory(at: viewFolder, withIntermediateDirectories: true)
+        #if os(iOS)
+        let options: Data.WritingOptions = [.atomic, .completeFileProtectionUnlessOpen]
+        #else
+        let options: Data.WritingOptions = .atomic
+        #endif
+        return (try? data.write(to: viewFile(origin), options: options)) != nil
+    }
+
+    func forgetView(for origin: URL?) {
+        try? FileManager.default.removeItem(at: viewFile(origin))
+    }
+
+    private func viewFile(_ origin: URL?) -> URL {
+        viewFolder.appendingPathComponent((origin?.absoluteString ?? "none").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "none")
+    }
+
+    /// Which build of the app this is: when its program was put on the phone.
+    private static let build: Double = {
+        let written = Bundle.main.executableURL.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
+        return written?.timeIntervalSince1970 ?? 0
+    }()
+
+    private struct KeptView: Codable {
+        var build: Double
+        var saved: SavedView
     }
 
     /// An outbox entry read back, or nil for one a different version wrote in a shape this one cannot send.

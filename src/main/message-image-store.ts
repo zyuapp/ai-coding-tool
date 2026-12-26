@@ -12,6 +12,7 @@ let decodeQueue: Promise<unknown> = Promise.resolve();
 type MessageImageStore = {
   directory: string;
   thumbnail: (bytes: Buffer) => Buffer | null;
+  lighten?: (thumbnail: Buffer) => Buffer | null;
 };
 
 let store: MessageImageStore | null = null;
@@ -83,6 +84,12 @@ export async function readMessageImage(file: unknown, root: unknown, messageId: 
     }
   }
   return { bytes: await readImageFile(original), contentType: MIME[request.extension]! };
+}
+
+/** A preview as a phone is sent it, which may be on a slow line. A host with no image decoder sends it as it is. */
+export function phonePreview(image: { bytes: Buffer; contentType: string }): { bytes: Buffer; contentType: string } {
+  const light = configured().lighten?.(image.bytes);
+  return light ? { bytes: light, contentType: "image/jpeg" } : image;
 }
 
 /** Validate transferred originals before retaining them under the same snapshot key. */

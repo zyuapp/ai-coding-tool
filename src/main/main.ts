@@ -18,7 +18,7 @@ import type { AutomationScheduler } from "./automation/automation-scheduler.mjs"
 import type { TaskDatabaseService } from "./task-database-service.mjs" with { "resolution-mode": "import" };
 import type { EngineAccessHost } from "./agent/engine-services.mjs" with { "resolution-mode": "import" };
 import { attachmentsDirectory, useAttachmentsDirectory } from "./attachment-store.js";
-import { messageThumbnail } from "./message-thumbnails.js";
+import { lightPreview, messageThumbnail } from "./message-thumbnails.js";
 import { refreshCli } from "./cli-install.js";
 import { computerUseForRun, resumeComputerUse, stopComputerUse } from "./computer-use-host.js";
 import type { NoticeHost } from "./desktop-notice.js";
@@ -62,7 +62,7 @@ app.setPath("sessionData", profile.userData);
 /** The browser panel's page cache otherwise grows with the free disk, well past a gigabyte. */
 app.commandLine.appendSwitch("disk-cache-size", String(256 * 1024 * 1024));
 useAttachmentsDirectory(app.getPath("userData"));
-useMessageImageStore({ directory: path.join(app.getPath("userData"), "message-images"), thumbnail: messageThumbnail });
+useMessageImageStore({ directory: path.join(app.getPath("userData"), "message-images"), thumbnail: messageThumbnail, lighten: lightPreview });
 
 registerAppSchemes();
 

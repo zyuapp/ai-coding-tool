@@ -281,7 +281,8 @@ test("a phone sends pictures it holds, never a file on this computer", () => {
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, path: "/Users/me/.ssh/id_rsa" }] }), false, "never a path here");
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, source: "data:text/html;base64,PGI+" }] }), false);
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, source: "file:///etc/passwd" }] }), false);
-  assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, source: "data:image/jpeg;base64,/9j/AAAA" }] }), false, "kept as PNG");
+  assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, source: "data:image/jpeg;base64,/9j/AAAA" }] }), true);
+  assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, source: "data:image/svg+xml;base64,PHN2Zz4=" }] }), false);
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, annotations: [{ kind: "box", x: 0, y: 0, width: 1, height: 1, text: "" }] }] }), false);
   assert.equal(isPhoneCommand({ type: "attachments.send", attachments: [{ ...picture, source: `data:image/png;base64,${"A".repeat(8 * 1024 * 1024)}` }] }), false, "a picture the phone has not shrunk");
 });

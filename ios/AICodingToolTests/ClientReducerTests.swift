@@ -15,8 +15,8 @@ final class ClientReducerTests: XCTestCase {
         return view
     }
 
-    private func snapshot(_ sequence: Int, session: String = "s1", title: String = "Thread", instance: String? = "one") -> MobileServerMessage {
-        .snapshot(sequence: sequence, sessionId: session, view: view(title), instance: instance, vocabulary: nil, computer: nil)
+    private func snapshot(_ sequence: Int, session: String = "s1", title: String = "Thread", instance: String? = "one", computerProtocol: Int? = nil) -> MobileServerMessage {
+        .snapshot(sequence: sequence, sessionId: session, view: view(title), instance: instance, vocabulary: nil, computer: nil, protocol: computerProtocol)
     }
 
     private func run(_ state: MobileClientState, _ events: [MobileClientEvent]) -> (MobileClientState, [MobileClientEffect]) {
@@ -83,6 +83,34 @@ final class ClientReducerTests: XCTestCase {
         XCTAssertEqual(sent(effects), [.resume(token: token, sessionId: "s1", lastSequence: 2)])
     }
 
+    func testALaunchTakesUpFromTheViewWrittenDown() throws {
+        XCTAssertNil(paired().saved, "a computer that does not keep a phone's place is not told of one")
+        let credential = MobileCredential(token: token, deviceId: "d1", deviceName: "iPhone")
+        var before = MobileClientState(credential: credential, code: nil, deviceName: "iPhone")
+        before = run(before, [.opened(at: 0), .received(snapshot(1, computerProtocol: 10)), .received(.ping(sequence: 2, at: 5))]).0
+
+        var launched = MobileClientState(credential: credential, code: nil, deviceName: "iPhone")
+        launched.restore(try XCTUnwrap(before.saved))
+        XCTAssertEqual(launched.view, before.view)
+        let push = PhonePush(token: "ab", environment: .sandbox)
+        launched = run(launched, [.pushChanged(push)]).0
+        let (resuming, effects) = run(launched, [.opened(at: 10)])
+        XCTAssertEqual(sent(effects), [.resume(token: token, sessionId: "s1", lastSequence: 2)])
+        let (live, told) = run(resuming, [.received(.ping(sequence: 3, at: 11))])
+        XCTAssertEqual(live.connection, .live)
+        XCTAssertEqual(sent(told), [.pushToken(push: push), .pong(at: 11)], "a token that changed while closed still reaches the computer")
+    }
+
+    func testTheThreadsLastLeftAreShelved() {
+        var state = paired()
+        for id in ["t2", "t1", "t3"] {
+            var next = view(id)
+            next.thread?.id = id
+            state = run(state, [.received(.snapshot(sequence: state.lastSequence + 1, sessionId: "s1", view: next, instance: "one", vocabulary: nil, computer: nil, protocol: nil))]).0
+        }
+        XCTAssertEqual(state.shelf.map(\.id), ["t1", "t2"], "newest first, each once")
+    }
+
     func testCommandsWaitForTheLineAndGoInOrder() {
         var state = run(paired(), [.closed]).0
         XCTAssertEqual(state.connection, .offline)
@@ -132,10 +160,10 @@ final class ClientReducerTests: XCTestCase {
     func testWordsOfAThreadThatFailedToStartRefillTheDraftOnce() {
         var failed = MobileView.empty
         failed.draft = MobileDraftView(projectId: nil, projectName: nil, settings: MobileThreadSettings(engine: "claude", model: "opus", effort: "high", fastMode: nil, policy: "confirm", coordinating: nil), worktree: false, worktreeName: nil, worktrees: [], canWorktree: false, starting: nil, unsent: .init(id: "go", text: "lost words"))
-        var state = run(paired(), [.received(.snapshot(sequence: 2, sessionId: "s1", view: failed, instance: "one", vocabulary: nil, computer: nil))]).0
+        var state = run(paired(), [.received(.snapshot(sequence: 2, sessionId: "s1", view: failed, instance: "one", vocabulary: nil, computer: nil, protocol: nil))]).0
         XCTAssertEqual(state.refill, Refill(requestId: "go", taskId: "draft", words: "lost words"))
         state.refill = nil
-        state = run(state, [.received(.snapshot(sequence: 3, sessionId: "s1", view: failed, instance: "one", vocabulary: nil, computer: nil))]).0
+        state = run(state, [.received(.snapshot(sequence: 3, sessionId: "s1", view: failed, instance: "one", vocabulary: nil, computer: nil, protocol: nil))]).0
         XCTAssertNil(state.refill)
     }
 
@@ -238,14 +266,14 @@ final class ClientReducerTests: XCTestCase {
     func testBackoffDoublesToItsCeiling() {
         XCTAssertEqual(MobileClient.backoffDelay(1), 500)
         XCTAssertEqual(MobileClient.backoffDelay(2), 1_000)
-        XCTAssertEqual(MobileClient.backoffDelay(10), 15_000)
-        XCTAssertEqual(MobileClient.backoffDelay(100), 15_000)
+        XCTAssertEqual(MobileClient.backoffDelay(10), 5_000)
+        XCTAssertEqual(MobileClient.backoffDelay(100), 5_000)
     }
 
     func testSnapshotNamesTheVocabulary() {
         let vocabulary = MobileVocabulary(engines: [], efforts: [MobileEffortTerm(id: "high", label: "High")])
         let start = MobileClientState(credential: MobileCredential(token: token, deviceId: "d1", deviceName: "iPhone"), code: nil, deviceName: "iPhone")
-        let (state, _) = run(start, [.opened(at: 0), .received(.snapshot(sequence: 1, sessionId: "s1", view: .empty, instance: nil, vocabulary: vocabulary, computer: "Studio"))])
+        let (state, _) = run(start, [.opened(at: 0), .received(.snapshot(sequence: 1, sessionId: "s1", view: .empty, instance: nil, vocabulary: vocabulary, computer: "Studio", protocol: nil))])
         XCTAssertEqual(state.vocabulary, vocabulary)
         let (older, _) = run(state, [.closed, .opened(at: 1), .received(snapshot(1, session: "s2"))])
         XCTAssertNil(older.vocabulary, "a computer that names none is not read with another build's names")
@@ -257,7 +285,7 @@ final class ClientReducerTests: XCTestCase {
         XCTAssertEqual(sent(run(older, [.pushChanged(push)]).1), [], "a computer that never said it takes one is not sent one")
 
         let start = MobileClientState(credential: MobileCredential(token: token, deviceId: "d1", deviceName: "iPhone"), code: nil, deviceName: "iPhone")
-        let newer = MobileServerMessage.snapshot(sequence: 1, sessionId: "s1", view: view("Thread"), instance: "one", vocabulary: nil, computer: nil, push: true)
+        let newer = MobileServerMessage.snapshot(sequence: 1, sessionId: "s1", view: view("Thread"), instance: "one", vocabulary: nil, computer: nil, push: true, protocol: nil)
         let (live, opening) = run(start, [.opened(at: 0), .received(newer)])
         XCTAssertTrue(sent(opening).contains(.pushToken(push: nil)), "a phone that may not show notices says so")
 

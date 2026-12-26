@@ -88,6 +88,22 @@ final class PhoneModel {
         return current == opening.was && current != opening.want
     }
 
+    /// The thread on its way as this phone last had it, to read and write to until it arrives. What may
+    /// have been answered or ended since is left out.
+    var recalled: MobileThreadView? {
+        guard pending, let want = opening?.want, var thread = state.shelf.first(where: { $0.id == want }) else { return nil }
+        thread.approval = nil
+        thread.question = nil
+        thread.decisions = nil
+        thread.suggestions = nil
+        thread.limit = nil
+        thread.members = nil
+        thread.background = nil
+        thread.queued = []
+        if let row = view.groups.lazy.flatMap(\.threads).first(where: { $0.id == want }) { thread.status = row.status }
+        return thread
+    }
+
     @discardableResult
     func send(_ command: PhoneCommand) -> String {
         connection.send(command)
@@ -102,7 +118,7 @@ final class PhoneModel {
     /// recording sent again, for as long as a minute.
     func transcribe(_ wav: Data) async throws -> String {
         struct Heard: Decodable { var text: String }
-        let audio = wav.base64EncodedString()
+        let audio = ((state.lean ? PackedSpeech.pack(wav) : nil) ?? wav).base64EncodedString()
         let patience = Date().addingTimeInterval(60)
         while true {
             do {

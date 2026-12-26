@@ -1,6 +1,6 @@
 import { powerSaveBlocker } from "electron";
 import type { ThreadNotice } from "../../contracts/ipc.js";
-import type { MobileResponse, MobileViewUpdate } from "../../contracts/mobile.js";
+import type { MobileResponse, MobileView } from "../../contracts/mobile.js";
 import type { MobileServerState } from "../../domain/mobile.js";
 import type { DesktopEvents } from "../desktop-events.js";
 import type * as MobileHost from "./mobile-host.mjs" with { "resolution-mode": "import" };
@@ -100,5 +100,5 @@ export const mobileBridge = {
   /** Phones are told only once the bridge has loaded; before that no phone can have given a token. */
   notifyPhones: (notice: ThreadNotice) => host?.noticePhones(notice),
   answer: (response: MobileResponse) => host?.answerMobileRequest(response),
-  publish: (update: MobileViewUpdate, sessionId: string) => host?.publishMobileView(update, sessionId),
+  publish: (view: () => MobileView, sessionId: string) => host?.publishMobileView(view, sessionId),
 };

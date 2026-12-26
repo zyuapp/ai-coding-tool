@@ -6,7 +6,7 @@ import { executeWorkspaceInput } from "../../src/application/workspace-execution
 import { emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { NEW_THREAD_DRAFT } from "../../src/application/state/composer.ts";
-import { answerMobileRequest, MOBILE_EDIT_LATE, MOBILE_EDIT_MARGIN_MS, MOBILE_EDIT_TOO_LATE, MOBILE_EDIT_WAIT_MS, MOBILE_NO_CHECKOUT, MOBILE_NO_COMMANDS, MOBILE_NOTHING_TO_SEND, MOBILE_QUEUED_NOT_WORDS, MOBILE_REFUSED, nextMobileUpdates, noPhoneViews, type MobileBridgeHost } from "../../src/host/mobile-bridge.ts";
+import { answerMobileRequest, MOBILE_EDIT_LATE, MOBILE_EDIT_MARGIN_MS, MOBILE_EDIT_TOO_LATE, MOBILE_EDIT_WAIT_MS, MOBILE_NO_CHECKOUT, MOBILE_NO_COMMANDS, MOBILE_NOTHING_TO_SEND, MOBILE_QUEUED_NOT_WORDS, MOBILE_REFUSED, nextMobileViews, noPhoneViews, type MobileBridgeHost } from "../../src/host/mobile-bridge.ts";
 import { QUEUED_NOT_YOURS, QUEUED_SENT } from "../../src/application/state/runs.ts";
 import { emptyMobileServerState, type MobileServerState, type MobileSessionView } from "../../src/domain/mobile.ts";
 import type { MobileCommand, MobileRequest, MobileView } from "../../src/contracts/mobile.ts";
@@ -70,9 +70,9 @@ function host(initial: WorkspaceState, perform: (effect: WorkspaceEffect, dispat
   /** What a phone is shown, as its session would be sent it. */
   const shown = (deviceId: string): MobileView => {
     const sessions = [{ ...session(`session-${deviceId}`), deviceId }];
-    const update = nextMobileUpdates({ ...bridge.phones, sessions: new Map(), held: new Map() }, { ...state, remote: remoteState({ sessions }) }, NOW)[0]?.update;
-    assert.ok(update?.kind === "snapshot");
-    return update.view;
+    const [shown] = nextMobileViews({ ...bridge.phones, sessions: new Map() }, () => ({ ...state, remote: remoteState({ sessions }) }));
+    assert.ok(shown);
+    return shown.view();
   };
   return { bridge, inputs, shown, current: () => state };
 }
@@ -599,22 +599,16 @@ test("a command the reducer refuses answers with what the window said about it",
   assert.match((repeated as { message: string }).message, /nowhere/);
 });
 
-test("each session is sent a whole view first and the difference after, and nothing once it is gone", () => {
+test("each phone's session is shown the workspace as it stands when its view is read, and nothing once it is gone", () => {
   const views = noPhoneViews();
   const alone = workspace({ threads: [task("thread-1")], currentId: "thread-1" });
-  assert.deepEqual(nextMobileUpdates(views, alone, NOW), []);
+  let state = { ...alone, remote: remoteState({ sessions: [session("session-1")] }) };
+  const [shown] = nextMobileViews(views, () => state);
+  assert.equal(shown?.sessionId, "session-1");
+  state = { ...state, threads: [task("thread-1", { title: "Renamed" })] };
+  assert.equal(shown?.view().groups.at(-1)?.threads[0]?.title, "Renamed");
 
-  const watched = { ...alone, remote: remoteState({ sessions: [session("session-1")] }) };
-  assert.deepEqual(nextMobileUpdates(views, watched, NOW).map((sent) => [sent.sessionId, sent.update.kind]), [["session-1", "snapshot"]]);
-  assert.deepEqual(nextMobileUpdates(views, watched, NOW), []);
-
-  const renamed = { ...watched, threads: [task("thread-1", { title: "Renamed" })] };
-  const second = nextMobileUpdates(views, renamed, NOW)[0]?.update;
-  assert.deepEqual(second?.kind === "patch" ? second.patch.groups?.at(-1)?.threads[0]?.title : null, "Renamed");
-
-  /** A session that left is forgotten, so the next one to arrive is sent everything. */
-  assert.deepEqual(nextMobileUpdates(views, alone, NOW), []);
-  assert.equal(nextMobileUpdates(views, watched, NOW)[0]?.update.kind, "snapshot");
+  assert.deepEqual(nextMobileViews(views, () => alone), []);
 });
 
 test("a phone's review is read from the thread's own checkout, and refused for a thread without one", async () => {

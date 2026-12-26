@@ -273,7 +273,8 @@ function readValue(field: Field, types: Map<string, Named>): string {
       if (types.get(swift.name)?.kind === "enum") return `${value}?.stringValue.flatMap(${swift.name}.init(rawValue:))`;
       return `${value}.flatMap({ try? $0.decode(${swift.name}.self) })`;
     case "array": case "map": return `${value}.flatMap({ try? $0.decode(${typeName(swift)}.self) })`;
-    case "int": case "result": throw new Error(`${field.key}: a frame has no reading for ${swift.kind}.`);
+    case "int": return `${value}?.numberValue.flatMap({ Int(exactly: $0) })`;
+    case "result": throw new Error(`${field.key}: a frame has no reading for ${swift.kind}.`);
   }
 }
 

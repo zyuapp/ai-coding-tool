@@ -117,6 +117,23 @@ final class DomainTests: XCTestCase {
         XCTAssertNil(catalog.summary(MobileThreadSettings(engine: "claude", model: "haiku", effort: "high", fastMode: nil, policy: "bypass", coordinating: nil)).effort)
     }
 
+    func testSpeechPacksAsTheWaveThatWasSpoken() throws {
+        // A recording and what ffmpeg packs it into, which starts each block the same way.
+        func bytes(_ values: [Int16]) -> Data { values.withUnsafeBufferPointer { Data(buffer: $0) } }
+        func word(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        let samples = (0..<1_200).map { Int16(12_000 * sin(Double($0) / 9)) }
+        let sound = bytes(samples)
+        var wav = Data("RIFF".utf8) + word(UInt32(36 + sound.count)) + Data("WAVEfmt ".utf8) + word(16) + word(0x0001_0001) + word(16_000) + word(32_000)
+        wav += word(0x0010_0002) + Data("data".utf8) + word(UInt32(sound.count)) + sound
+        let packed = try XCTUnwrap(PackedSpeech.pack(wav))
+        XCTAssertEqual(packed.count, 60 + 3 * 256)
+        for block in 0..<3 {
+            let at = 60 + block * 256
+            XCTAssertEqual(Int16(bitPattern: UInt16(packed[at]) | UInt16(packed[at + 1]) << 8), samples[block * 505], "each block opens with its first sample")
+        }
+        XCTAssertNil(PackedSpeech.pack(Data("not a recording".utf8)))
+    }
+
     func testDictationTraceSeesWordsAtATimeForAWhile() {
         let now = Date()
         var trace = DictationTrace()

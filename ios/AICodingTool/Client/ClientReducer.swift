@@ -86,6 +86,12 @@ struct MobileClientState: Equatable, Sendable {
     var push: PhonePush?
     /// Whether the computer on the line said it takes the push token.
     var takesPush = false
+    /// Whether `push` changed while there was no line to tell the computer on.
+    var pushOwed = false
+    /// The protocol the computer speaks, or nil for one from before it said so.
+    var computerProtocol: Int?
+    /// The threads last on this phone's screen, newest first, to show at once when one is opened again.
+    var shelf: [MobileThreadView] = []
     /// Older messages of the open thread read on request, ending where its live window starts.
     var earlier: EarlierMessages?
 
@@ -99,6 +105,39 @@ struct MobileClientState: Equatable, Sendable {
         self.vocabulary = vocabulary
         notice = entry == .blocked ? MobileClient.scanAgain : nil
     }
+
+    /// Whether the computer reads photos as JPEG and speech packed, and keeps a place for a phone that wrote its view down.
+    var lean: Bool { (computerProtocol ?? 0) >= 10 }
+
+    /// What to write down of the view for the next launch, or nil while there is nothing a computer would resume from.
+    var saved: SavedView? {
+        guard lean, synced, let sessionId else { return nil }
+        return SavedView(sessionId: sessionId, sequence: lastSequence, instance: instance, computerProtocol: computerProtocol, push: pushOwed ? nil : push, view: view)
+    }
+
+    /// Takes up where `saved` left off, as a line that dropped does.
+    mutating func restore(_ saved: SavedView) {
+        sessionId = saved.sessionId
+        lastSequence = saved.sequence
+        instance = saved.instance
+        computerProtocol = saved.computerProtocol
+        push = saved.push
+        takesPush = true
+        view = saved.view
+        dismissedError = saved.view.error
+        synced = true
+    }
+}
+
+/// The view a phone held of a computer and its place in what the computer sent, which it opens with and resumes from.
+struct SavedView: Codable, Equatable, Sendable {
+    var sessionId: String
+    var sequence: Int
+    var instance: String?
+    var computerProtocol: Int?
+    /// The push token the computer has.
+    var push: PhonePush?
+    var view: MobileView
 }
 
 enum MobileClientEvent: Sendable {
@@ -135,12 +174,13 @@ enum MobileClientEffect: Equatable, Sendable {
 
 enum MobileClient {
     static let retryBaseMs = 500
-    static let retryMaxMs = 15_000
+    static let retryMaxMs = 5_000
     static let settleMs = 750
     static let outboxLimit = 50
     static let resendMs = 10_000
     static let resendLimit = 6
     static let staleCommandMs: Double = 30_000
+    static let shelfLimit = 8
 
     static let scanAgain = "Scan the QR code on your computer to connect this phone."
     static let restarted = "Your computer restarted. Check that your last taps went through."
@@ -241,7 +281,8 @@ enum MobileClient {
             guard push != state.push else { return (state, []) }
             var next = state
             next.push = push
-            return (next, state.connection == .live && state.takesPush ? [.send(.pushToken(push: push))] : [])
+            next.pushOwed = !(state.connection == .live && state.takesPush)
+            return (next, next.pushOwed ? [] : [.send(.pushToken(push: push))])
         }
     }
 
@@ -327,7 +368,10 @@ enum MobileClient {
             next.notice = "Some taps were not sent: the line was down too long."
             next = givenBack(next, late, message: next.notice ?? "")
         }
-        return flush(next, owed: next.outbox)
+        guard next.takesPush, next.pushOwed else { return flush(next, owed: next.outbox) }
+        next.pushOwed = false
+        let (written, effects) = flush(next, owed: next.outbox)
+        return (written, effects + [.send(.pushToken(push: next.push))])
     }
 
     private static func received(_ state: MobileClientState, _ message: MobileServerMessage) -> (MobileClientState, [MobileClientEffect]) {
@@ -351,7 +395,7 @@ enum MobileClient {
             seen.entry = .ready
             seen.notice = nil
             return (seen, [.store(credential)])
-        case .snapshot(_, let sessionId, let view, let instance, let vocabulary, let computer, let push):
+        case .snapshot(_, let sessionId, let view, let instance, let vocabulary, let computer, let push, let computerProtocol):
             var kept = sessionId == seen.sessionId ? seen : restarted(seen, instance: instance)
             kept.notice = kept.outbox == seen.outbox ? nil : restarted
             kept.synced = true
@@ -360,6 +404,8 @@ enum MobileClient {
             kept.vocabulary = vocabulary
             if let computer { kept.computerName = computer }
             kept.takesPush = push
+            kept.pushOwed = false
+            kept.computerProtocol = computerProtocol
             var (next, effects) = live(shown(kept, view))
             if push { effects.append(.send(.pushToken(push: next.push))) }
             return (next, effects)
@@ -377,7 +423,7 @@ enum MobileClient {
             if let asked { seen = givenBack(seen, [asked], message: text) }
             seen.notice = text
             return settled(seen)
-        case .answer:
+        case .answer, .part:
             return settled(seen)
         case .ping(_, let at):
             var (next, effects) = settled(seen)
@@ -412,6 +458,9 @@ enum MobileClient {
         if view.error != state.view.error { next.dismissedError = nil }
         if let unsent = view.draft?.unsent, unsent != state.view.draft?.unsent { next.refill = Refill(requestId: unsent.id, taskId: "draft", words: unsent.text) }
         next.view = view
+        if let left = state.view.thread, left.id != view.thread?.id, left.loading != true {
+            next.shelf = Array(([left] + state.shelf.filter { $0.id != left.id }).prefix(shelfLimit))
+        }
         return next
     }
 

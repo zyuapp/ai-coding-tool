@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import type { ThreadNotice } from "../../contracts/ipc.js";
 import path from "node:path";
-import type { MobileRequest, MobileResponse, MobileViewUpdate } from "../../contracts/mobile.js";
+import type { MobileRequest, MobileResponse, MobileView } from "../../contracts/mobile.js";
 import {
   emptyMobileServerState,
   emptyTailscaleState,
@@ -480,8 +480,8 @@ export function announceComputerName(): void {
   server?.announceName();
 }
 
-export function publishMobileView(update: MobileViewUpdate, sessionId: string): void {
-  server?.publish(update, sessionId);
+export function publishMobileView(view: () => MobileView, sessionId: string): void {
+  server?.publish(view, sessionId);
 }
 
 export function answerMobileRequest(response: MobileResponse): void {
