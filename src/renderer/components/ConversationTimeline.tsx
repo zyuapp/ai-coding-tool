@@ -28,6 +28,7 @@ import { Elapsed, RevealedMessage } from "./TurnWork";
 import { ThreadCardsContext, type ThreadCardsView } from "./Coordination";
 import { MessageArtifactScope, useMessageLinks } from "./MarkdownMessage";
 import { SweepBand } from "./SweepBand";
+import { WorkingMark } from "./WorkingMark";
 
 export { groupTimeline } from "../timeline/grouping";
 export { formatElapsed } from "./TurnWork";
@@ -107,8 +108,8 @@ function ThinkingRow({ since, blocked }: { since: number | undefined; blocked: b
   if (blocked) return <div className="run-status thinking-row" role="status"><i className="run-bead held" aria-hidden="true" /><span>Waiting for your approval</span></div>;
   return (
     <div className="run-status thinking-row" role="status">
-      <i className="run-bead" aria-hidden="true" />
-      <span className="text-sweep">Working<SweepBand>Working</SweepBand></span>
+      <WorkingMark className="run-bead" aria-hidden="true" />
+      <span>Working</span>
       <span className="thinking-elapsed" aria-hidden="true"><Elapsed startedAt={Math.min(since ?? shownAt, shownAt)} endsAt={null} /></span>
     </div>
   );
@@ -269,14 +270,14 @@ export function ConversationTimeline({ currentThread, engine, engineLabel, folde
       {status !== "running" && limitPause && currentThread && <LimitRow pause={limitPause} taskId={currentThread.id} />}
       {status === "running" && compacting && (
         <div className="run-status compacting-row" role="status" aria-live="polite">
-          <i className="run-bead" aria-hidden="true" />
-          <span className="text-sweep">Compacting messages…<SweepBand>Compacting messages…</SweepBand></span>
+          <WorkingMark className="run-bead" aria-hidden="true" />
+          <span>Compacting messages…</span>
         </div>
       )}
       {status === "running" && !compacting && retrying && (
         <div className="run-status retrying-row" role="status" aria-live="polite">
-          <i className="run-bead" aria-hidden="true" />
-          <span className="text-sweep">{retryLabel(retrying)}<SweepBand>{retryLabel(retrying)}</SweepBand></span>
+          <WorkingMark className="run-bead" aria-hidden="true" />
+          <span>{retryLabel(retrying)}</span>
         </div>
       )}
       {status === "running" && !compacting && !retrying && (

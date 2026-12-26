@@ -4,6 +4,7 @@ import type { WorkspaceState } from "../../application/workspace-state";
 import { DICTATION_TAP_MS } from "../../domain/dictation";
 import { displayShortcut, keystrokeOf, resolveShortcuts, shortcutFor } from "../../domain/shortcuts";
 import { platformCapabilities } from "../platform";
+import { installCaretRest } from "../caret-rest";
 import { installFocusAppearance } from "../focus-appearance";
 import { installGlassTint, installWindowActivity, WINDOW_ACTIVITY_EVENT, windowInUse } from "../window-activity";
 import { onTerminalFindResults, onTerminalResize } from "./terminal-views";
@@ -17,6 +18,7 @@ type SubscriptionHost = {
 /** DOM focus and terminal views belong to the window displaying the workspace. */
 export function useWorkspaceSubscriptions(host: SubscriptionHost) {
   useEffect(installFocusAppearance, []);
+  useEffect(installCaretRest, []);
   useEffect(installWindowActivity, []);
   useEffect(installGlassTint, []);
   /** Main hears the dictation keystroke but leaves it to the page, so its character is never typed. */

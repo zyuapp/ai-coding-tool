@@ -1,5 +1,5 @@
 import { CommandButton } from "./CommandControl";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { LuActivity as Activity, LuAlarmClock as AlarmClock, LuAlarmClockOff as AlarmClockOff, LuCheck as Check, LuClockAlert as ClockAlert, LuEllipsis as Ellipsis, LuFolderSymlink as FolderSymlink, LuHourglass as Hourglass, LuMonitorOff as MonitorOff } from "react-icons/lu";
 import { pauseSummary } from "../../domain/usage-limit";
 import { recencyLabel } from "../../domain/recency";
@@ -21,6 +21,7 @@ import { engineLabel, isAgentEngine } from "../../domain/agent-engine";
 import type { ThreadHost } from "../../application/computers";
 import { rowHeadline } from "../../application/coordination";
 import { HostMark } from "./HostMark";
+import { WorkingMark } from "./WorkingMark";
 import type { ThreadDropTarget } from "../../domain/project";
 import { threadMoveBlock } from "../../application/thread-order";
 
@@ -86,7 +87,7 @@ function rowStatus(row: RowState): RowStatus | null {
 
 function statusMark(status: RowStatus | null): ReactNode {
   if (!status) return false;
-  if (status.kind === "working") return <ThreadSpinner key="status" label={status.label} />;
+  if (status.kind === "working") return <WorkingMark key="status" role="img" aria-label={status.label} />;
   if (status.kind === "paused") return <Hourglass key="status" className="task-paused" size={14} role="img" aria-label={status.label} />;
   if (status.kind === "monitoring") return <Activity key="status" className="task-monitoring" size={14} role="img" aria-label={status.label} />;
   return <span key="status" className={status.tone ? `task-attention ${status.tone}` : "task-attention"} role="img" aria-label={status.label} />;
@@ -112,23 +113,6 @@ function hostMeta(host: ThreadHost | undefined, ...parts: string[]): ReactNode {
   const rest = parts.join(" · ");
   if (!host) return rest;
   return <><HostMark name={host.name} offline={host.offline} reconnecting={host.reconnecting} />{rest && ` · ${rest}`}</>;
-}
-
-function ThreadSpinner({ label }: { label: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  // Anchor every spinner to the document timeline so rows that mount later stay in phase. A row that
-  // mounts while nothing is drawing it has no animation to anchor yet, so each start is anchored too.
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const anchor = () => {
-      for (const animation of element.getAnimations()) animation.startTime = 0;
-    };
-    anchor();
-    element.addEventListener("animationstart", anchor);
-    return () => element.removeEventListener("animationstart", anchor);
-  }, []);
-  return <span ref={ref} className="task-spinner" role="img" aria-label={label} />;
 }
 
 type ThreadRowsOptions = {

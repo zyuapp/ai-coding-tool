@@ -26,6 +26,7 @@ import { PanelRowView, PinnedFileRow } from "./DiffRows";
 import { Button } from "../ui/Button";
 import { Meter } from "../ui/Meter";
 import { Notice } from "../ui/Notice";
+import { WorkingMark } from "./WorkingMark";
 
 /** What an unwrapped line costs. Rows wrap, so the windowing measures each one and corrects this. */
 const ROW_HEIGHT = 20;
@@ -97,7 +98,7 @@ function PanelNotice({ note, onRetry, onShowSpacing }: { note: PanelNote; onRetr
   if (note.kind === "error") return <Notice className="diff-error" tone="danger" actions={<Button size="sm" variant="soft" onClick={onRetry}>Try again</Button>}>{note.text}</Notice>;
   return (
     <p className={`diff-status ${note.kind}`} role="status">
-      {note.kind === "wait" && <span className="task-spinner" aria-hidden="true" />}
+      {note.kind === "wait" && <WorkingMark aria-hidden="true" />}
       <span>{note.text}</span>
       {note.kind === "spacing" && <Button size="sm" variant="soft" onClick={onShowSpacing}>Show spacing changes</Button>}
     </p>

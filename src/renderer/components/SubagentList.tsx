@@ -9,6 +9,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { SearchField } from "../ui/Field";
 import { ListHeading, ListRow } from "../ui/List";
 import { PanelHeader } from "../ui/PanelHeader";
+import { WorkingIcon } from "./WorkingMark";
 
 const STATUS_FILTERS: SubagentStatus[] = ["working", "idle", "failed", "stopped", "completed"];
 
@@ -26,10 +27,8 @@ const STATUS_ICONS = { working: CircleDot, idle: CirclePause, completed: CheckCi
 /** Each status has its own shape, so it reads without its colour. Unlabelled, it stands beside a label that names it. */
 export function StatusIcon({ status, labelled = false }: { status: SubagentStatus; labelled?: boolean }) {
   const Icon = STATUS_ICONS[status];
-  const className = `agent-status-icon ${status}${status === "working" ? " agent-working-icon" : ""}`;
-  return labelled
-    ? <Icon className={className} size={16} role="img" aria-label={statusLabel(status)} />
-    : <Icon className={className} size={16} aria-hidden="true" />;
+  const props = { className: `agent-status-icon ${status}${status === "working" ? " agent-working-icon" : ""}`, size: 16, ...(labelled ? { role: "img", "aria-label": statusLabel(status) } : { "aria-hidden": true }) };
+  return status === "working" ? <WorkingIcon icon={Icon} {...props} /> : <Icon {...props} />;
 }
 
 /** What the status strip and the search box between them leave on screen. */

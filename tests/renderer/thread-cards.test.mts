@@ -55,7 +55,7 @@ test("a card shows how its thread stands, opens it, and offers what to do next b
   assert.equal(query(fix, ".coordination-card-pull-request > span").textContent, "#212 · Checks failing", "in a box of its own, which the chip's ellipsis clips");
   assert.ok(query(fix, '[aria-label="Works in fix-login"]'), "a thread in a worktree carries its mark");
   assert.equal(query(dark, ".coordination-card-open > small").textContent, "Working · Tokens pass");
-  assert.equal(query(dark, ".coordination-card-open > small").className, "text-sweep", "a working thread's status moves");
+  assert.ok(dark.querySelector(".coordination-row-mark .task-spinner"), "a working thread's mark moves");
   assert.equal(dark.querySelector(".coordination-card-steps"), null, "a working thread is offered nothing");
 
   const description = (card: HTMLElement) => (query(card, ".coordination-card-open").getAttribute("aria-describedby") ?? "").split(" ").map((id) => dom.window.document.getElementById(id)?.textContent);

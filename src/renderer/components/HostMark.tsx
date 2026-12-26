@@ -1,9 +1,10 @@
 import { LuMonitor as Monitor, LuMonitorOff as MonitorOff } from "react-icons/lu";
+import { WorkingIcon } from "./WorkingMark";
 
 type HostMarkProps = {
   name: string;
   offline?: boolean;
-  /** An offline computer that is being dialled again: its dark screen pulses until it answers. */
+  /** An offline computer that is being dialled again: its dark screen dims every other second until it answers. */
   reconnecting?: boolean;
   className?: string;
 };
@@ -17,7 +18,9 @@ export function HostMark({ name, offline = false, reconnecting = false, classNam
   const classes = ["host-mark", offline && "offline", offline && reconnecting && "reconnecting", className].filter(Boolean).join(" ");
   return (
     <span className={classes} data-tip={state ? `${name} · ${state}` : name} data-tip-overflow={state ? undefined : ""}>
-      {state ? <MonitorOff size={12} role="img" aria-label={state} /> : <Monitor size={12} aria-hidden="true" />}
+      {!state ? <Monitor size={12} aria-hidden="true" />
+        : reconnecting ? <WorkingIcon icon={MonitorOff} size={12} role="img" aria-label={state} />
+          : <MonitorOff size={12} role="img" aria-label={state} />}
       <span>{name}</span>
     </span>
   );

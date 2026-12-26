@@ -8,6 +8,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { ListHeading, ListRow } from "../ui/List";
 import { Meter } from "../ui/Meter";
 import { PanelHeader } from "../ui/PanelHeader";
+import { WorkingIcon } from "./WorkingMark";
 import { LuArrowLeft as ArrowLeft, LuBoxes as Boxes, LuCircleCheckBig as CheckCircle2, LuCircleDot as CircleDot, LuCircleX as XCircle, LuClock as Clock, LuSquare as Square, LuTriangleAlert as AlertTriangle } from "react-icons/lu";
 import {
   agentStateIn,
@@ -35,7 +36,7 @@ function AgentIcon({ state }: { state: WorkflowAgentState }) {
   if (state === "error") return <XCircle size={16} />;
   if (state === "queued") return <Clock size={16} />;
   if (state === "stopped") return <Square size={16} />;
-  return <CircleDot className="agent-working-icon" size={16} />;
+  return <WorkingIcon icon={CircleDot} className="agent-working-icon" size={16} />;
 }
 
 function tokens(value: number) {

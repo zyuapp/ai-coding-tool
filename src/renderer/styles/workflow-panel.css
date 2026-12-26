@@ -41,7 +41,7 @@
 .workflow-lane-track > i.queue { top: 12px; height: 4px; border: 1px dashed var(--line-strong); }
 .workflow-lane-track > i.run { background: var(--info); border: 1px solid var(--info); }
 /** A bar still running has no end yet, so its right edge stays open. */
-.workflow-lane-track > i.run.running { border-radius: 3px 0 0 3px; animation: pulse 1.6s steps(16) infinite; }
+.workflow-lane-track > i.run.running { border-radius: 3px 0 0 3px; }
 .workflow-lane-track > i.run.done { background: color-mix(in srgb, var(--success) 60%, transparent); border-color: var(--success); }
 .workflow-lane-track > i.run.error { background: repeating-linear-gradient(135deg, var(--danger-surface) 0 3px, var(--danger-line) 3px 5px); border-color: var(--danger); }
 .workflow-lane-track > i.run.stopped { background: var(--control); border-color: var(--line-strong); }

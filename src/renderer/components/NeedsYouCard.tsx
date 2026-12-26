@@ -20,6 +20,7 @@ import { Button, IconButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Checkbox, Select, TextField } from "../ui/Field";
 import "../ui/glass.css";
+import { WorkingMark } from "./WorkingMark";
 import "./coordination.css";
 
 /**
@@ -264,7 +265,7 @@ function SuggestionRow({ taskId, threadModel, view }: { taskId: string; threadMo
         />
       </span>}
       {starting
-        ? <span className="suggestion-start task-spinner" role="status" aria-label={`Starting ${proposal.title}`} />
+        ? <WorkingMark className="suggestion-start task-spinner" role="status" aria-label={`Starting ${proposal.title}`} />
         : <CommandIconButton variant="inverse" round className="suggestion-start" data-action="start" label={`Start ${proposal.title}`} tip="Start" command={{ type: "proposal.start", taskId, proposalId: proposal.id }}><Play size={12} fill="currentColor" aria-hidden="true" /></CommandIconButton>}
     </li>
   );

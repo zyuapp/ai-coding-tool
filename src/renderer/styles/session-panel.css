@@ -205,7 +205,8 @@ button.coordination-pull-request-thread { margin-block: -2px; padding-block: 2px
 .agent-orb.idle { background: var(--glass-sheen), var(--control); color: var(--quiet-strong); }
 .agent-orb.completed { background: var(--glass-sheen), var(--success-surface); color: var(--success); }
 .agent-orb.failed, .agent-orb.stopped { background: var(--glass-sheen), var(--danger-chip); color: var(--danger); }
-.agent-working-icon { color: var(--info); animation: pulse 1.4s steps(14) infinite; }
+.agent-working-icon { color: var(--info); }
+.working-icon[data-dim] { opacity: 0.5; }
 .session-back { align-self: flex-start; margin: 14px 14px 0; }
 .agent-detail-heading { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 14px 22px 20px; }
 .agent-detail-heading h2 { margin: 1px 0 8px; color: var(--ink-soft); font-size: var(--text-control); font-weight: 580; line-height: 1.35; }

@@ -140,7 +140,7 @@ pre {
   position: absolute;
   inset: 0;
   background: conic-gradient(from 0deg, transparent 20%, var(--accent-text) 78%, transparent);
-  animation: spin 1.5s steps(30) infinite;
+  transform: rotate(calc(var(--notch, 0) * 45deg));
 }
 :is(.run-bead, .task-spinner)::after {
   content: "";
@@ -150,7 +150,7 @@ pre {
   background: radial-gradient(circle at 34% 26%, rgb(255 255 255 / 0.75), transparent 34%), radial-gradient(circle at 50% 50%, transparent 36%, rgb(0 0 0 / 0.22) 100%);
 }
 .run-bead.held { background: rgb(from var(--warning) r g b / 0.2); box-shadow: var(--glass-rim); }
-.run-bead.held::before { background: radial-gradient(circle at 62% 74%, var(--warning), rgb(from var(--warning) r g b / 0.35) 72%); animation: none; }
+.run-bead.held::before { background: radial-gradient(circle at 62% 74%, var(--warning), rgb(from var(--warning) r g b / 0.35) 72%); }
 .thinking-elapsed { color: var(--quiet-strong); font-variant-numeric: tabular-nums; }
 /* Stopping a run reads the same here as on a workflow or subagent. */
 /** A band of brighter ink travels across the letters, so a wait reads as motion in the word itself. */

@@ -9,6 +9,7 @@ import { SearchField } from "../ui/Field";
 import { Kbd } from "../ui/Kbd";
 import "../ui/glass.css";
 import { ThreadEngineIcon } from "./ThreadEngineIcon";
+import { WorkingMark } from "./WorkingMark";
 
 /** What the panel asks of the workspace, which is every command it can send. */
 type ThreadJumpActions = {
@@ -96,7 +97,7 @@ export function ThreadJump({ jump, actions }: ThreadJumpProps) {
                     ? <ThreadEngineIcon engine={option.engine} className="thread-jump-engine" size={14} />
                     : <Settings className="thread-jump-engine" size={14} role="img" aria-label="Setting" />}
                   <span className="thread-jump-title">{option.title}</span>
-                  {option.kind === "thread" && option.running && <span className="task-spinner" role="img" aria-label="Working" />}
+                  {option.kind === "thread" && option.running && <WorkingMark role="img" aria-label="Working" />}
                   {option.kind === "thread" && option.namedPullRequest !== null && <span className="thread-jump-pull-request">#{option.namedPullRequest}</span>}
                   {option.kind === "thread"
                     ? option.project && <span className="thread-jump-project">{option.project}</span>

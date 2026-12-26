@@ -29,6 +29,7 @@ import { Meter } from "../ui/Meter";
 import "../ui/glass.css";
 import "./coordination.css";
 import { SweepBand } from "./SweepBand";
+import { WorkingMark } from "./WorkingMark";
 
 const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
   approval: "Needs approval",
@@ -48,7 +49,7 @@ const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
 /** A thread working as a computer out of reach last said spins no more, since nothing says it still is. */
 export function CoordinationStatusMark({ status, lastHeard = false }: { status: CoordinatedThreadStatus; lastHeard?: boolean }) {
   return status === "working" && !lastHeard
-    ? <span className="task-spinner" aria-hidden="true" />
+    ? <WorkingMark aria-hidden="true" />
     : <span className={`coordination-dot ${status}`} aria-hidden="true" />;
 }
 
@@ -580,7 +581,7 @@ const ThreadCard = memo(function ThreadCard({ view, worktree, onSelect }: {
           <strong>{thread.title}</strong>
           <ThreadMarks thread={thread} host={host} worktree={worktree} />
         </span>
-        <small id={lineId} className={status === "working" && !lastHeard ? "text-sweep" : undefined} title={line}>{line}{status === "working" && !lastHeard && <SweepBand>{line}</SweepBand>}</small>
+        <small id={lineId} title={line}>{line}</small>
         {pullRequest && Icon && (
           <span id={pullRequestId} className="coordination-card-pull-request raised" data-state={pullRequest.state} title={pullRequestText ?? undefined}>
             <Icon size={12} aria-hidden="true" />
