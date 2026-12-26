@@ -7,7 +7,7 @@ import type { AgentEffort } from "../../domain/run";
 import { worktreeHue, worktreeName, type Worktree } from "../../domain/worktree";
 import type { PullRequestState } from "../../domain/pull-request";
 import type { Thread } from "../../domain/thread";
-import { canResolve, pullRequestLine, type CoordinatedThreadStatus } from "../../application/coordinated-thread-status";
+import { canResolve, coordinationStatusLine, pullRequestLine, type CoordinatedThreadStatus } from "../../application/coordinated-thread-status";
 import { overviewGroups, type CoordinationUsage, type CoordinatedThreadView, type CoordinationView, type CoordinatorMemoryView } from "../../application/coordination-view";
 import type { ThreadHost } from "../../application/computers";
 import type { MemberWorktree } from "../../application/member-worktrees";
@@ -31,31 +31,11 @@ import "./coordination.css";
 import { SweepBand } from "./SweepBand";
 import { WorkingMark } from "./WorkingMark";
 
-const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
-  approval: "Needs approval",
-  asking: "Needs you",
-  screening: "With coordinator",
-  working: "Working",
-  resolved: "Resolved",
-  blocked: "Blocked",
-  failed: "Failed",
-  "needs-work": "Needs work",
-  review: "Ready for review",
-  monitoring: "Monitoring",
-  done: "Done",
-  idle: "Idle",
-};
-
 /** A thread working as a computer out of reach last said spins no more, since nothing says it still is. */
 export function CoordinationStatusMark({ status, lastHeard = false }: { status: CoordinatedThreadStatus; lastHeard?: boolean }) {
   return status === "working" && !lastHeard
     ? <WorkingMark aria-hidden="true" />
     : <span className={`coordination-dot ${status}`} aria-hidden="true" />;
-}
-
-export function coordinationStatusLine(status: CoordinatedThreadStatus, summary: string | null, lastHeard = false) {
-  const label = lastHeard ? `${STATUS_LABELS[status]} when last heard` : STATUS_LABELS[status];
-  return summary ? `${label} · ${summary}` : label;
 }
 
 /** How many threads a group shows before it asks to show the rest. */

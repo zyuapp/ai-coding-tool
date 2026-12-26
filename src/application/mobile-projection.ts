@@ -9,7 +9,7 @@ import { themeFor, themeOrDefault } from "../domain/theme.js";
 import { worktreeName } from "../domain/worktree.js";
 import { orderThreads } from "./thread-order.js";
 import { worktreeChoices } from "./worktree-choices.js";
-import { coordinationMembers, coordinatorRoster, memberActivity, ownCoordinationSections, rowHeadline, waitingLine } from "./coordination.js";
+import { coordinationMembers, coordinatorRoster, ownCoordinationSections, rowHeadline, waitingLine } from "./coordination.js";
 import { computerOfThread } from "./computers.js";
 import { selectedComputer, type PairedComputer } from "./state/computers.js";
 import { isUsersOwn } from "../domain/message-origin.js";
@@ -18,7 +18,7 @@ import { NEW_THREAD_DRAFT } from "./state/composer.js";
 import { attachmentSendFor } from "./composer-attachments.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
 import { describeToolCall } from "../domain/tool-call.js";
-import { coordinatedThreadIds, deliveryLabel, isCoordinator } from "../domain/coordination.js";
+import { coordinatedThreadIds, isCoordinator } from "../domain/coordination.js";
 import type { CoordinationDecisionView, ProposalView } from "./coordination-view.js";
 import { ARCHIVE_RETENTION_MS } from "../domain/thread-retention.js";
 import type { ConversationMessage } from "../domain/conversation.js";
@@ -33,6 +33,7 @@ import { orderSubagents, POLICIES, processLabel, subagentLine, type BackgroundPr
 import { workflowLabel, type Workflow } from "../domain/workflow.js";
 import { THREAD_ROLES } from "../domain/thread-role.js";
 import { ownUpkeep } from "./computer-updates.js";
+import { projectBrief, projectCoordination, projectMembers, projectPlace } from "./mobile-coordination.js";
 import { projectBeside, projectDock } from "./mobile-dock.js";
 import { projectSession } from "./mobile-session.js";
 import { isPhoneCommand } from "../contracts/workspace-view-input.js";
@@ -51,7 +52,6 @@ import type {
   MobileEngines,
   MobileListPatch,
   MobileLocation,
-  MobileMember,
   MobileMessage,
   MobileRunStatus,
   MobileThreadHistory,
@@ -220,6 +220,7 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
       attention: summary.pinned !== true && Boolean(roster?.dismissable),
       ...(members.has(summary.id) ? {} : { pinned: summary.pinned === true }),
       ...(thread?.snoozedUntil !== undefined ? { snoozedUntil: thread.snoozedUntil } : {}),
+      ...(isCoordinator(thread) ? { coordinator: true as const } : {}),
     };
     entries.get(key)?.push(entry) ?? entries.set(key, [entry]);
     entriesById.set(entry.id, entry);
@@ -450,7 +451,9 @@ function projectMobileThread(state: WorkspaceState, view: ReturnType<typeof deri
     changes: changesOf(view),
     reviewable: !elsewhere && threadWorkspaceId(state, thread) !== undefined,
     branchRange: diff.range.kind === "branches" ? diff.range : diff.branchRange ?? DEFAULT_BRANCH_RANGE,
-    members: isCoordinator(thread) ? projectMembers(state, thread.id, view) : NO_MEMBERS,
+    members: projectMembers(state, view.coordination),
+    coordination: projectCoordination(thread, view.coordination, view.memberWorktrees),
+    place: projectPlace(view.coordination),
     role: thread.role ?? null,
     background: projectBackground(view.workflows, view.backgroundProcesses, view.subagents),
     decisions: projectDecisions(thread, view.coordination.decisions),
@@ -520,7 +523,7 @@ function projectSuggestion({ proposal, starting, elsewhere }: ProposalView): Mob
   return {
     id: proposal.id,
     title: proposal.title,
-    ...(proposal.brief ? { brief: { intent: proposal.brief.intent, doneWhen: proposal.brief.doneWhen, delivers: deliveryLabel(proposal.brief.delivers) } } : {}),
+    ...(proposal.brief ? { brief: projectBrief(proposal.brief) } : {}),
     prompt: clipText(proposal.prompt, MOBILE_SUGGESTION_PROMPT_LIMIT),
     ...(starting ? { starting: true as const } : {}),
     ...(proposal.error && !starting ? { error: proposal.error } : {}),
@@ -573,7 +576,6 @@ function projectBackground(workflows: Workflow[], processes: BackgroundProcess[]
   return items;
 }
 
-const NO_MEMBERS: MobileMember[] = [];
 
 const toolCalls = new WeakMap<ConversationMessage, MobileToolCall>();
 
@@ -651,15 +653,6 @@ export function mobileThreadHistory(state: WorkspaceState, taskId: string, befor
   const transcript = thread && threadTranscript(state, thread.id, MOBILE_HISTORY_PAGE, MOBILE_MESSAGE_TEXT_LIMIT, before);
   if (!thread || !transcript) return null;
   return { start: transcript.omitted, messages: withDetails(thread, transcript.messages, transcript.omitted) };
-}
-
-/** The threads working under a coordinator, here and on paired computers, as its desktop roster lists them. */
-function projectMembers(state: WorkspaceState, leadId: string, view: ReturnType<typeof deriveView>): MobileMember[] {
-  return coordinationMembers(state, leadId).map((member) => {
-    const { working, blocked } = memberActivity(member, { working: view.runningThreadIds, blocked: view.blockedThreadIds, monitoring: view.monitoringThreadIds });
-    const status: MobileMember["status"] = blocked.has(member.thread.id) ? "awaiting-approval" : working.has(member.thread.id) ? "running" : "idle";
-    return { id: member.thread.id, title: member.thread.title || "Untitled thread", status, ...(member.computer ? { computer: member.computer.name, online: member.computer.status === "connected" } : {}) };
-  });
 }
 
 function approvalDetail(input: Record<string, unknown>): string {
@@ -745,7 +738,7 @@ function diffMobileThread(previous: MobileThreadView | null, next: MobileThreadV
  */
 const MOVING_KEYS = [
   "loading", "title", "projectId", "projectName", "worktreeId", "omitted", "status", "question", "approval",
-  "queued", "settings", "location", "worktrees", "canMove", "changes", "reviewable", "branchRange", "members", "role", "background", "decisions", "suggestions", "requests", "site", "memoryStop", "limit", "computer", "stoppable",
+  "queued", "settings", "location", "worktrees", "canMove", "changes", "reviewable", "branchRange", "members", "coordination", "place", "role", "background", "decisions", "suggestions", "requests", "site", "memoryStop", "limit", "computer", "stoppable",
   "activity", "context", "offers", "goal", "pullRequest", "automation", "dock", "beside",
 ] as const satisfies ReadonlyArray<keyof Omit<MobileThreadView, "id" | "messages" | "streamingTail">>;
 

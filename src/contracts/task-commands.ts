@@ -1,6 +1,6 @@
 import { isSnoozeHours, type SnoozeHours } from "../domain/thread-snooze.js";
 import { isThreadRole, type ThreadRole } from "../domain/thread-role.js";
-import { isNextStep, isThreadBrief, MAX_ANSWER, MAX_MEMORY_PROMPT, MAX_PROPOSAL_PROJECT, MAX_PROPOSAL_TITLE, MAX_PROPOSALS, type NextStep, type RemoteLead, type ThreadBrief } from "../domain/coordination.js";
+import { isNextStep, isThreadBrief, MAX_ANSWER, MAX_MEMORY_NOTE, MAX_MEMORY_PROMPT, MAX_PROPOSAL_PROJECT, MAX_PROPOSAL_TITLE, MAX_PROPOSALS, MAX_PURPOSE, type NextStep, type RemoteLead, type ThreadBrief } from "../domain/coordination.js";
 import { isAgentEffort, isAgentEngine, isModelId, type AgentEngine, type AgentModel } from "../domain/agent-engine.js";
 import { EXECUTION_POLICIES, isExecutionPolicy, type AgentEffort, type ExecutionPolicy } from "../domain/run.js";
 import { MAX_ATTACHMENT_ENCODED_BYTES, type Annotation, type AttachedFile, type OutgoingAttachment, type OutgoingFile, type RunAttachment } from "../domain/conversation.js";
@@ -279,6 +279,23 @@ const namesProposals: phone.PhoneRule = (command) => phone.isString(command.task
 const startsProposal: phone.PhoneRule = (command) => namesProposals(command)
   && (command.place === undefined || (command.proposalId !== undefined && phone.isRecord(command.place) && phone.isString(command.place.project, MAX_PROPOSAL_PROJECT) && typeof command.place.worktree === "boolean"));
 
+const joins: phone.PhoneRule = (command) => phone.namesThread(command) && (command.coordinatorId === null || phone.isString(command.coordinatorId));
+
+const setsThreadModel: phone.PhoneRule = (command) => phone.namesThread(command) && (command.engine === undefined || isAgentEngine(command.engine)) && isModelId(command.model)
+  && (command.effort === undefined || isAgentEffort(command.effort));
+
+const mutes: phone.PhoneRule = (command) => phone.namesThread(command) && typeof command.muted === "boolean";
+
+const setsPurpose: phone.PhoneRule = (command) => phone.namesThread(command) && (command.purpose === null || phone.isBlankable(command.purpose, MAX_PURPOSE));
+
+const addsNote: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.text, MAX_MEMORY_NOTE);
+
+const namesNote: phone.PhoneRule = (command) => phone.namesThread(command) && phone.isString(command.noteId);
+
+const editsNote: phone.PhoneRule = (command) => namesNote(command) && phone.isString(command.text, MAX_MEMORY_NOTE);
+
+const takesStep: phone.PhoneRule = (command) => phone.namesThread(command) && isNextStep(command.step);
+
 const pins: phone.PhoneRule = (command) => phone.isString(command.taskId) && typeof command.pinned === "boolean";
 
 const snoozes: phone.PhoneRule = (command) => phone.isString(command.taskId) && isSnoozeHours(command.hours);
@@ -333,19 +350,19 @@ export const taskCommands = {
   "task.clear-archive": { fields: {}, at: "thread" },
   "task.rename": { fields: { taskId: text, title: text }, at: "thread", phone: renames },
   "task.set-role": { fields: { taskId: optionalText, role: nullable(isThreadRole), sender: optional(remoteSender) }, at: "thread", agent: givesRole, phone: setsRole },
-  "task.set-coordinator": { fields: { taskId: text, coordinatorId: nullableText }, at: "thread" },
+  "task.set-coordinator": { fields: { taskId: text, coordinatorId: nullableText }, at: "thread", phone: joins },
   "task.set-lead-away": { fields: { taskId: text, away: boolean }, at: "thread" },
-  "task.resolve": { fields: { taskId: text }, at: "thread" },
-  "task.reopen": { fields: { taskId: text }, at: "thread" },
+  "task.resolve": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
+  "task.reopen": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   "decision.answer": { fields: { taskId: text, decisionId: text, answer: text, from: optionalText, sender: optional(remoteSender) }, at: "thread", phone: answersDecision },
-  "coordination.set-thread-model": { fields: { taskId: text, engine: optional(isAgentEngine), model: isModelId, effort: optional(isAgentEffort) }, at: "thread" },
-  "coordination.set-muted": { fields: { taskId: text, muted: boolean }, at: "thread" },
+  "coordination.set-thread-model": { fields: { taskId: text, engine: optional(isAgentEngine), model: isModelId, effort: optional(isAgentEffort) }, at: "thread", phone: setsThreadModel },
+  "coordination.set-muted": { fields: { taskId: text, muted: boolean }, at: "thread", phone: mutes },
   "coordination.stop-all": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
-  "memory.set-purpose": { fields: { taskId: text, purpose: nullableText }, at: "thread" },
-  "memory.add": { fields: { taskId: text, text }, at: "thread" },
-  "memory.edit": { fields: { taskId: text, noteId: text, text }, at: "thread" },
-  "memory.forget": { fields: { taskId: text, noteId: text }, at: "thread" },
-  "coordination.next-step": { fields: { taskId: text, step: isNextStep }, at: "thread" },
+  "memory.set-purpose": { fields: { taskId: text, purpose: nullableText }, at: "thread", phone: setsPurpose },
+  "memory.add": { fields: { taskId: text, text }, at: "thread", phone: addsNote },
+  "memory.edit": { fields: { taskId: text, noteId: text, text }, at: "thread", phone: editsNote },
+  "memory.forget": { fields: { taskId: text, noteId: text }, at: "thread", phone: namesNote },
+  "coordination.next-step": { fields: { taskId: text, step: isNextStep }, at: "thread", phone: takesStep },
   "proposal.start": { fields: { taskId: text, proposalId: optionalText, proposalIds: optional(proposalIds), place: optional(proposalPlace) }, at: "thread", phone: startsProposal },
   "proposal.dismiss": { fields: { taskId: text, proposalId: optionalText, proposalIds: optional(proposalIds) }, at: "thread", phone: namesProposals },
   "task.dismiss": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: phone.namesThread },

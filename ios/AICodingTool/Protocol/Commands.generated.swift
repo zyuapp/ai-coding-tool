@@ -26,18 +26,26 @@ extension PhoneCommand {
         case browserGo = "browser.go"
         case browserOpen = "browser.open"
         case browserReload = "browser.reload"
+        case coordinationNextStep = "coordination.next-step"
+        case coordinationSetMuted = "coordination.set-muted"
+        case coordinationSetThreadModel = "coordination.set-thread-model"
         case coordinationStopAll = "coordination.stop-all"
         case decisionAnswer = "decision.answer"
         case engineRead = "engine.read"
         case engineUpdate = "engine.update"
         case limitCancel = "limit.cancel"
         case limitResume = "limit.resume"
+        case memoryAdd = "memory.add"
+        case memoryEdit = "memory.edit"
+        case memoryForget = "memory.forget"
+        case memorySetPurpose = "memory.set-purpose"
         case pasteAdd = "paste.add"
         case pasteRecall = "paste.recall"
         case pasteRemove = "paste.remove"
         case projectAdd = "project.add"
         case proposalDismiss = "proposal.dismiss"
         case proposalStart = "proposal.start"
+        case pullRequestReadMembers = "pull-request.read-members"
         case questionAnswer = "question.answer"
         case questionDismiss = "question.dismiss"
         case resourceResume = "resource.resume"
@@ -60,9 +68,12 @@ extension PhoneCommand {
         case taskMoveWorktree = "task.move-worktree"
         case taskNew = "task.new"
         case taskRename = "task.rename"
+        case taskReopen = "task.reopen"
+        case taskResolve = "task.resolve"
         case taskRestore = "task.restore"
         case taskSelect = "task.select"
         case taskSend = "task.send"
+        case taskSetCoordinator = "task.set-coordinator"
         case taskSetEffort = "task.set-effort"
         case taskSetFastMode = "task.set-fast-mode"
         case taskSetModel = "task.set-model"
@@ -82,6 +93,7 @@ extension PhoneCommand {
         case usageRead = "usage.read"
         case viewSetAppendedSkill = "view.set-appended-skill"
         case viewSetPrompt = "view.set-prompt"
+        case worktreeDelete = "worktree.delete"
     }
 
     static func annotationAdd(taskId: String? = nil, quote: String, note: String? = nil, anchor: AnnotationAnchor? = nil) -> PhoneCommand { PhoneCommand(.annotationAdd, ["taskId": taskId.map { JSONValue.string($0) }, "quote": JSONValue.string(quote), "note": note.map { JSONValue.string($0) }, "anchor": anchor.map { $0.json }]) }
@@ -102,18 +114,26 @@ extension PhoneCommand {
     static func browserGo(taskId: String? = nil, tabId: String? = nil, delta: Int, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.browserGo, ["taskId": taskId.map { JSONValue.string($0) }, "tabId": tabId.map { JSONValue.string($0) }, "delta": JSONValue.number(Double(delta)), "byUser": byUser.map { JSONValue.bool($0) }]) }
     static func browserOpen(taskId: String? = nil, url: String, tabId: String? = nil, newTab: Bool? = nil, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.browserOpen, ["taskId": taskId.map { JSONValue.string($0) }, "url": JSONValue.string(url), "tabId": tabId.map { JSONValue.string($0) }, "newTab": newTab.map { JSONValue.bool($0) }, "byUser": byUser.map { JSONValue.bool($0) }]) }
     static func browserReload(taskId: String? = nil, tabId: String? = nil, byUser: Bool? = nil) -> PhoneCommand { PhoneCommand(.browserReload, ["taskId": taskId.map { JSONValue.string($0) }, "tabId": tabId.map { JSONValue.string($0) }, "byUser": byUser.map { JSONValue.bool($0) }]) }
+    static func coordinationNextStep(taskId: String, step: String) -> PhoneCommand { PhoneCommand(.coordinationNextStep, ["taskId": JSONValue.string(taskId), "step": JSONValue.string(step)]) }
+    static func coordinationSetMuted(taskId: String, muted: Bool) -> PhoneCommand { PhoneCommand(.coordinationSetMuted, ["taskId": JSONValue.string(taskId), "muted": JSONValue.bool(muted)]) }
+    static func coordinationSetThreadModel(taskId: String, engine: String? = nil, model: String, effort: String? = nil) -> PhoneCommand { PhoneCommand(.coordinationSetThreadModel, ["taskId": JSONValue.string(taskId), "engine": engine.map { JSONValue.string($0) }, "model": JSONValue.string(model), "effort": effort.map { JSONValue.string($0) }]) }
     static func coordinationStopAll(taskId: String) -> PhoneCommand { PhoneCommand(.coordinationStopAll, ["taskId": JSONValue.string(taskId)]) }
     static func decisionAnswer(taskId: String, decisionId: String, answer: String) -> PhoneCommand { PhoneCommand(.decisionAnswer, ["taskId": JSONValue.string(taskId), "decisionId": JSONValue.string(decisionId), "answer": JSONValue.string(answer)]) }
     static func engineRead(refresh: Bool? = nil) -> PhoneCommand { PhoneCommand(.engineRead, ["refresh": refresh.map { JSONValue.bool($0) }]) }
     static func engineUpdate(engine: String) -> PhoneCommand { PhoneCommand(.engineUpdate, ["engine": JSONValue.string(engine)]) }
     static func limitCancel(taskId: String) -> PhoneCommand { PhoneCommand(.limitCancel, ["taskId": JSONValue.string(taskId)]) }
     static func limitResume(taskId: String) -> PhoneCommand { PhoneCommand(.limitResume, ["taskId": JSONValue.string(taskId)]) }
+    static func memoryAdd(taskId: String, text: String) -> PhoneCommand { PhoneCommand(.memoryAdd, ["taskId": JSONValue.string(taskId), "text": JSONValue.string(text)]) }
+    static func memoryEdit(taskId: String, noteId: String, text: String) -> PhoneCommand { PhoneCommand(.memoryEdit, ["taskId": JSONValue.string(taskId), "noteId": JSONValue.string(noteId), "text": JSONValue.string(text)]) }
+    static func memoryForget(taskId: String, noteId: String) -> PhoneCommand { PhoneCommand(.memoryForget, ["taskId": JSONValue.string(taskId), "noteId": JSONValue.string(noteId)]) }
+    static func memorySetPurpose(taskId: String, purpose: String?) -> PhoneCommand { PhoneCommand(.memorySetPurpose, ["taskId": JSONValue.string(taskId), "purpose": purpose.map { JSONValue.string($0) } ?? .null]) }
     static func pasteAdd(taskId: String? = nil, text: String) -> PhoneCommand { PhoneCommand(.pasteAdd, ["taskId": taskId.map { JSONValue.string($0) }, "text": JSONValue.string(text)]) }
     static func pasteRecall(taskId: String? = nil, pastes: [PastedText]) -> PhoneCommand { PhoneCommand(.pasteRecall, ["taskId": taskId.map { JSONValue.string($0) }, "pastes": JSONValue.array(pastes.map { $0.json })]) }
     static func pasteRemove(taskId: String? = nil, pasteId: String) -> PhoneCommand { PhoneCommand(.pasteRemove, ["taskId": taskId.map { JSONValue.string($0) }, "pasteId": JSONValue.string(pasteId)]) }
     static func projectAdd(root: String, start: Bool = false) -> PhoneCommand { PhoneCommand(.projectAdd, ["root": JSONValue.string(root), "start": start ? .bool(true) : nil]) }
     static func proposalDismiss(taskId: String, proposalId: String? = nil, proposalIds: [String]? = nil) -> PhoneCommand { PhoneCommand(.proposalDismiss, ["taskId": JSONValue.string(taskId), "proposalId": proposalId.map { JSONValue.string($0) }, "proposalIds": proposalIds.map { JSONValue.array($0.map { JSONValue.string($0) }) }]) }
     static func proposalStart(taskId: String, proposalId: String? = nil, proposalIds: [String]? = nil, place: StartPlace? = nil) -> PhoneCommand { PhoneCommand(.proposalStart, ["taskId": JSONValue.string(taskId), "proposalId": proposalId.map { JSONValue.string($0) }, "proposalIds": proposalIds.map { JSONValue.array($0.map { JSONValue.string($0) }) }, "place": place.map { $0.json }]) }
+    static func pullRequestReadMembers(taskId: String? = nil) -> PhoneCommand { PhoneCommand(.pullRequestReadMembers, ["taskId": taskId.map { JSONValue.string($0) }]) }
     static func questionAnswer(taskId: String, runId: String, requestId: String, questionId: String, text: String? = nil) -> PhoneCommand { PhoneCommand(.questionAnswer, ["taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "requestId": JSONValue.string(requestId), "questionId": JSONValue.string(questionId), "text": text.map { JSONValue.string($0) }]) }
     static func questionDismiss(taskId: String, runId: String, requestId: String, questionId: String) -> PhoneCommand { PhoneCommand(.questionDismiss, ["taskId": JSONValue.string(taskId), "runId": JSONValue.string(runId), "requestId": JSONValue.string(requestId), "questionId": JSONValue.string(questionId)]) }
     static func resourceResume(taskId: String) -> PhoneCommand { PhoneCommand(.resourceResume, ["taskId": JSONValue.string(taskId)]) }
@@ -136,9 +156,12 @@ extension PhoneCommand {
     static func taskMoveWorktree(taskId: String? = nil, destination: WorktreeDestination) -> PhoneCommand { PhoneCommand(.taskMoveWorktree, ["taskId": taskId.map { JSONValue.string($0) }, "destination": destination.json]) }
     static func taskNew(projectId: String? = nil, worktreeId: String? = nil) -> PhoneCommand { PhoneCommand(.taskNew, ["projectId": projectId.map { JSONValue.string($0) }, "worktreeId": worktreeId.map { JSONValue.string($0) }]) }
     static func taskRename(taskId: String, title: String) -> PhoneCommand { PhoneCommand(.taskRename, ["taskId": JSONValue.string(taskId), "title": JSONValue.string(title)]) }
+    static func taskReopen(taskId: String) -> PhoneCommand { PhoneCommand(.taskReopen, ["taskId": JSONValue.string(taskId)]) }
+    static func taskResolve(taskId: String) -> PhoneCommand { PhoneCommand(.taskResolve, ["taskId": JSONValue.string(taskId)]) }
     static func taskRestore(taskId: String) -> PhoneCommand { PhoneCommand(.taskRestore, ["taskId": JSONValue.string(taskId)]) }
     static func taskSelect(taskId: String) -> PhoneCommand { PhoneCommand(.taskSelect, ["taskId": JSONValue.string(taskId)]) }
     static func taskSend(taskId: String? = nil, project: String? = nil, text: String? = nil, steer: Bool? = nil, worktree: Bool? = nil, worktreeId: String? = nil) -> PhoneCommand { PhoneCommand(.taskSend, ["taskId": taskId.map { JSONValue.string($0) }, "project": project.map { JSONValue.string($0) }, "text": text.map { JSONValue.string($0) }, "steer": steer.map { JSONValue.bool($0) }, "worktree": worktree.map { JSONValue.bool($0) }, "worktreeId": worktreeId.map { JSONValue.string($0) }]) }
+    static func taskSetCoordinator(taskId: String, coordinatorId: String?) -> PhoneCommand { PhoneCommand(.taskSetCoordinator, ["taskId": JSONValue.string(taskId), "coordinatorId": coordinatorId.map { JSONValue.string($0) } ?? .null]) }
     static func taskSetEffort(taskId: String? = nil, engine: String, effort: String) -> PhoneCommand { PhoneCommand(.taskSetEffort, ["taskId": taskId.map { JSONValue.string($0) }, "engine": JSONValue.string(engine), "effort": JSONValue.string(effort)]) }
     static func taskSetFastMode(taskId: String? = nil, fastMode: Bool) -> PhoneCommand { PhoneCommand(.taskSetFastMode, ["taskId": taskId.map { JSONValue.string($0) }, "fastMode": JSONValue.bool(fastMode)]) }
     static func taskSetModel(taskId: String? = nil, engine: String, model: String? = nil) -> PhoneCommand { PhoneCommand(.taskSetModel, ["taskId": taskId.map { JSONValue.string($0) }, "engine": JSONValue.string(engine), "model": model.map { JSONValue.string($0) }]) }
@@ -158,4 +181,5 @@ extension PhoneCommand {
     static func usageRead() -> PhoneCommand { PhoneCommand(.usageRead) }
     static func viewSetAppendedSkill(engine: String, name: String, on: Bool) -> PhoneCommand { PhoneCommand(.viewSetAppendedSkill, ["engine": JSONValue.string(engine), "name": JSONValue.string(name), "on": JSONValue.bool(on)]) }
     static func viewSetPrompt(taskId: String? = nil, prompt: String) -> PhoneCommand { PhoneCommand(.viewSetPrompt, ["taskId": taskId.map { JSONValue.string($0) }, "prompt": JSONValue.string(prompt)]) }
+    static func worktreeDelete(worktreeId: String? = nil) -> PhoneCommand { PhoneCommand(.worktreeDelete, ["worktreeId": worktreeId.map { JSONValue.string($0) }]) }
 }

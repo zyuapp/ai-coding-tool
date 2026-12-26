@@ -87,6 +87,8 @@ final class PhoneModel {
     /// Commands only wait on the line while it is down; on a live one they are simply on their way.
     var waiting: Int { live ? 0 : state.outbox.count }
     var catalog: EngineCatalog { EngineCatalog(vocabulary: state.vocabulary, engines: view.engines) }
+    /// The coordinators the list holds, each of which can take a thread under it.
+    var coordinators: [MobileThreadEntry] { view.groups.flatMap { $0.threads.filter { $0.coordinator == true } } }
     var notice: String? { state.notice ?? (view.error != state.dismissedError ? view.error : nil) }
     /// Whether holding Send can listen: the computer has its speech model and the line is up.
     var canDictate: Bool { live && view.dictation == true }
@@ -119,6 +121,8 @@ final class PhoneModel {
         thread.activity = nil
         thread.goal = nil
         thread.members = nil
+        thread.coordination = nil
+        thread.place = nil
         thread.background = nil
         thread.dock = nil
         thread.queued = []

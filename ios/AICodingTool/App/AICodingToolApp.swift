@@ -13,6 +13,7 @@ struct AICodingToolApp: App {
                     if let link = PairingLink(url.absoluteString) { model.connection.pair(with: link) }
                 }
                 .onAppear { PushNotifications.shared.attach(model) }
+                .typesPlainly()
                 .onChange(of: model.live) { _, live in
                     if live { PushNotifications.shared.refresh(ask: true) }
                 }

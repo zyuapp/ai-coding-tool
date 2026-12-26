@@ -366,73 +366,6 @@ struct StartInSheet: View {
     }
 }
 
-
-/// The threads working under a coordinator. One on this computer opens to its conversation, read
-/// as the coordinator's tab shows it; one another computer holds is only listed.
-struct MembersSheet: View {
-    var model: PhoneModel
-    var members: [MobileMember]
-    var project: String?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.palette) private var palette
-    @State private var detent: PresentationDetent
-    private let fitted: PresentationDetent
-
-    init(model: PhoneModel, members: [MobileMember], project: String?) {
-        self.model = model
-        self.members = members
-        self.project = project
-        fitted = .height(CGFloat(100 + max(1, members.count) * 62))
-        _detent = State(initialValue: fitted)
-    }
-
-    var body: some View {
-        SheetFrame(title: "Coordinated Threads") {
-            List {
-                if members.isEmpty {
-                    Text("No threads yet. Ask it to start some.").foregroundStyle(palette.muted).listRowBackground(Color.clear)
-                }
-                ForEach(members) { member in
-                    if member.openable {
-                        NavigationLink {
-                            MemberTranscript(model: model, member: member) {
-                                dismiss()
-                                model.openThread(member.id, title: member.title, project: member.computer ?? project)
-                            }
-                                .onAppear { withAnimation(.glide) { detent = .large } }
-                        } label: {
-                            row(member)
-                        }
-                        .sheetRow()
-                    } else {
-                        row(member)
-                            .sheetRow()
-                            .accessibilityHint(member.online == false ? "\(member.computer ?? "Its computer") is offline" : "Open it on \(member.computer ?? "that computer")")
-                    }
-                }
-            }
-        } actions: {
-            SheetClose { dismiss() }
-        }
-        .presentationDetents([fitted, .large], selection: $detent)
-        .onChange(of: fitted) { _, next in
-            if detent != .large { detent = next }
-        }
-    }
-
-    private func row(_ member: MobileMember) -> some View {
-        HStack(spacing: 12) {
-            MemberMark(status: member.status).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(member.title).foregroundStyle(palette.ink).lineLimit(1)
-                Text([member.online == false ? "Offline" : Format.statusLabel(member.status) ?? "Idle", member.computer].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundStyle(member.status == "awaiting-approval" ? palette.accent : palette.muted)
-            }
-        }
-    }
-}
-
 /// One member's conversation, read from the computer and read again every few seconds while it is on screen.
 struct MemberTranscript: View {
     var model: PhoneModel
@@ -505,20 +438,6 @@ struct MemberTranscript: View {
                 }
                 try? await Task.sleep(for: .seconds(3))
             }
-        }
-    }
-}
-
-/// A member's state at a glance: a ring while it waits on the user, a spinner while it works.
-struct MemberMark: View {
-    var status: String
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        switch status {
-        case "awaiting-approval": StatusDot(kind: .needsYou)
-        case "running": RunningMark()
-        default: Circle().fill(palette.quiet).frame(width: 8, height: 8)
         }
     }
 }

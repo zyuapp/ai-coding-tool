@@ -13,6 +13,7 @@ import type { DiffPatchResult, DiffSummaryResult } from "./ipc.js";
 import type { ThreadRole } from "../domain/thread-role.js";
 import { isCount, isRecord, isString, MAX_PATH_LENGTH } from "./phone-commands.js";
 import { isPhoneCommand, type PhoneCommandType } from "./workspace-view-input.js";
+import type { MobileBrief, MobileCoordination, MobileMember, MobilePlace } from "./mobile-coordination.js";
 import { isMobilePanelQuery, type MobileAutomation, type MobileBeside, type MobileContext, type MobileDock, type MobileGoal, type MobileOffers, type MobilePanelQuery, type MobilePullRequest } from "./mobile-panels.js";
 
 /**
@@ -73,6 +74,8 @@ export type MobileThreadEntry = {
   snoozable?: true;
   /** When a snoozed thread comes back, which Unsnooze brings forward. Absent from older desktops. */
   snoozedUntil?: number;
+  /** Set on a coordinator, which `task.set-coordinator` moves a thread under. Absent from older desktops. */
+  coordinator?: true;
 };
 
 /**
@@ -120,13 +123,6 @@ export type MobileQuote = { quote: string; note: string };
 
 /** A tool call as a row reads it: its label, the argument that tells it from the next, and its family's glyph. */
 export type MobileToolCall = { family: ToolFamily; label: string; argument: string; sigil?: string; verb?: true };
-
-/**
- * A thread working under the open coordinator. One on another computer names it in `computer`, and
- * `online` says whether that computer's line is up, which is when the phone may open it. `online` is
- * absent from older desktops, which open no thread on another computer.
- */
-export type MobileMember = { id: string; title: string; status: MobileRunStatus; computer?: string; online?: boolean };
 
 /**
  * Work the open thread's session keeps going beside its conversation: a subagent, a shell or
@@ -184,9 +180,6 @@ export type MobileSiteRequest = { taskId: string; from?: string; approvalId: str
 
 /** The open thread stopped because its computer ran short of memory. `resource.resume` picks it up once `cleanup` is "complete". */
 export type MobileMemoryStop = { bytes: number; cleanup: "stopping" | "incomplete" | "complete" };
-
-/** What a coordinator handed a suggested thread, as its brief reads it. `delivers` is already a label. */
-export type MobileBrief = { intent: string; doneWhen: string; delivers: string };
 
 /**
  * Where a thread asked for on a paired computer would run: the folders there it can start in, the one
@@ -311,6 +304,10 @@ export type MobileThreadView = {
   reviewable: boolean;
   /** The threads working under it, when the open thread is a coordinator; empty otherwise. Absent from older desktops. */
   members?: MobileMember[];
+  /** Null on a thread that is no coordinator. Absent from older desktops. */
+  coordination?: MobileCoordination | null;
+  /** Null on a thread no coordinator handed anything. Absent from older desktops. */
+  place?: MobilePlace | null;
   /** The part it plays beside other threads, null for none. Absent from older desktops. */
   role?: ThreadRole | null;
   /** Its workflows, processes and subagents, live ones first, a hundred at most. Absent from older desktops. */

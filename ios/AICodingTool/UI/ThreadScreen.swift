@@ -10,7 +10,7 @@ struct ThreadScreen: View {
     @State private var stopping: StopAllAsk?
 
     enum ThreadSheet: String, Identifiable {
-        case location, rename, project, startIn, members, background, addProject, usage, branch, review, automation, startBranch
+        case location, rename, project, startIn, members, place, background, addProject, usage, branch, review, automation, startBranch
         var id: String { rawValue }
     }
 
@@ -70,12 +70,8 @@ struct ThreadScreen: View {
             .archiveConfirmation($archiving, restorable: model.view.archived != nil) { asked in
                 if model.view.thread?.id == asked.id { model.archive(asked.id, leaving: true) }
             }
-            .confirmationDialog(stopping.map { "Stop \($0.title) and every thread under it?" } ?? "", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }), titleVisibility: .visible, presenting: stopping) { asked in
-                Button("Stop All", role: .destructive) {
-                    if model.view.thread?.id == asked.id { model.send(.stopAll(asked.id)) }
-                }
-            } message: { _ in
-                Text("Every run, background task and usage-limit wait under it ends now.")
+            .stopAllConfirmation(stopping?.title ?? "", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })) { [stopping] in
+                if let stopping, model.view.thread?.id == stopping.id { model.send(.stopAll(stopping.id)) }
             }
             .onAppear { model.readUsage(within: 15 * 60) }
             .onChange(of: model.view.thread?.status) { was, now in
@@ -177,6 +173,13 @@ struct ThreadScreen: View {
                 Text(role.map { id in roles.first { $0.id == id }?.label ?? id.capitalized } ?? "None")
             }
             .pickerStyle(.menu)
+            if let coordination = thread.coordination {
+                Button { model.send(.coordinationSetMuted(taskId: thread.id, muted: !coordination.muted)) } label: {
+                    Label(coordination.muted ? "Unmute Notifications" : "Mute Notifications", systemImage: coordination.muted ? "bell" : "bell.slash")
+                }
+            } else {
+                MoveUnderMenu(model: model, threadId: thread.id, leadId: thread.place?.lead?.id, lead: thread.place?.lead?.title, elsewhere: thread.computer != nil)
+            }
         }
         Section {
             if role == "coordinator", let stoppable = thread.stoppable {
@@ -204,6 +207,8 @@ struct ThreadScreen: View {
                 }
                 if thread.settings.coordinating == true, let members = thread.members {
                     CoordinatorStrip(members: members) { sheet = .members }
+                } else if let place = thread.place {
+                    PlaceStrip(place: place) { sheet = .place }
                 }
                 if let background = thread.background, background.contains(where: \.live) {
                     BackgroundStrip(items: background) { sheet = .background }
@@ -348,7 +353,7 @@ struct ThreadScreen: View {
     /// Whether what a sheet acts on is still open: a thread's own sheets need the very thread they opened on, a draft's a draft.
     private func fits(_ sheet: ThreadSheet, was: String) -> Bool {
         switch sheet {
-        case .location, .rename, .members, .background, .branch, .review, .automation: model.view.thread?.id == was
+        case .location, .rename, .members, .place, .background, .branch, .review, .automation: model.view.thread?.id == was
         case .project, .startIn, .startBranch: model.view.draft != nil && model.view.thread == nil
         case .addProject, .usage: true
         }
@@ -376,7 +381,11 @@ struct ThreadScreen: View {
             UsageSheet(model: model, spends: Set(model.view.usage?.composer?.spends ?? []), thread: model.view.thread)
         case .members:
             if let thread = model.view.thread {
-                MembersSheet(model: model, members: thread.members ?? [], project: thread.projectName)
+                CoordinatorSheet(model: model, thread: thread)
+            }
+        case .place:
+            if let thread = model.view.thread, let place = thread.place {
+                PlaceSheet(place: place, onLead: place.lead?.id.map { id in { model.openThread(id, title: place.lead?.title ?? "", project: thread.projectName) } })
             }
         case .background:
             if let thread = model.view.thread {
@@ -700,39 +709,6 @@ private struct ApprovalPreviewView: View {
         .padding(.horizontal, Space.s)
         .padding(.vertical, 2)
         .background(added ? palette.diffAddSurface : palette.diffDeleteSurface)
-    }
-}
-
-/// A coordinator's threads at a glance, above its conversation: how many, and how many work or wait.
-private struct CoordinatorStrip: View {
-    var members: [MobileMember]
-    var onOpen: () -> Void
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        let working = members.filter { $0.status == "running" }.count
-        let waiting = members.filter { $0.status == "awaiting-approval" }.count
-        Button(action: onOpen) {
-            HStack(spacing: 10) {
-                GlyphDisc(symbol: "person.2.fill", size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(members.isEmpty ? "Coordinating" : "Coordinating \(members.count) \(members.count == 1 ? "thread" : "threads")")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.ink)
-                    (Text(waiting > 0 ? "\(waiting) \(waiting == 1 ? "needs" : "need") you" : "").foregroundStyle(palette.accent)
-                        + Text(waiting > 0 && working > 0 ? " · " : "").foregroundStyle(palette.muted)
-                        + Text(working > 0 ? "\(working) working" : members.isEmpty ? "No threads yet" : "").foregroundStyle(palette.muted))
-                        .font(.footnote)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(palette.quiet)
-            }
-            .strip()
-        }
-        .buttonStyle(.press)
-        .padding(.horizontal, Space.card)
-        .padding(.vertical, Space.xs)
-        .accessibilityHint("Shows the threads it coordinates")
     }
 }
 

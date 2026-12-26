@@ -10,6 +10,27 @@ import type { PullRequestAnswer, PullRequestChecks, PullRequestLink, PullRequest
 /** Where a thread under a coordinator stands, in the words its card shows. */
 export type CoordinatedThreadStatus = "approval" | "asking" | "screening" | "working" | "resolved" | "blocked" | "failed" | "needs-work" | "review" | "monitoring" | "done" | "idle";
 
+const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
+  approval: "Needs approval",
+  asking: "Needs you",
+  screening: "With coordinator",
+  working: "Working",
+  resolved: "Resolved",
+  blocked: "Blocked",
+  failed: "Failed",
+  "needs-work": "Needs work",
+  review: "Ready for review",
+  monitoring: "Monitoring",
+  done: "Done",
+  idle: "Idle",
+};
+
+/** Where a thread stands and what it last said of itself, in one line. */
+export function coordinationStatusLine(status: CoordinatedThreadStatus, summary: string | null, lastHeard = false): string {
+  const label = lastHeard ? `${STATUS_LABELS[status]} when last heard` : STATUS_LABELS[status];
+  return summary ? `${label} · ${summary}` : label;
+}
+
 /** A pull request that is a thread's own work, as last read: its state and title are known. */
 export type OwnPullRequest = PullRequestLink & Pick<PullRequestRef, "state" | "title">;
 

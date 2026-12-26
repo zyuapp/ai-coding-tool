@@ -266,6 +266,16 @@ test("a phone answers decisions and site requests, starts or turns down suggesti
     { type: "task.snooze", taskId: "t1", hours: 24 },
     { type: "task.unsnooze", taskId: "t1" },
     { type: "coordination.stop-all", taskId: "lead" },
+    { type: "coordination.set-muted", taskId: "lead", muted: true },
+    { type: "coordination.set-thread-model", taskId: "lead", engine: "claude", model: "claude-haiku-4-5", effort: "low" },
+    { type: "coordination.next-step", taskId: "t1", step: "fix-ci" },
+    { type: "memory.set-purpose", taskId: "lead", purpose: null },
+    { type: "memory.add", taskId: "lead", text: "Ship behind a flag" },
+    { type: "memory.edit", taskId: "lead", noteId: "n1", text: "Ship it" },
+    { type: "memory.forget", taskId: "lead", noteId: "n1" },
+    { type: "task.resolve", taskId: "t1" },
+    { type: "task.set-coordinator", taskId: "t1", coordinatorId: null },
+    { type: "worktree.delete", worktreeId: "w1" },
     { type: "task.edit-queued", taskId: "t1", messageId: "q1" },
   ];
   for (const command of allowed) assert.equal(isPhoneCommand(command), true, JSON.stringify(command));
@@ -282,6 +292,11 @@ test("a phone answers decisions and site requests, starts or turns down suggesti
     { type: "task.snooze", taskId: "t1", hours: 2 },
     { type: "task.unsnooze" },
     { type: "coordination.stop-all" },
+    { type: "coordination.next-step", taskId: "t1", step: "force-push" },
+    { type: "memory.add", taskId: "lead", text: "x".repeat(501) },
+    { type: "memory.set-purpose", taskId: "lead", purpose: "x".repeat(201) },
+    { type: "task.set-coordinator", taskId: "t1" },
+    { type: "worktree.delete", root: "/Users/me/code" },
     { type: "task.edit-queued", messageId: "q1" },
   ];
   for (const command of refused) assert.equal(isPhoneCommand(command), false, JSON.stringify(command));
@@ -356,8 +371,11 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "terminal.open": true, "terminal.close": true, "terminal.restart": true, "terminal.input": true, "terminal.resize": true,
     "browser.open": true, "browser.go": true, "browser.reload": true, "browser.close-tab": true, "browser.gesture": true,
     "simulator.open": true, "simulator.input": true, "side-chat.open": true, "side-chat.close": true,
+    "coordination.next-step": true, "coordination.set-muted": true, "coordination.set-thread-model": true, "pull-request.read-members": true,
+    "memory.set-purpose": true, "memory.add": true, "memory.edit": true, "memory.forget": true,
+    "task.resolve": true, "task.reopen": true, "task.set-coordinator": true, "worktree.delete": true,
   };
-  assert.equal(Object.keys(types).length, 74);
+  assert.equal(Object.keys(types).length, 86);
   for (const type of ["terminal.select", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "automation.notify"]) {
     assert.equal(isPhoneCommand({ type, taskId: "task-1" }), false, type);
   }

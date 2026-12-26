@@ -2,7 +2,6 @@ import { mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEdit
 import type { WorkspaceState } from "../application/workspace-state.js";
 import type { Thread } from "../domain/thread.js";
 import { reduce } from "../application/workspace-reducer.js";
-import { coordinatorOf } from "../domain/coordination.js";
 import { newestUnreadFinding } from "../domain/attention.js";
 import type { ThreadStart } from "../contracts/task-commands.js";
 import type { WorkspaceExecution } from "../application/workspace-execution.js";
@@ -410,11 +409,6 @@ function placeOf(command: Extract<AppCommand, { type: "task.send" }>): ThreadSta
   };
 }
 
-/** The thread a phone lands on when it asks for one: a side chat itself, or the coordinator a thread here works under. */
-function landing(state: WorkspaceState, taskId: string): string {
-  return coordinatorOf(state.threads, state.threads.find((thread) => thread.id === taskId))?.id ?? taskId;
-}
-
 /**
  * A phone opening a thread: it goes on that phone's screen alone, with its transcript loaded and what
  * it had to say read. One a paired computer holds opens only while that computer's line is up, as the window's does.
@@ -423,12 +417,11 @@ async function openThread(host: MobileBridgeHost, phone: PhoneView, taskId: stri
   const remote = remoteMemberHolder(host.state(), taskId);
   const reached = remote ? reduce(host.state(), { type: "task.select", taskId }).result : undefined;
   if (reached && !reached.ok) return reached;
-  const open = remote ? taskId : landing(host.state(), taskId);
-  phone.open = open;
+  phone.open = taskId;
   phone.moves += 1;
   if (!remote) {
-    await host.hydrate?.(open);
-    await host.dispatch({ type: "task.seen", taskId: open });
+    await host.hydrate?.(taskId);
+    await host.dispatch({ type: "task.seen", taskId });
   }
   return { ok: true };
 }

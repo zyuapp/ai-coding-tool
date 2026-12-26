@@ -78,6 +78,125 @@ enum DiffPatchResult: Decodable, Equatable, Sendable {
     }
 }
 
+/// A thread working under the open coordinator. `computer` names the paired computer that holds it, and
+/// `online` says whether that computer's line is up, which is when the phone may open it. `online` is
+/// absent from older desktops, which open no thread on another computer, as is everything from `group` on.
+struct MobileMember: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    var status: String
+    var computer: String?
+    var online: Bool?
+    /// Which part of the Overview lists it.
+    var group: String?
+    /// How it stands, and what it last said of itself.
+    var line: String?
+    /// Whether that is a fault or a stop the user has to see to.
+    var stuck: Bool?
+    var engine: String?
+    /// The worktree it works in. Absent in the project's own checkout.
+    var worktree: String?
+    /// Whether `task.resolve` files it away now. A resolved one is in that group, and `task.reopen` brings it back.
+    var resolvable: Bool?
+    /// What `coordination.next-step` can tell it to do about its pull request, most pressing first.
+    var steps: [MobileNextStep]?
+    var pullRequest: MobileMemberPullRequest?
+}
+
+struct MobileNextStep: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var label: String
+}
+
+/// A pull request that is a thread's own work. `line` says how it stands.
+struct MobileMemberPullRequest: Codable, Equatable, Sendable {
+    var number: Int
+    var url: String
+    var title: String
+    var state: String
+    var line: String
+}
+
+/// What a coordinator keeps and what its threads have cost, beside the threads themselves.
+struct MobileCoordination: Codable, Equatable, Sendable {
+    /// Whether its threads' news sends no notice.
+    var muted: Bool
+    /// What the threads it starts run on. Null until its engine names a model.
+    var runsOn: MobileThreadModel?
+    var purpose: String?
+    var notes: [MobileMemoryNote]
+    /// Whether its memory takes no more notes until one is forgotten.
+    var full: Bool
+    /// Null until it or a thread under it has spent anything.
+    var usage: MobileCoordinationUsage?
+    var worktrees: [MobileMemberWorktree]
+}
+
+/// `engine` is absent for a model this computer does not know.
+struct MobileThreadModel: Codable, Equatable, Sendable {
+    var engine: String?
+    var model: String
+    var effort: String?
+}
+
+struct MobileMemoryNote: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var text: String
+}
+
+/// Tokens spent, most first. `own` is the coordinator's share of `total`.
+struct MobileCoordinationUsage: Codable, Equatable, Sendable {
+    var total: Int
+    var own: Int
+    var models: [MobileModelSpend]
+    var threads: [MobileThreadSpend]
+}
+
+struct MobileModelSpend: Codable, Equatable, Sendable {
+    var engine: String
+    var model: String
+    var tokens: Int
+}
+
+struct MobileThreadSpend: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    var tokens: Int
+}
+
+/// A checkout its threads work in, which `worktree.delete` removes unless one of them is `busy` there.
+struct MobileMemberWorktree: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
+    var branch: String?
+    var threads: [String]
+    var busy: Bool
+    var deleting: Bool
+}
+
+/// A thread's place under a coordinator, or the brief one left it with.
+struct MobilePlace: Codable, Equatable, Sendable {
+    /// Null once it works under none.
+    var lead: MobileLead?
+    /// What of its own waits on the user, which its coordinator's screen answers.
+    var asking: String?
+    var brief: MobileBrief?
+}
+
+/// `id` is null for a coordinator on another computer that no computer here can open.
+struct MobileLead: Codable, Equatable, Sendable {
+    var id: String?
+    var title: String
+    var computer: String?
+}
+
+/// What a coordinator handed a thread, as its brief reads it. `delivers` is already a label.
+struct MobileBrief: Codable, Equatable, Sendable {
+    var intent: String
+    var doneWhen: String
+    var delivers: String
+}
+
 /// What the thread's dock holds beside its conversation.
 struct MobileDock: Codable, Equatable, Sendable {
     var terminals: [MobileTerminal]
@@ -261,6 +380,8 @@ struct MobileThreadEntry: Codable, Equatable, Identifiable, Sendable {
     var snoozable: Bool?
     /// When a snoozed thread comes back, which Unsnooze brings forward. Absent from older desktops.
     var snoozedUntil: Double?
+    /// Set on a coordinator, which `task.set-coordinator` moves a thread under. Absent from older desktops.
+    var coordinator: Bool?
 }
 
 /// The list ranked by what wants the user, as the desktop's activity sidebar ranks it. Pinned rows lead
@@ -318,17 +439,6 @@ struct MobileToolCall: Codable, Equatable, Sendable {
     var argument: String
     var sigil: String?
     var verb: Bool?
-}
-
-/// A thread working under the open coordinator. One on another computer names it in `computer`, and
-/// `online` says whether that computer's line is up, which is when the phone may open it. `online` is
-/// absent from older desktops, which open no thread on another computer.
-struct MobileMember: Codable, Equatable, Identifiable, Sendable {
-    var id: String
-    var title: String
-    var status: String
-    var computer: String?
-    var online: Bool?
 }
 
 /// Work the open thread's session keeps going beside its conversation: a subagent, a shell or
@@ -392,13 +502,6 @@ struct MobileSiteRequest: Codable, Equatable, Sendable {
 struct MobileMemoryStop: Codable, Equatable, Sendable {
     var bytes: Double
     var cleanup: String
-}
-
-/// What a coordinator handed a suggested thread, as its brief reads it. `delivers` is already a label.
-struct MobileBrief: Codable, Equatable, Sendable {
-    var intent: String
-    var doneWhen: String
-    var delivers: String
 }
 
 /// Where a thread asked for on a paired computer would run: the folders there it can start in, the one
@@ -574,6 +677,10 @@ struct MobileThreadView: Codable, Equatable, Sendable {
     var reviewable: Bool
     /// The threads working under it, when the open thread is a coordinator; empty otherwise. Absent from older desktops.
     var members: [MobileMember]?
+    /// Null on a thread that is no coordinator. Absent from older desktops.
+    var coordination: MobileCoordination?
+    /// Null on a thread no coordinator handed anything. Absent from older desktops.
+    var place: MobilePlace?
     /// The part it plays beside other threads, null for none. Absent from older desktops.
     var role: String?
     /// Its workflows, processes and subagents, live ones first, a hundred at most. Absent from older desktops.
@@ -761,6 +868,10 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var reviewable: PatchField<Bool> = .absent
     /// The threads working under it, when the open thread is a coordinator; empty otherwise. Absent from older desktops.
     var members: PatchField<[MobileMember]?> = .absent
+    /// Null on a thread that is no coordinator. Absent from older desktops.
+    var coordination: PatchField<MobileCoordination?> = .absent
+    /// Null on a thread no coordinator handed anything. Absent from older desktops.
+    var place: PatchField<MobilePlace?> = .absent
     /// The part it plays beside other threads, null for none. Absent from older desktops.
     var role: PatchField<String?> = .absent
     /// Its workflows, processes and subagents, live ones first, a hundred at most. Absent from older desktops.
@@ -810,7 +921,7 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var tail: Tail?
 
     private enum CodingKeys: String, CodingKey {
-        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, role, background, branchRange, decisions, suggestions, requests, site, memoryStop, limit, computer, stoppable, activity, context, offers, goal, pullRequest, automation, dock, beside, spliced, messages, tail
+        case loading, title, projectId, projectName, worktreeId, omitted, streamingTail, status, approval, question, queued, settings, location, worktrees, canMove, changes, reviewable, members, coordination, place, role, background, branchRange, decisions, suggestions, requests, site, memoryStop, limit, computer, stoppable, activity, context, offers, goal, pullRequest, automation, dock, beside, spliced, messages, tail
     }
 
     init() {}
@@ -835,6 +946,8 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
         changes = try container.patchField(MobileChanges.self, forKey: .changes)
         reviewable = try container.patchValue(Bool.self, forKey: .reviewable)
         members = try container.patchField([MobileMember].self, forKey: .members)
+        coordination = try container.patchField(MobileCoordination.self, forKey: .coordination)
+        place = try container.patchField(MobilePlace.self, forKey: .place)
         role = try container.patchField(String.self, forKey: .role)
         background = try container.patchField([MobileBackgroundItem].self, forKey: .background)
         branchRange = try container.patchValue(DiffRange.self, forKey: .branchRange)
@@ -882,6 +995,8 @@ extension MobileThreadView {
         next.changes = delta.changes.applied(to: changes)
         next.reviewable = delta.reviewable.applied(to: reviewable)
         next.members = delta.members.applied(to: members)
+        next.coordination = delta.coordination.applied(to: coordination)
+        next.place = delta.place.applied(to: place)
         next.role = delta.role.applied(to: role)
         next.background = delta.background.applied(to: background)
         next.branchRange = delta.branchRange.applied(to: branchRange)

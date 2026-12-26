@@ -26,6 +26,8 @@ struct UsageRing: View {
 
 struct UsageBar: View {
     var share: Int
+    /// Whether a nearly full bar turns to the accent, as one that measures a limit does.
+    var warns = true
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -33,7 +35,7 @@ struct UsageBar: View {
             Capsule().fill(palette.line)
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(share >= nearLimitShare ? palette.accent : palette.inkDim)
+                        .fill(warns && share >= nearLimitShare ? palette.accent : palette.inkDim)
                         .frame(width: box.size.width * CGFloat(min(max(share, 0), 100)) / 100)
                 }
         }

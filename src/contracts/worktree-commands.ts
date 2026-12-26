@@ -19,7 +19,7 @@ export type WorktreeCommand =
   | { type: "worktree.delete"; taskId?: string; root?: string; worktreeId?: string; missingOnly?: boolean };
 
 /** An id, never a path or the thread on screen, and never the folder-is-gone shortcut. */
-function deletesWorktreeById(command: Extract<WorktreeCommand, { type: "worktree.delete" }>): boolean {
+function deletesWorktreeById(command: { worktreeId?: unknown; taskId?: unknown; root?: unknown; missingOnly?: unknown }): boolean {
   return isString(command.worktreeId) && command.taskId === undefined && command.root === undefined && command.missingOnly === undefined;
 }
 
@@ -35,5 +35,5 @@ export const worktreeCommands = {
   "worktree.set-threads-open": { fields: { root: text, open: boolean }, at: "local" },
   "worktree.open-thread": { fields: { taskId: text }, at: "select", leaves: true },
   "worktree.reveal": { fields: { root: text }, at: "own" },
-  "worktree.delete": { fields: { taskId: optionalText, root: optionalText, worktreeId: optionalText, missingOnly: optionalBoolean }, at: "own", agent: deletesWorktreeById },
+  "worktree.delete": { fields: { taskId: optionalText, root: optionalText, worktreeId: optionalText, missingOnly: optionalBoolean }, at: "own", agent: deletesWorktreeById, phone: deletesWorktreeById },
 } satisfies Declarations<WorktreeCommand>;

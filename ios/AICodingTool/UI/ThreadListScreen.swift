@@ -393,6 +393,7 @@ struct ThreadRow: View {
         Section {
             Button(action: onRename) { Label("Rename…", systemImage: "pencil") }
             Button { model.send(.fork(thread.id, worktree: false)) } label: { Label("Fork", systemImage: "arrow.triangle.branch") }
+            if thread.coordinator != true { MoveUnderMenu(model: model, threadId: thread.id) }
         }
         Button(role: .destructive) { askArchive() } label: { Label("Archive…", systemImage: "archivebox") }
     }

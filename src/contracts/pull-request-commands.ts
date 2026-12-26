@@ -1,4 +1,5 @@
 import { optionalText, text, type Declarations } from "./command-declaration.js";
+import { namesThread } from "./phone-commands.js";
 
 /**
  * Asks GitHub about the pull request the checkout in front belongs to. Sent again whenever that
@@ -14,6 +15,6 @@ export type PullRequestCommand =
 
 export const pullRequestCommands = {
   "pull-request.read": { fields: { taskId: optionalText }, at: "thread" },
-  "pull-request.read-members": { fields: { taskId: optionalText }, at: "thread" },
+  "pull-request.read-members": { fields: { taskId: optionalText }, at: "thread", phone: namesThread },
   "pull-request.read-member": { fields: { taskId: text }, at: "thread" },
 } satisfies Declarations<PullRequestCommand>;

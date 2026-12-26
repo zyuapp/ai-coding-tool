@@ -265,6 +265,15 @@ test("a thread a phone opens is on that phone alone, whatever the window opens a
   assert.equal(driver.shown("phone-a").thread?.id, "task-2", "the window moved the phone");
 });
 
+test("a phone opens a coordinator's thread itself, with its way back to the coordinator, which lists it by where it stands", async () => {
+  const brief = { intent: "Dark mode", doneWhen: "It ships", delivers: "report" as const };
+  const driver = host(workspace({ threads: [task("lead", { role: "coordinator", title: "Launch" }), task("member", { parentId: "lead", brief, resolvedAt: 1 })] }));
+  await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.select", taskId: "lead" }));
+  assert.partialDeepStrictEqual(driver.shown("phone-a").thread?.members?.[0], { id: "member", group: "resolved" });
+  await answerMobileRequest(driver.bridge, command("phone-a", { type: "task.select", taskId: "member" }));
+  assert.partialDeepStrictEqual(driver.shown("phone-a").thread, { id: "member", coordination: null, place: { lead: { id: "lead", title: "Launch" }, brief: { delivers: "Report" } } });
+});
+
 test("a phone's images to a thread carry their words and leave the desktop's draft alone", async () => {
   const driver = host(workspace({ threads: [task("task-1")], currentId: "task-1", prompts: { "task-1": "typed on the desktop" } }));
   const response = await answerMobileRequest(driver.bridge, request({
@@ -409,7 +418,7 @@ test("a phone opens a coordinator's thread on a paired computer and acts on it t
   const send = (command: object) => answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: "r1", sessionId: "s1", op: "command", command: command as never }));
   const read = (taskId: string) => answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: "q1", sessionId: "s1", op: "query", query: { kind: "thread", taskId } }));
 
-  assert.deepEqual(projectMobileView(driver.current(), NOW).thread?.members?.[0], { id: "member", title: "Dark mode", status: "awaiting-approval", computer: "Linux", online: true });
+  assert.partialDeepStrictEqual(projectMobileView(driver.current(), NOW).thread?.members?.[0], { id: "member", title: "Dark mode", status: "awaiting-approval", computer: "Linux", online: true, group: "needs" });
   const transcript = await read("member");
   assert.deepEqual(transcript.ok && (transcript.result as { messages: unknown[]; omitted: number }).omitted, 38, "what that computer has yet to load counts as left out");
   const image = await answerMobileRequest(driver.bridge, request({ type: "mobile.request", requestId: "i1", sessionId: "s1", op: "query", query: { kind: "image", taskId: "member", messageId: reply.id, href: "shots/dark.png" } }));

@@ -216,3 +216,21 @@ extension KeyBar.Key {
     static let shell: [KeyBar.Key] = [.special(.escape, label: "esc"), .control, .special(.tab, label: "tab"), .interrupt] + arrows + [.paste, .text("/"), .text("-"), .text("|"), .text("~")]
     static let page: [KeyBar.Key] = [.special(.tab, label: "tab"), .special(.escape, label: "esc")] + arrows + [.paste]
 }
+
+extension View {
+    /// Keeps quotes and dashes as they are typed in every field: here they are often code or a command, which a curly one breaks.
+    func typesPlainly() -> some View {
+        onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { note in
+            guard let field = note.object as? UITextView else { return }
+            field.smartDashesType = .no
+            field.smartQuotesType = .no
+            field.reloadInputViews()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            guard let field = note.object as? UITextField else { return }
+            field.smartDashesType = .no
+            field.smartQuotesType = .no
+            field.reloadInputViews()
+        }
+    }
+}
