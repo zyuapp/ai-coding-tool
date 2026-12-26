@@ -346,7 +346,7 @@ test("Claude subagent events reach correlated renderer state", async () => {
           { type: "tool_use", id: "read-1", name: "Read", input: { file_path: "src/renderer/App.tsx" } },
         ] },
       };
-      yield { type: "system", subtype: "task_progress", task_id: "agent-1", subagent_type: "Explore", description: "Inspect the renderer", last_tool_name: "Read", summary: "Renderer inspected", usage: { total_tokens: 321 } };
+      yield { type: "system", subtype: "task_progress", task_id: "agent-1", subagent_type: "Explore", description: "Reading App.tsx", last_tool_name: "Read", summary: "Renderer inspected", usage: { total_tokens: 321 } };
       yield { type: "system", subtype: "task_notification", task_id: "agent-1", status: "completed", summary: "Renderer inspected" };
       yield { type: "result", subtype: "success", is_error: false, result: "done" };
     },

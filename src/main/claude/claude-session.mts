@@ -162,8 +162,8 @@ export class ClaudeSession {
   private reportWorkflow: (report: WorkflowReport) => void = () => {};
   /** Where subagents report. Taken when the session opens: one launched in the background outlives the turn that launched it. */
   private reportSubagent: (report: SubagentReport) => void = () => {};
-  /** The subagents still running here, by task id, and by the tool call that launched each. */
-  private readonly subagentIds = new Set<string>();
+  /** What each subagent still running here is called, by task id, and which of them each launching tool call started. */
+  private readonly subagentNames = new Map<string, string>();
   private readonly subagentByToolUse = new Map<string, string>();
   /** Launch input and child replies can arrive before task_started connects their tool id to a task. */
   private readonly subagentMetadata = new Map<string, SubagentMetadata>();
@@ -278,8 +278,8 @@ export class ClaudeSession {
     this.hasGoal = false;
     this.endAgentTurn({ status: "cancelled" });
     /** The session ending is the end of the subagents it holds: their own notification can no longer come. */
-    for (const id of this.subagentIds) this.reportSubagent({ type: "subagent.finished", id, status: "stopped", summary: "The session ended before this subagent finished." });
-    this.subagentIds.clear();
+    for (const id of this.subagentNames.keys()) this.reportSubagent({ type: "subagent.finished", id, status: "stopped", summary: "The session ended before this subagent finished." });
+    this.subagentNames.clear();
     this.subagentByToolUse.clear();
     this.subagentMetadata.clear();
     this.subagentEfforts.clear();
@@ -572,7 +572,7 @@ export class ClaudeSession {
     const effort = input.effort?.level;
     if (this.ended || !id || !effort || this.subagentEfforts.get(id) === effort) return {};
     this.subagentEfforts.set(id, effort);
-    if (this.subagentIds.has(id)) this.reportSubagent({ type: "subagent.metadata", id, effort });
+    if (this.subagentNames.has(id)) this.reportSubagent({ type: "subagent.metadata", id, effort });
     if (this.subagentEfforts.size > 1_000) this.subagentEfforts.delete(this.subagentEfforts.keys().next().value!);
     return {};
   };
@@ -619,7 +619,7 @@ export class ClaudeSession {
     }
     if (message.type !== "system") return false;
     if (message.subtype === "task_started" && message.subagent_type) {
-      this.subagentIds.add(message.task_id);
+      this.subagentNames.set(message.task_id, message.description);
       if (message.tool_use_id) this.subagentByToolUse.set(message.tool_use_id, message.task_id);
       this.reportSubagent({
         type: "subagent.started", id: message.task_id, description: message.description,
@@ -630,19 +630,20 @@ export class ClaudeSession {
       });
       return true;
     }
-    if (message.subtype === "task_progress" && (message.subagent_type || this.subagentIds.has(message.task_id))) {
+    if (message.subtype === "task_progress" && (message.subagent_type || this.subagentNames.has(message.task_id))) {
       this.reportSubagent({
         type: "subagent.progress",
         id: message.task_id,
-        description: message.description,
+        /** A progress report describes the step it is on, so the name is the one it started with. */
+        description: this.subagentNames.get(message.task_id) ?? message.description,
         ...(message.last_tool_name ? { lastToolName: message.last_tool_name } : {}),
         ...(message.summary ? { summary: message.summary } : {}),
         totalTokens: message.usage.total_tokens,
       });
       return true;
     }
-    if (message.subtype === "task_notification" && this.subagentIds.has(message.task_id)) {
-      this.subagentIds.delete(message.task_id);
+    if (message.subtype === "task_notification" && this.subagentNames.has(message.task_id)) {
+      this.subagentNames.delete(message.task_id);
       this.subagentEfforts.delete(message.task_id);
       for (const [toolUseId, id] of this.subagentByToolUse) {
         if (id === message.task_id) {
