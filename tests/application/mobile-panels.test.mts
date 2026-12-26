@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
+import type { MobileSubagentRead } from "../../src/contracts/mobile-background.ts";
 import type { MobileQuery } from "../../src/contracts/mobile.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
+import type { Subagent } from "../../src/domain/run.ts";
 import { rankedThread } from "../../src/domain/thread-storage.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import { answerMobileRequest, noPhoneViews, type MobileBridgeHost } from "../../src/host/mobile-bridge.ts";
@@ -49,4 +51,23 @@ test("a phone reads a sent image and a tool's whole input by where they sit in t
   assert.deepEqual(reads, [["/kept/shot.png", true, "task-1"]]);
   assert.deepEqual(await ask({ kind: "tool-input", taskId: "task-1", index: 1, at: NOW }), { type: "mobile.response", requestId: "q", ok: true, result: { text: "{\"command\":\"ls\"}" } });
   assert.equal((await ask({ kind: "tool-input", taskId: "task-1", index: 0, at: NOW })).ok, false, "a message that is no tool call");
+});
+
+test("a phone reads the end of a subagent's whole log, stored part first, and nothing again until it moves", async () => {
+  const step = (id: string, text: string) => ({ id, kind: "text" as const, text, at: NOW });
+  const subagent: Subagent = { id: "agent-1", description: "Look around", status: "working", startedAt: NOW, activity: [step("b", "two, whole"), step("c", "three")] };
+  const subagents = { "task-1": [subagent] };
+  const ask = asking({ threads: [task("task-1")], subagents }, { loadSubagentActivity: async () => [step("a", "one"), step("b", "two, whole")] });
+  const read = async (rest: { limit?: number; seen?: string }) => {
+    const answer = await ask({ kind: "subagent", taskId: "task-1", id: "agent-1", ...rest });
+    assert.ok(answer.ok);
+    return answer.result as MobileSubagentRead | null;
+  };
+  const whole = await read({});
+  assert.deepEqual(whole?.steps.map((item) => item.text), ["one", "two, whole", "three"]);
+  const end = await read({ limit: 2, seen: whole!.mark });
+  assert.partialDeepStrictEqual(end, { omitted: 1, steps: [{ id: "b" }, { id: "c" }] });
+  assert.equal(await read({ limit: 2, seen: end!.mark }), null);
+  subagents["task-1"] = [{ ...subagent, status: "completed" }];
+  assert.partialDeepStrictEqual(await read({ limit: 2, seen: end!.mark }), { status: "completed" });
 });

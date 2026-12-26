@@ -29,7 +29,11 @@ struct BackgroundStrip: View {
 
 /// The thread's workflows, processes and subagents, as the desktop's session panel lists them. Each live one can be stopped.
 struct BackgroundSheet: View {
+    var taskId: String
     var items: [MobileBackgroundItem]
+    var connection: PhoneConnection
+    /// Whether a subagent and a workflow open to what they did, which older desktops can't tell.
+    var opens: Bool
     var onStop: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
@@ -50,6 +54,17 @@ struct BackgroundSheet: View {
                     Section { ForEach(done) { row($0) } } header: { SectionLabel("Finished") }
                 }
             }
+            .navigationDestination(for: String.self) { id in
+                if let item = items.first(where: { $0.id == id }) {
+                    if item.kind == "workflow" {
+                        WorkflowPage(taskId: taskId, item: item, connection: connection) { stopping = item }
+                    } else {
+                        SubagentPage(taskId: taskId, item: item, connection: connection) { stopping = item }
+                    }
+                } else {
+                    Text("This work is no longer in the thread.").foregroundStyle(palette.muted)
+                }
+            }
         } actions: {
             SheetClose { dismiss() }
         }
@@ -61,7 +76,15 @@ struct BackgroundSheet: View {
         }
     }
 
-    private func row(_ item: MobileBackgroundItem) -> some View {
+    @ViewBuilder private func row(_ item: MobileBackgroundItem) -> some View {
+        if opens, item.kind == "agent" || item.kind == "workflow" {
+            NavigationLink(value: item.id) { line(item) }.sheetRow()
+        } else {
+            line(item).sheetRow()
+        }
+    }
+
+    private func line(_ item: MobileBackgroundItem) -> some View {
         HStack(spacing: 12) {
             GlyphDisc(symbol: BackgroundWork.symbol(item.kind), size: 30, live: item.live)
             VStack(alignment: .leading, spacing: 2) {
@@ -71,7 +94,6 @@ struct BackgroundSheet: View {
             Spacer(minLength: 0)
             trailing(item)
         }
-        .sheetRow()
         .accessibilityElement(children: .contain)
     }
 

@@ -109,6 +109,13 @@ export type MobilePanelQuery =
   | { kind: "file"; taskId: string; path: string }
   /** The whole input of a tool call, by its place in the thread and when it was made. Answers {@link MobileToolInput}. */
   | { kind: "tool-input"; taskId: string; index: Count; at: number }
+  /**
+   * One of the thread's subagents, with the last `limit` steps of its log. Answers a `MobileSubagentRead`,
+   * or null while it still says what the `seen` answer did.
+   */
+  | { kind: "subagent"; taskId: string; id: string; limit?: Count; seen?: string }
+  /** One of the thread's workflows, and more of its agent at `agent`. Answers a `MobileWorkflowRead`. */
+  | { kind: "workflow"; taskId: string; id: string; agent?: Count }
   /** A terminal's lines since those `seen`, answered once there are some or a moment has passed. Answers {@link MobileTerminalPage} or null. */
   | { kind: "terminal"; terminalId: string; seen?: TerminalSeen }
   /**
@@ -129,6 +136,8 @@ const PANEL_QUERIES: { [Kind in MobilePanelQuery["kind"]]: (query: Record<string
   attachment: (query) => isString(query.taskId) && isString(query.messageId) && isCount(query.index) && (query.preview === undefined || typeof query.preview === "boolean"),
   file: (query) => isString(query.taskId) && isString(query.path, MAX_PATH_LENGTH),
   "tool-input": (query) => isString(query.taskId) && isCount(query.index) && typeof query.at === "number",
+  subagent: (query) => isString(query.taskId) && isString(query.id) && (query.limit === undefined || isCount(query.limit) && query.limit > 0) && (query.seen === undefined || isString(query.seen)),
+  workflow: (query) => isString(query.taskId) && isString(query.id) && (query.agent === undefined || isCount(query.agent)),
   terminal: (query) => isString(query.terminalId) && (query.seen === undefined || isTerminalSeen(query.seen)),
   page: (query) => isString(query.tabId) && (query.seen === undefined || isString(query.seen)) && (query.fit === undefined || isBrowserFit(query.fit)),
   simulator: (query) => isString(query.udid) && (query.seen === undefined || isString(query.seen)),

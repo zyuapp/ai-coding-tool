@@ -373,6 +373,7 @@ struct MemberTranscript: View {
     var onOpen: () -> Void
     @Environment(\.palette) private var palette
     @State private var read: MobileThreadRead?
+    @State private var step: ToolStep?
     @State private var problem: String?
 
     var body: some View {
@@ -389,7 +390,10 @@ struct MemberTranscript: View {
                             switch block {
                             case .message(let key, let message, let answer): MessageView(message: message, answer: answer && key == latest)
                             // The computer names each call's family, so no engine is needed to read it.
-                            case .tools(_, let calls): ToolRunView(engine: "", calls: calls)
+                            case .tools(_, let start, let calls):
+                                ToolRunView(engine: "", calls: calls, onOpen: model.state.panels ? { place, title in
+                                    step = ToolStep(taskId: member.id, index: start + place, at: calls[place].at, title: title)
+                                } : nil)
                             }
                         }
                         if let tail = read.streamingTail { MarkdownView(text: tail) }
@@ -406,6 +410,9 @@ struct MemberTranscript: View {
             .defaultScrollAnchor(.top, for: .alignment)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .onChange(of: read?.messages.count) { _, _ in reader.scrollTo("end", anchor: .bottom) }
+        }
+        .sheet(item: $step) { step in
+            ToolStepSheet(step: step, connection: model.connection).environment(\.palette, palette)
         }
         .background(palette.menu)
         .navigationBarTitleDisplayMode(.inline)

@@ -41,6 +41,7 @@ function reader(answers: Partial<NonNullable<MobileBridgeHost["read"]>>): NonNul
     captureSimulator: unread("a simulator"),
     listSimulators: unread("the simulators"),
     phoneShot: unread("a picture"),
+    loadSubagentActivity: unread("a subagent's log"),
     ...answers,
   };
 }

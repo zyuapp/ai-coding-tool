@@ -1,5 +1,7 @@
+import { subagentRead, workflowRead } from "../application/mobile-background.js";
 import { mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEditsQueued, phoneReachesThread, projectMobileView, remoteMemberHolder, saysQueuedGone } from "../application/mobile-projection.js";
 import type { WorkspaceState } from "../application/workspace-state.js";
+import { wholeActivity } from "../domain/run.js";
 import type { Thread } from "../domain/thread.js";
 import { reduce } from "../application/workspace-reducer.js";
 import { newestUnreadFinding } from "../domain/attention.js";
@@ -35,7 +37,7 @@ export const MOBILE_QUEUED_NOT_WORDS = "A message with images, files, pasted tex
 export const MOBILE_NO_CHECKOUT = "This thread has no checkout to review.";
 
 /** The reads a phone's queries are answered from. Content only; state never travels this way. */
-type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "commits" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "captureBrowserPage" | "fitBrowserPage" | "captureSimulator" | "listSimulators" | "phoneShot">;
+type MobileBridgeReader = Pick<RuntimeDesktop, "diffSummary" | "diffPatch" | "commits" | "directories" | "prepareDictation" | "transcribeAudio" | "readMessageImage" | "commands" | "projectlessWorkspace" | "branches" | "pullRequest" | "readSentImage" | "readFile" | "terminalPage" | "captureBrowserPage" | "fitBrowserPage" | "captureSimulator" | "listSimulators" | "phoneShot" | "loadSubagentActivity">;
 
 /** The runtime state and the command execution that answers each phone request. */
 export type MobileBridgeHost = {
@@ -81,6 +83,8 @@ async function answerQuery(host: MobileBridgeHost, query: MobileQuery, phone: Ph
   if (query.kind === "attachment") return sentImage(host, reader, query);
   if (query.kind === "file") return threadFile(host, reader, query);
   if (query.kind === "tool-input") return toolInput(host, query);
+  if (query.kind === "subagent") return subagentLog(host, reader, query);
+  if (query.kind === "workflow") return workflowSteps(host, query);
   if (query.kind === "terminal") return reader.terminalPage(query.terminalId, query.seen, terminalHolder(host.state(), query.terminalId)?.id);
   if (query.kind === "page") return pageShot(host, reader, query);
   if (query.kind === "simulator") return reader.phoneShot(await reader.captureSimulator(query.udid), query.seen);
@@ -172,6 +176,29 @@ async function toolInput(host: MobileBridgeHost, query: Extract<MobileQuery, { k
   const message = thread.messages[query.index];
   if (message?.kind !== "tool" || message.at !== query.at) throw new Error("That step is no longer in the thread.");
   return { text: message.detail ?? "" };
+}
+
+/** A thread, and the state of the computer holding it. Its background work is known without reading its transcript. */
+function threadHolder(host: MobileBridgeHost, taskId: string): { state: WorkspaceState; remote: boolean } {
+  const remote = remoteMemberHolder(host.state(), taskId)?.state;
+  const state = remote ?? host.state();
+  if (!state.threads.some((thread) => thread.id === taskId)) throw new Error(`No thread has the ID ${taskId}.`);
+  return { state, remote: remote !== undefined };
+}
+
+/** The stored part of a paired computer's log stays there, so only what it has reported here is read. */
+async function subagentLog(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "subagent" }>) {
+  const { remote } = threadHolder(host, query.taskId);
+  const stored = remote ? [] : await reader.loadSubagentActivity(query.taskId, query.id);
+  const subagent = threadHolder(host, query.taskId).state.subagents[query.taskId]?.find((item) => item.id === query.id);
+  if (!subagent) throw new Error("That subagent is no longer in the thread.");
+  return subagentRead(subagent, wholeActivity(stored, subagent.activity), query.limit, query.seen);
+}
+
+function workflowSteps(host: MobileBridgeHost, query: Extract<MobileQuery, { kind: "workflow" }>) {
+  const workflow = threadHolder(host, query.taskId).state.workflows[query.taskId]?.find((item) => item.id === query.id);
+  if (!workflow) throw new Error("That workflow is no longer in the thread.");
+  return workflowRead(workflow, Date.now(), query.agent);
 }
 
 /** How long a page still loading may take before it is drawn as it stands. */

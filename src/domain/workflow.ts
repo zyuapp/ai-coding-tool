@@ -67,7 +67,7 @@ export type WorkflowGroup = {
 };
 
 /** Where a lane sits in the timeline, as percentages of the workflow's own span. */
-type WorkflowBar = {
+export type WorkflowBar = {
   queue?: { left: number; width: number };
   run?: { left: number; width: number };
 };

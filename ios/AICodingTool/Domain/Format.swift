@@ -4,11 +4,12 @@ import Foundation
 
 enum TranscriptBlock: Equatable, Identifiable {
     case message(key: String, message: MobileMessage, answer: Bool)
-    case tools(key: String, calls: [MobileMessage])
+    /// `start` is the first call's place in the whole transcript, and the rest follow it.
+    case tools(key: String, start: Int, calls: [MobileMessage])
 
     var id: String {
         switch self {
-        case .message(let key, _, _), .tools(let key, _): key
+        case .message(let key, _, _), .tools(let key, _, _): key
         }
     }
 
@@ -36,10 +37,10 @@ enum Format {
                 blocks.append(.message(key: key, message: message, answer: message.kind == "assistant" && next?.kind != "assistant"))
                 continue
             }
-            if case .tools(let open, let calls) = blocks.last {
-                blocks[blocks.count - 1] = .tools(key: open, calls: calls + [message])
+            if case .tools(let open, let start, let calls) = blocks.last {
+                blocks[blocks.count - 1] = .tools(key: open, start: start, calls: calls + [message])
             } else {
-                blocks.append(.tools(key: key, calls: [message]))
+                blocks.append(.tools(key: key, start: omitted + index, calls: [message]))
             }
         }
         return blocks

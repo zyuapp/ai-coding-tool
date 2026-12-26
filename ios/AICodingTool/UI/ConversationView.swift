@@ -13,6 +13,7 @@ struct ConversationView: View {
     @State private var heldTop: (key: String, omitted: Int)?
     @State private var quoting: Quoting?
     @State private var file: FileReference?
+    @State private var step: ToolStep?
 
     private struct Quoting: Identifiable {
         let id = UUID()
@@ -69,8 +70,11 @@ struct ConversationView: View {
                         case .message(let key, let message, let answer):
                             MessageView(message: message, answer: answer && key == latest, changes: thread.reviewable ? thread.changes : nil, onChanges: { model.enter(.changes) }, onQuote: model.state.panels ? { quoting = Quoting(text: $0) } : nil)
                                 .transition(message.kind == "user" ? .rise : .identity)
-                        case .tools(_, let calls):
-                            ToolRunView(engine: thread.settings.engine, calls: calls).transition(.opacity)
+                        case .tools(_, let start, let calls):
+                            ToolRunView(engine: thread.settings.engine, calls: calls, onOpen: model.state.panels ? { place, title in
+                                step = ToolStep(taskId: thread.id, index: start + place, at: calls[place].at, title: title)
+                            } : nil)
+                            .transition(.opacity)
                         }
                     }
                     if let tail = thread.streamingTail {
@@ -118,6 +122,9 @@ struct ConversationView: View {
             }
             .sheet(item: $quoting) { quoting in
                 QuoteSheet(text: quoting.text) { model.quote($0, in: thread.id) }.environment(\.palette, palette)
+            }
+            .sheet(item: $step) { step in
+                ToolStepSheet(step: step, connection: model.connection).environment(\.palette, palette)
             }
             .sheet(item: $file) { file in
                 FileViewer(file: file, connection: model.connection).environment(\.palette, palette)
@@ -328,10 +335,12 @@ private struct ChangesChip: View {
 }
 
 /// A run of tool calls. One call reads as what it did; several as a summary that opens to each call
-/// and its argument, in the order they were made. A call's row opens to its whole argument.
+/// and its argument, in the order they were made. A call's row opens everything the tool was given.
 struct ToolRunView: View {
     var engine: String
     var calls: [MobileMessage]
+    /// Takes the call's place in the run and its label. Nil where the computer can't answer for one.
+    var onOpen: ((Int, String) -> Void)?
     @Environment(\.palette) private var palette
     @State private var open = false
 
@@ -346,7 +355,7 @@ struct ToolRunView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if calls.count == 1, let call = calls.first {
-                ToolCallRow(engine: engine, call: call, leading: true)
+                ToolCallRow(engine: engine, call: call, onOpen: onOpen.map { open in { open(0, $0) } })
             } else {
                 Button {
                     withAnimation(.glide) { open.toggle() }
@@ -365,8 +374,8 @@ struct ToolRunView: View {
                 .accessibilityValue(open ? "Expanded" : "Collapsed")
                 if open {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
-                            ToolCallRow(engine: engine, call: call, leading: false)
+                        ForEach(Array(calls.enumerated()), id: \.offset) { place, call in
+                            ToolCallRow(engine: engine, call: call, onOpen: onOpen.map { open in { open(place, $0) } })
                         }
                     }
                     .padding(.top, Space.xs)
@@ -381,12 +390,12 @@ struct ToolRunView: View {
     }
 }
 
-/// One tool call: its glyph and label over the argument that tells it apart, cut to two lines until opened.
+/// One tool call: its glyph and label over the argument that tells it apart, cut to a line until opened.
 private struct ToolCallRow: View {
     var engine: String
     var call: MobileMessage
-    /// The only call in its run, which carries the run's own glyph and padding.
-    var leading: Bool
+    /// Takes the call's label. Nil opens the argument in place.
+    var onOpen: ((String) -> Void)?
     @Environment(\.palette) private var palette
     @State private var whole = false
 
@@ -399,7 +408,8 @@ private struct ToolCallRow: View {
         let label = call.call?.label ?? ToolNames.label(call.text)
         let argument = call.call.map { $0.argument.isEmpty ? "" : ($0.sigil.map { "\($0) " } ?? "") + $0.argument } ?? ""
         Button {
-            if !argument.isEmpty { withAnimation(.glide) { whole.toggle() } }
+            if argument.isEmpty { return }
+            if let onOpen { onOpen(label) } else { withAnimation(.glide) { whole.toggle() } }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: Self.family(engine, call).symbol).font(.caption.weight(.medium)).foregroundStyle(palette.muted).frame(width: 18)
@@ -410,10 +420,12 @@ private struct ToolCallRow: View {
                             .font(.caption.monospaced())
                             .foregroundStyle(palette.muted)
                             .lineLimit(whole ? nil : 1)
-                            .textSelection(.enabled)
                     }
                 }
                 Spacer(minLength: 0)
+                if onOpen != nil, !argument.isEmpty {
+                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(palette.quiet)
+                }
             }
             .contentShape(Rectangle())
         }

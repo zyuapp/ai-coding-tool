@@ -389,7 +389,7 @@ struct ThreadScreen: View {
             }
         case .background:
             if let thread = model.view.thread {
-                BackgroundSheet(items: thread.background ?? []) { model.send(.stopProcess(thread.id, processId: $0)) }
+                BackgroundSheet(taskId: thread.id, items: thread.background ?? [], connection: model.connection, opens: model.state.panels) { model.send(.stopProcess(thread.id, processId: $0)) }
             }
         case .branch:
             if let thread = model.view.thread {
@@ -652,63 +652,6 @@ struct ApprovalCard: View {
         .disabled(decided != nil)
         .opacity(decided != nil && !chosen ? 0.45 : 1)
         .animation(.touch, value: decided)
-    }
-}
-
-/// What an approval is for, drawn as the action it is: a command, a file's new content, or the lines an edit swaps.
-private struct ApprovalPreviewView: View {
-    var preview: ApprovalPreview
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        switch preview {
-        case .command(let command):
-            code("$ " + command)
-        case .file(let path, let content):
-            VStack(alignment: .leading, spacing: Space.s) {
-                location(path)
-                code(content)
-            }
-        case .edit(let path, let removed, let added):
-            VStack(alignment: .leading, spacing: Space.s) {
-                location(path)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(removed.enumerated()), id: \.offset) { _, line in change(line, added: false) }
-                    ForEach(Array(added.enumerated()), id: \.offset) { _, line in change(line, added: true) }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
-            }
-        case .raw(let detail):
-            code(detail)
-        }
-    }
-
-    private func location(_ path: String) -> some View {
-        Text(path)
-            .font(.caption.monospaced())
-            .foregroundStyle(palette.muted)
-            .lineLimit(1)
-            .truncationMode(.head)
-    }
-
-    private func code(_ text: String) -> some View {
-        Text(text)
-            .font(.footnote.monospaced())
-            .foregroundStyle(palette.codeInk)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func change(_ line: String, added: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(added ? "+" : "−").foregroundStyle(added ? palette.success : palette.danger)
-            Text(line.isEmpty ? " " : line).foregroundStyle(palette.ink)
-            Spacer(minLength: 0)
-        }
-        .font(.footnote.monospaced())
-        .padding(.horizontal, Space.s)
-        .padding(.vertical, 2)
-        .background(added ? palette.diffAddSurface : palette.diffDeleteSurface)
     }
 }
 

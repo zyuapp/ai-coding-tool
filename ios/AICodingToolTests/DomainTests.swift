@@ -9,7 +9,7 @@ final class DomainTests: XCTestCase {
     func testToolRunsBecomeOneBlock() {
         let blocks = Format.transcriptBlocks([message("user", "go"), message("tool", "Bash"), message("tool", "Read"), message("assistant", "one"), message("tool", "Bash"), message("assistant", "two")])
         XCTAssertEqual(blocks.count, 5)
-        guard case .tools(_, let calls) = blocks[1] else { return XCTFail("expected a tool run") }
+        guard case .tools(_, _, let calls) = blocks[1] else { return XCTFail("expected a tool run") }
         XCTAssertEqual(calls.count, 2)
         guard case .message(_, _, let firstAnswer) = blocks[2], case .message(_, _, let lastAnswer) = blocks[4] else { return XCTFail("expected replies") }
         XCTAssertFalse(firstAnswer, "a reply with another reply after its tools does not close the turn")
@@ -25,6 +25,8 @@ final class DomainTests: XCTestCase {
         XCTAssertNil(Format.latestAnswer(Format.transcriptBlocks([message("user", "go")])))
         let window = [message("user", "go", at: 1), message("assistant", "one", at: 2), message("assistant", "two", at: 3)]
         XCTAssertEqual(Format.transcriptBlocks(Array(window.dropFirst()), omitted: 1).map(\.id), Array(Format.transcriptBlocks(window).map(\.id).dropFirst()), "a block keeps its key as the window slides")
+        guard case .tools(_, let start, _) = Format.transcriptBlocks([message("user", "go"), message("tool", "Bash"), message("tool", "Read")], omitted: 40)[1] else { return XCTFail("expected a tool run") }
+        XCTAssertEqual(start, 41, "a run is placed in the whole transcript, not the window")
     }
 
     func testToolSummaryCountsCommonestFirst() {
@@ -222,7 +224,7 @@ final class DomainTests: XCTestCase {
         XCTAssertEqual(ApprovalPreview(detail: #"{"file_path":"/repo/a.json","content":"{}\n"}"#), .file(path: "/repo/a.json", content: "{}\n"))
         XCTAssertEqual(ApprovalPreview(detail: #"{"file_path":"/repo/a.ts","old_string":"a\nb","new_string":""}"#), .edit(path: "/repo/a.ts", removed: ["a", "b"], added: []))
         XCTAssertEqual(ApprovalPreview(detail: "not json"), .raw("not json"))
-        XCTAssertEqual(ApprovalPreview(detail: #"{"query":"x"}"#), .raw(#"{"query":"x"}"#))
+        XCTAssertEqual(ApprovalPreview(detail: #"{"url":"a.b/c","limit":3,"deep":{"on":true}}"#), .fields([.init(name: "url", value: "a.b/c"), .init(name: "limit", value: "3"), .init(name: "deep", value: "{\n  \"on\" : true\n}")]))
     }
 
     func testVisualMessagesAreClampedAndUnknownOnesIgnored() {

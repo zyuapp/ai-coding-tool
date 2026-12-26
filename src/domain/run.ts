@@ -111,6 +111,12 @@ export type Subagent = SubagentMetadata & {
   activity: SubagentActivity[];
 };
 
+/** A subagent's stored log, with what it has reported since on the end. */
+export function wholeActivity(stored: readonly SubagentActivity[], held: readonly SubagentActivity[]): SubagentActivity[] {
+  const ids = new Set(stored.map((item) => item.id));
+  return [...stored, ...held.filter((item) => !ids.has(item.id))];
+}
+
 export function subagentStatusLabel(status: SubagentStatus) {
   return { working: "Working", idle: "Idle", completed: "Completed", failed: "Failed", stopped: "Stopped" }[status];
 }

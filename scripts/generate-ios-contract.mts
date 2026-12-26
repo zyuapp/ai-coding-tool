@@ -12,9 +12,9 @@ import { renderCommands, renderTypes, type Uses } from "./ios-contract/swift.mts
 const CONFIG: Config = {
   source: "src/contracts/mobile.ts",
   /** Files whose own types the lists below may name too. */
-  beside: ["src/contracts/mobile-panels.ts"],
+  beside: ["src/contracts/mobile-panels.ts", "src/contracts/mobile-background.ts"],
   /** What the phone decodes as a whole: these and every type they reach are generated. */
-  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer", "MobileImage", "MobileFileContent", "MobileToolInput", "MobileTerminalPage", "MobileShot", "MobileSimulators"],
+  read: ["MobileView", "MobileThreadRead", "MobileThreadHistory", "MobileVocabulary", "MobileArchivedThread", "MobileDiffSummary", "MobileDiffPatch", "MobilePatch", "MobileServerMessage", "MobileBranches", "MobilePullRequestAnswer", "MobileImage", "MobileFileContent", "MobileToolInput", "MobileTerminalPage", "MobileShot", "MobileSimulators", "MobileSubagentRead", "MobileWorkflowRead"],
   /** What the phone sends: these and every type they reach carry `json`. */
   sent: ["MobileClientMessage"],
   /** Each member of this union is one `PhoneCommand` builder. */
@@ -72,6 +72,7 @@ const CONFIG: Config = {
 
 /** Conformances beyond the generated ones, by Swift type name. */
 const CONFORMANCES: Record<string, string[]> = {
+  MobileAgentStep: ["Identifiable"],
   MobileArchivedThread: ["Identifiable"],
   MobileBackgroundItem: ["Identifiable"],
   MobileDecision: ["Identifiable"],
@@ -88,6 +89,7 @@ const CONFORMANCES: Record<string, string[]> = {
   MobileThreadEntry: ["Identifiable"],
   MobileThreadSpend: ["Identifiable"],
   MobileUsageWindow: ["Identifiable"],
+  MobileWorkflowGroup: ["Identifiable"],
   MobileWorktreeChoice: ["Identifiable"],
   DiffRange: ["Hashable"],
 };

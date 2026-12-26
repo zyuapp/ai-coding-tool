@@ -78,6 +78,81 @@ enum DiffPatchResult: Decodable, Equatable, Sendable {
     }
 }
 
+/// What a query of kind "subagent" answers, or null while nothing has changed since the `seen` it named.
+struct MobileSubagentRead: Codable, Equatable, Sendable {
+    /// Names what this answer holds, for the next query to say it has seen.
+    var mark: String
+    var title: String
+    var status: String
+    /// The status in words.
+    var detail: String
+    var facts: [MobileFact]
+    var prompt: String?
+    var summary: String?
+    /// The end of its log, oldest first, and how many steps before it were left out.
+    var steps: [MobileAgentStep]
+    var omitted: Int
+}
+
+/// What it said, or a tool it used, named in `title`, with what came of it.
+struct MobileAgentStep: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var kind: String
+    var title: String?
+    var text: String
+}
+
+/// What a query of kind "workflow" answers.
+struct MobileWorkflowRead: Codable, Equatable, Sendable {
+    var title: String
+    var status: String
+    /// How it stands, how many agents it has, and how long it has run.
+    var detail: String
+    var summary: String?
+    var done: Int
+    var failed: Int
+    var total: Int
+    var tokens: Int
+    var toolCalls: Int
+    var groups: [MobileWorkflowGroup]
+    /// Of the agent the query named.
+    var agent: MobileWorkflowAgentRead?
+}
+
+struct MobileWorkflowGroup: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    var agents: [MobileWorkflowAgent]
+}
+
+struct MobileWorkflowAgent: Codable, Equatable, Sendable {
+    var index: Int
+    var label: String
+    var state: String
+    /// What it does now, or what it came back with.
+    var note: String
+    /// How long it has run.
+    var ran: String?
+    var tokens: Int?
+    /// Where its wait and its run fall on the workflow's clock, in hundredths of its length.
+    var bar: WorkflowBar
+}
+
+/// One agent whole. Its prompt and result are the beginnings the workflow reported.
+struct MobileWorkflowAgentRead: Codable, Equatable, Sendable {
+    var index: Int
+    var facts: [MobileFact]
+    var lastTool: String?
+    var prompt: String?
+    var result: String?
+    var error: String?
+}
+
+struct MobileFact: Codable, Equatable, Sendable {
+    var label: String
+    var value: String
+}
+
 /// A thread working under the open coordinator. `computer` names the paired computer that holds it, and
 /// `online` says whether that computer's line is up, which is when the phone may open it. `online` is
 /// absent from older desktops, which open no thread on another computer, as is everything from `group` on.
@@ -1128,6 +1203,8 @@ enum MobileQuery: Equatable, Sendable {
     case attachment(taskId: String, messageId: String, index: Int, preview: Bool?)
     case file(taskId: String, path: String)
     case toolInput(taskId: String, index: Int, at: Double)
+    case subagent(taskId: String, id: String, limit: Int?, seen: String?)
+    case workflow(taskId: String, id: String, agent: Int?)
     case terminal(terminalId: String, seen: TerminalSeen?)
     case page(tabId: String, seen: String?, fit: BrowserFit?)
     case simulator(udid: String, seen: String?)
@@ -1151,6 +1228,8 @@ enum MobileQuery: Equatable, Sendable {
         case .attachment(let taskId, let messageId, let index, let preview): JSONValue.fields(["kind": .string("attachment"), "taskId": JSONValue.string(taskId), "messageId": JSONValue.string(messageId), "index": JSONValue.number(Double(index)), "preview": preview.map { JSONValue.bool($0) }])
         case .file(let taskId, let path): JSONValue.fields(["kind": .string("file"), "taskId": JSONValue.string(taskId), "path": JSONValue.string(path)])
         case .toolInput(let taskId, let index, let at): JSONValue.fields(["kind": .string("tool-input"), "taskId": JSONValue.string(taskId), "index": JSONValue.number(Double(index)), "at": JSONValue.number(at)])
+        case .subagent(let taskId, let id, let limit, let seen): JSONValue.fields(["kind": .string("subagent"), "taskId": JSONValue.string(taskId), "id": JSONValue.string(id), "limit": limit.map { JSONValue.number(Double($0)) }, "seen": seen.map { JSONValue.string($0) }])
+        case .workflow(let taskId, let id, let agent): JSONValue.fields(["kind": .string("workflow"), "taskId": JSONValue.string(taskId), "id": JSONValue.string(id), "agent": agent.map { JSONValue.number(Double($0)) }])
         case .terminal(let terminalId, let seen): JSONValue.fields(["kind": .string("terminal"), "terminalId": JSONValue.string(terminalId), "seen": seen.map { $0.json }])
         case .page(let tabId, let seen, let fit): JSONValue.fields(["kind": .string("page"), "tabId": JSONValue.string(tabId), "seen": seen.map { JSONValue.string($0) }, "fit": fit.map { $0.json }])
         case .simulator(let udid, let seen): JSONValue.fields(["kind": .string("simulator"), "udid": JSONValue.string(udid), "seen": seen.map { JSONValue.string($0) }])
@@ -1755,6 +1834,22 @@ struct SnoozeOption: Equatable, Sendable {
         SnoozeOption(label: "3 days", hours: 72),
         SnoozeOption(label: "1 week", hours: 168),
     ]
+}
+
+/// Where a lane sits in the timeline, as percentages of the workflow's own span.
+struct WorkflowBar: Codable, Equatable, Sendable {
+    struct Queue: Codable, Equatable, Sendable {
+        var left: Double
+        var width: Double
+    }
+
+    struct Run: Codable, Equatable, Sendable {
+        var left: Double
+        var width: Double
+    }
+
+    var queue: Queue?
+    var run: Run?
 }
 
 enum WorktreeDestination: Equatable, Sendable {
