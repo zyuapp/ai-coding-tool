@@ -33,7 +33,7 @@ struct SimulatorScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .barSubtitle(subtitle)
             .toolbar {
-                if #unavailable(iOS 26) { LegacyBarTitle(title: device?.name ?? "Simulator", subtitle: subtitle) }
+                if #unavailable(iOS 26) { BarTitle(title: device?.name ?? "Simulator", subtitle: subtitle) }
                 if device != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { choosing = true } label: { Label("Choose Device", systemImage: "iphone.gen3") }.tint(palette.ink)

@@ -60,7 +60,7 @@ struct BrowserScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .barSubtitle(subtitle)
             .toolbar {
-                if #unavailable(iOS 26) { LegacyBarTitle(title: title, subtitle: subtitle) }
+                if #unavailable(iOS 26) { BarTitle(title: title, subtitle: subtitle) }
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
             .task(id: "\(page?.id ?? "")|\(page?.url.isEmpty == false)|\(phase == .active)") {

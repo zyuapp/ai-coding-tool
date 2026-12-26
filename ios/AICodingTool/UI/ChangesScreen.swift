@@ -88,7 +88,7 @@ struct ChangesScreen: View {
         .barSubtitle([thread?.title, model.state.connection != .live ? model.state.connection.label : nil].compactMap { $0 }.joined(separator: " · "))
         .toolbar {
             if #unavailable(iOS 26) {
-                LegacyBarTitle(title: "Changes", subtitle: thread?.title)
+                BarTitle(title: "Changes", subtitle: thread?.title)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

@@ -130,7 +130,7 @@ struct TerminalScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .barSubtitle(subtitle)
         .toolbar {
-            if #unavailable(iOS 26) { LegacyBarTitle(title: terminal?.name ?? "Terminal", subtitle: subtitle) }
+            if #unavailable(iOS 26) { BarTitle(title: terminal?.name ?? "Terminal", subtitle: subtitle) }
             ToolbarItem(placement: .topBarTrailing) { menu }
         }
         .confirmationDialog("Close \(closing?.name ?? "this terminal")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), titleVisibility: .visible, presenting: closing) { terminal in

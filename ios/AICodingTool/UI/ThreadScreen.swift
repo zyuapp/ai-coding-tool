@@ -8,6 +8,7 @@ struct ThreadScreen: View {
     @State private var archiving: ArchiveAsk?
     /// The coordinator Stop All was asked for, until the user confirms or lets it go.
     @State private var stopping: StopAllAsk?
+    @State private var width: CGFloat = 0
 
     enum ThreadSheet: String, Identifiable {
         case location, rename, find, project, startIn, members, place, background, addProject, usage, branch, review, automation, startBranch
@@ -50,15 +51,13 @@ struct ThreadScreen: View {
     var body: some View {
         content
             .screenBackground(palette)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .notice(model)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .barSubtitle(subtitle)
             .titleMenu(settled ? thread : nil) { titleMenu($0) }
             .toolbar {
-                if #unavailable(iOS 26) {
-                    LegacyBarTitle(title: title, subtitle: subtitle)
-                }
+                BarTitle(title: title, subtitle: subtitle, room: max(120, width - 236))
                 if settled, let thread, PanelMenu.offered(thread) {
                     ToolbarItem(placement: .topBarTrailing) { PanelMenu(model: model, thread: thread, onAutomation: { sheet = .automation }, onBackground: { sheet = .background }) }
                 }
