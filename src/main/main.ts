@@ -21,7 +21,8 @@ import { attachmentsDirectory, useAttachmentsDirectory } from "./attachment-stor
 import { lightPreview, messageThumbnail } from "./message-thumbnails.js";
 import { refreshCli } from "./cli-install.js";
 import { computerUseForRun, resumeComputerUse, stopComputerUse } from "./computer-use-host.js";
-import type { NoticeHost } from "./desktop-notice.js";
+import { desktopAway, type NoticeHost } from "./desktop-notice.js";
+import { watchPresence } from "./presence.js";
 import { createDesktopEvents } from "./desktop-events.js";
 import { createComputerBridge } from "./computer-bridge.js";
 import { createComputerReads } from "./computer-queries.js";
@@ -527,6 +528,8 @@ const startup = app.whenReady().then(async () => {
     onNotice: (id, notice) => { events.emit("computer:notice", { id, notice }); },
   });
   computerLinks.start();
+  /** With notifications off here, another computer's notices would show nowhere, so the phone keeps them. */
+  watchPresence(powerMonitor, () => !desktopAway() && workspaceRuntime.runtime.getState().notifications, (present) => computerLinks?.setPresent(present));
   /** A machine that slept has lines that only look open, and computers that came back while it was away. */
   powerMonitor.on("resume", () => computerLinks?.reconnect());
   markServicesReady();

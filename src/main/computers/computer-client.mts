@@ -1,4 +1,4 @@
-import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED, supportsComputerCommand, supportsComputerQuery, type ComputerCapabilities } from "../../contracts/computer-capabilities.js";
+import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED, supportsComputerCommand, supportsComputerQuery, supportsPresence, type ComputerCapabilities } from "../../contracts/computer-capabilities.js";
 import { isAppCommandType, isWorkspaceViewInput } from "../../contracts/workspace-view-input.js";
 import type { AppCommand } from "../../contracts/commands.js";
 import { createRemoteWorkspaceReplica } from "../../application/remote-workspace.js";
@@ -11,6 +11,7 @@ import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js
 import type { WorkspaceState } from "../../application/workspace-state.js";
 import type { ThreadNotice } from "../../contracts/ipc.js";
 import { COMPUTER_PROTOCOL_VERSION, COMPUTER_TRANSFER_TIMEOUT_MS, COMPUTER_SEND_TOO_LARGE, MAX_COMPUTER_MESSAGE_BYTES, isComputerServerMessage, type ComputerQuery, type ComputerServerMessage } from "../../contracts/computers.js";
+import type { MobileErrorCode } from "../../contracts/mobile.js";
 import { CLONE_ANSWER_MS } from "../../contracts/project-port.js";
 import { isClone, isComputerTransfer, type ComputerClientMessage } from "../../application/computer-requests.js";
 import { MOBILE_PING_INTERVAL_MS } from "../../domain/mobile.js";
@@ -63,6 +64,8 @@ export type ComputerClientOptions = {
   onNotice?: (notice: ThreadNotice) => void;
   /** What that computer calls itself, as the line opens and whenever it changes. */
   onName?: (name: string) => void;
+  /** Whether the user is at this computer to see that one's notices. Absent, it is never told. */
+  present?: () => boolean;
 };
 
 /**
@@ -233,6 +236,14 @@ function requestPayload(message: ComputerClientMessage): string | null {
   return Buffer.byteLength(payload) > MAX_COMPUTER_MESSAGE_BYTES ? null : payload;
 }
 
+/** What the other computer says when it will not have this one, rather than when it cannot just now. */
+const REFUSALS: ReadonlySet<MobileErrorCode> = new Set(["unauthorized", "version", "expired-code", "rate-limited"]);
+
+/** Says whether the user is here, to a computer that takes it. */
+function tellPresence({ present }: ComputerClientOptions, capabilities: ComputerCapabilities, write: (message: ComputerClientMessage) => void) {
+  if (present && supportsPresence(capabilities)) write({ kind: "presence", present: present() });
+}
+
 /**
  * One line to a paired computer. It dials, pairs or resumes, mirrors the other computer's state as
  * it arrives, and carries inputs there. A dropped line is dialled again on a growing pause, and what
@@ -343,14 +354,14 @@ export function createComputerClient(options: ComputerClientOptions) {
     } else if (message.kind === "result" || message.kind === "answer") {
       owed.receive(message);
     } else if (message.kind === "error") {
-      const refusal = message.code === "unauthorized" || message.code === "version" || message.code === "expired-code" || message.code === "rate-limited";
-      dropped(message.message, refusal);
+      dropped(message.message, REFUSALS.has(message.code));
     } else if (message.kind === "notice") {
       options.onNotice?.(message.notice);
     } else if (message.kind === "capabilities") {
       capabilities = message.capabilities;
       instance = message.instance;
       owed.carry(dials, instance);
+      tellPresence(options, capabilities, write);
       options.onCapabilities?.(capabilities);
     } else if (message.kind === "name") {
       options.onName?.(message.name);
@@ -380,7 +391,6 @@ export function createComputerClient(options: ComputerClientOptions) {
     socket = dialled;
   }
 
-
   open();
   return {
     get status() { return status; },
@@ -391,6 +401,7 @@ export function createComputerClient(options: ComputerClientOptions) {
         || !supportsComputerCommand(capabilities, input as AppCommand))) return Promise.reject(new Error(REMOTE_UNSUPPORTED));
       return owed.send(inputs);
     },
+    tellPresence: () => tellPresence(options, capabilities, write),
     query: (query: ComputerQuery) => supportsComputerQuery(capabilities, query) ? owed.query(query) : Promise.reject(new Error(REMOTE_UNSUPPORTED)),
     /**
      * Dials now rather than at the end of the pause, and asks a computer that refused the line again.

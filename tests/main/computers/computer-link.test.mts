@@ -17,6 +17,7 @@ import { parseWorkspaceJson, stringifyWorkspaceJson } from "../../../src/applica
 import type { WorkspaceInput } from "../../../src/application/workspace-reducer.ts";
 import type { WorkspaceUpdate } from "../../../src/application/workspace-runtime.ts";
 import type { ComputerStatus } from "../../../src/domain/computers.ts";
+import { MOBILE_PING_INTERVAL_MS } from "../../../src/domain/mobile.ts";
 import { MobileServer, WORKSPACE_SOCKET_PATH } from "../../../src/main/mobile/mobile-server.mts";
 import { PairingStore } from "../../../src/main/mobile/pairing.mts";
 import { COMPUTER_RESTARTED, createComputerClient, type ComputerClient, type ComputerClientOptions } from "../../../src/main/computers/computer-client.mts";
@@ -379,6 +380,42 @@ test("the links keep the token on disk with the computer's name, and a forgotten
 });
 
 
+test("a notice counts as seen only while the user is at a computer whose line is answering", async (t) => {
+  const served = await host(t);
+  const line = await cuttable(t, served.url);
+  const folder = await mkdtemp(path.join(os.tmpdir(), "aicodingtool-links-"));
+  t.onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  const links = createComputerLinks({
+    file: path.join(folder, "computers.v1.json"),
+    deviceName: "This Mac",
+    onChanged: () => {},
+    onState: () => {},
+    onNotice: () => {},
+    connect: (options) => createComputerClient({ ...options, url: line.url }),
+  });
+  t.onTestFinished(() => links.stop());
+  const seen = () => served.server.notice({ taskId: "first", title: "First", headline: "The run finished." });
+  const connected = () => links.links()[0]?.status === "connected";
+  links.start();
+  await links.pair("other.tail.ts.net", "linux-box", served.mint());
+  await until(connected, "the line");
+  assert.equal(seen(), false, "a computer that has said nothing has nobody at it");
+  links.setPresent(true);
+  await until(seen, "the user being there");
+  links.setPresent(false);
+  await until(() => !seen(), "the user stepping away");
+
+  links.setPresent(true);
+  await until(seen, "the user coming back");
+  line.cut();
+  await until(() => !seen(), "nobody to see it on a dropped line");
+  await until(seen, "the line back, saying again that the user is there");
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + MOBILE_PING_INTERVAL_MS + 10_000 });
+  t.onTestFinished(() => { vi.useRealTimers(); });
+  assert.equal(seen(), false, "a computer that missed a ping may be asleep");
+});
+
+
 test("a strip larger than the old socket cap crosses intact, and oversize images leave the link usable", async (t) => {
   const served = await host(t);
   const mac = client({ url: served.url, credential: { code: served.mint() } });
@@ -458,7 +495,8 @@ test.for([false, true])("a client reads old state and uses advertised support wh
   assert.ok(address && typeof address !== "string");
   let peer: WebSocket | undefined;
   const received: string[] = [];
-  const limited = COMPUTER_CAPABILITIES.filter((name) => !name.startsWith("command:task.snooze") && !name.startsWith("query:directories"));
+  const told: number[] = [];
+  const limited = COMPUTER_CAPABILITIES.filter((name) => name !== "presence" && !name.startsWith("command:task.snooze") && !name.startsWith("query:directories"));
   let sequence = 0;
   let generation = 0;
   const send = (message: object) => peer!.send(stringifyWorkspaceJson({ ...message, sequence: ++sequence }));
@@ -470,6 +508,8 @@ test.for([false, true])("a client reads old state and uses advertised support wh
         generation++;
         if (advertise) send({ kind: "capabilities", capabilities: generation === 1 ? [...limited, "future:capability"] : COMPUTER_CAPABILITIES });
         send({ kind: "workspace", sessionId: "session", update: { revision: generation, state: { threads: [task("old")], currentId: "old", projects: [] } } });
+      } else if (message.kind === "presence") {
+        told.push(generation);
       } else if (message.kind === "input") {
         received.push(message.inputs[0].type);
         send({ kind: "result", requestId: message.requestId, result: { ok: true, revision: generation } });
@@ -477,7 +517,7 @@ test.for([false, true])("a client reads old state and uses advertised support wh
     });
   });
   const capabilities: ComputerCapabilities[] = [];
-  const mac = client({ url: `ws://127.0.0.1:${address.port}`, credential: { token: "legacy" }, onCapabilities: (value) => capabilities.push(value) });
+  const mac = client({ url: `ws://127.0.0.1:${address.port}`, credential: { token: "legacy" }, present: () => true, onCapabilities: (value) => capabilities.push(value) });
   t.onTestFinished(async () => {
     mac.link.stop();
     for (const socket of server.clients) socket.terminate();
@@ -501,4 +541,5 @@ test.for([false, true])("a client reads old state and uses advertised support wh
   await until(() => generation === 2 && mac.states.length >= 3, "reconnecting");
   await mac.link.send([snooze]);
   if (advertise) assert.deepEqual(capabilities.at(-1), COMPUTER_CAPABILITIES);
+  assert.deepEqual(told, advertise ? [2] : [], "a host that would hang up on word of the user is not sent it");
 });

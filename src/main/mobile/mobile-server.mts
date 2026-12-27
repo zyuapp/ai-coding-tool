@@ -67,6 +67,8 @@ const MAX_QUERIES_IN_FLIGHT = 8;
  * would otherwise keep delivering messages for `ws`'s own half-minute, so it is cut instead.
  */
 const CLOSE_GRACE_MS = 250;
+/** How long past a ping a computer is given to answer it before the user is no longer taken to be there. */
+const PONG_GRACE_MS = 5_000;
 /**
  * What a phone is sent is deflated as one stream, so a list or transcript much like one it was sent
  * before costs next to nothing the second time.
@@ -115,6 +117,8 @@ type Session = MobileSession & {
   queries: number;
   /** Upload announcements and attachment requests still being handled or written to the socket. */
   transfers: Map<string, number>;
+  /** Whether a computer last said the user is at it. False whenever its line is down. */
+  present: boolean;
 };
 
 /**
@@ -254,11 +258,19 @@ export class MobileServer {
     }) ?? null;
   }
 
-  /** A notice this workspace raised, handed to every computer on the line, which puts it on its own desktop. */
-  notice(notice: ThreadNotice) {
+  /**
+   * A notice this workspace raised, handed to every computer on the line, which puts it on its own
+   * desktop. Answers whether the user is at one of them to see it; one that has missed a ping may
+   * have gone to sleep since it said so, and does not count.
+   */
+  notice(notice: ThreadNotice): boolean {
+    let seen = false;
     for (const session of this.sessions.values()) {
-      if (session.kind === "computer" && !session.awaitingSnapshot) this.emit(session, { kind: "notice", notice });
+      if (session.kind !== "computer" || session.awaitingSnapshot) continue;
+      this.emit(session, { kind: "notice", notice });
+      if (session.present && Date.now() - session.lastSeenAt < MOBILE_PING_INTERVAL_MS + PONG_GRACE_MS) seen = true;
     }
+    return seen;
   }
 
   /** What this computer now calls itself, told to every computer on the line. */
@@ -374,6 +386,7 @@ export class MobileServer {
       expiresAt: null,
       queries: 0,
       transfers: new Map(),
+      present: false,
     };
     if (kind === "phone") session.line = this.phoneLine(session);
     this.sessions.set(session.id, session);
@@ -419,6 +432,7 @@ export class MobileServer {
     session.bytesRead = wire?.bytesRead ?? 0;
     session.version = version;
     session.transfers.clear();
+    session.present = false;
     session.connection = "live";
     session.expiresAt = null;
     session.lastSeenAt = Date.now();
@@ -427,6 +441,7 @@ export class MobileServer {
       session.socket = null;
       session.wire = null;
       session.transfers.clear();
+      session.present = false;
       session.connection = "offline";
       session.expiresAt = Date.now() + (this.options.sessionGraceMs ?? SESSION_GRACE_MS);
       /** With the line to the computer that was looking gone, nothing here is being watched. */
@@ -606,6 +621,10 @@ export class MobileServer {
   private onComputerMessage(session: Session, message: ComputerClientMessage) {
     const workspace = this.options.workspace;
     if (!workspace || message.kind === "pair" || message.kind === "resume" || message.kind === "pong") return;
+    if (message.kind === "presence") {
+      session.present = message.present;
+      return;
+    }
     const { requestId } = message;
     if (message.kind === "input" && message.inputs.some((input) => !supportsComputerCommand(COMPUTER_CAPABILITIES, input as AppCommand))) {
       session.transfers.delete(requestId);

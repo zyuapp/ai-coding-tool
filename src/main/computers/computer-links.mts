@@ -156,6 +156,8 @@ export function createComputerLinks(options: ComputerLinksOptions) {
   const peers = options.peers ?? tailnetPeers;
   let ownName = readStored(options.file).name;
   let relocating: ReturnType<typeof setInterval> | null = null;
+  /** Whether the user is at this computer, which each line tells its other end as it opens. */
+  let present = false;
   const relocator = createRelocator(held, peers, (computer, host) => {
     computer.client.stop();
     const { id, name, label, node, token, pairedAt } = computer;
@@ -198,6 +200,7 @@ export function createComputerLinks(options: ComputerLinksOptions) {
         host: computer.host,
         deviceName: options.deviceName,
         credential: { token: computer.token },
+        present: () => present,
         onStatus: (status, error) => {
           const current = held.get(computer.id);
           if (!current || current.client !== client) return;
@@ -248,6 +251,12 @@ export function createComputerLinks(options: ComputerLinksOptions) {
       for (const computer of held.values()) if (!id || computer.id === id) computer.client.reconnect();
       relocator.soon();
       void relocator.relocate();
+    },
+    /** Tells every computer whether the user is at this one, where its notices reach them. */
+    setPresent(next: boolean) {
+      if (present === next) return;
+      present = next;
+      for (const computer of held.values()) computer.client.tellPresence();
     },
     name: currentName,
     links,

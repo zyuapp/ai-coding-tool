@@ -6,7 +6,11 @@ import { workspaceCommandDefinitions } from "./workspace-view-input.js";
  * Undefined identifies hosts from before capability discovery, which keep best-effort behavior. */
 export type ComputerCapabilities = readonly string[] | undefined;
 
+/** That this host takes word of whether the user is at the other computer. An older one hangs up on it. */
+const PRESENCE = "presence";
+
 export const COMPUTER_CAPABILITIES: readonly string[] = [
+  PRESENCE,
   ...workspaceCommandDefinitions().flatMap(({ type, fields }) => [
     `command:${type}`, ...fields.map((field) => `command:${type}:${field}`),
   ]),
@@ -28,6 +32,11 @@ function supports(capabilities: ComputerCapabilities, names: readonly string[]):
 
 function requirements(prefix: string, value: object, discriminator: string): string[] {
   return [prefix, ...Object.entries(value).filter(([key, value]) => key !== discriminator && value !== undefined).map(([key]) => `${prefix}:${key}`)];
+}
+
+/** Unlike a command, this is never tried on a host that has not said it takes it. */
+export function supportsPresence(capabilities: ComputerCapabilities): boolean {
+  return capabilities !== undefined && supports(capabilities, [PRESENCE]);
 }
 
 /** Shared by routing, controls and the socket. A new option cannot silently disappear on an old host. */

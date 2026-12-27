@@ -29,7 +29,7 @@ export function announceThread(host: NoticeHost, notice: ThreadNotice) {
   });
 }
 
-/** How long the Mac sits untouched before the user counts as away from it. */
+/** How long this computer sits untouched before the user counts as away from it. */
 const AWAY_AFTER_SECONDS = 180;
 
 /** Whether the user has stepped away from this computer: it is locked, or nobody has touched it for a while. */

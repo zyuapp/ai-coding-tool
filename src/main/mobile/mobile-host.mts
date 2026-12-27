@@ -464,9 +464,9 @@ async function serveListening(listening: MobileServer, port: number) {
   return tailscale.serving;
 }
 
-/** Hands a notice to the computers on the line; with no server up there is no one to hand it to. */
-export function noticeComputers(notice: ThreadNotice): void {
-  server?.notice(notice);
+/** Hands a notice to the computers on the line, answering whether the user is at one of them to see it. */
+export function noticeComputers(notice: ThreadNotice): boolean {
+  return server?.notice(notice) ?? false;
 }
 
 /** Hands a notice to the phones that take them while closed, unless the phone bridge is off. */

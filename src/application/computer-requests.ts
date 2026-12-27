@@ -4,8 +4,11 @@ import type { WorkspaceInput } from "./workspace-reducer.js";
 
 /** Inputs run one after another by the other computer's reducer, answered once by the last one's result. */
 type ComputerInputRequest = { kind: "input"; requestId: string; inputs: WorkspaceInput[] };
-/** A transfer announcement precedes the large frame so its upload also gets the longer deadline. */
-export type ComputerClientMessage = ComputerPairRequest | ComputerResumeRequest | ComputerInputRequest | ComputerQueryRequest | { kind: "transfer"; requestId: string } | { kind: "pong"; at: number };
+/**
+ * A transfer announcement precedes the large frame so its upload also gets the longer deadline.
+ * `presence` says whether the user is at the computer sending it, where a notice would reach them.
+ */
+export type ComputerClientMessage = ComputerPairRequest | ComputerResumeRequest | ComputerInputRequest | ComputerQueryRequest | { kind: "transfer"; requestId: string } | { kind: "presence"; present: boolean } | { kind: "pong"; at: number };
 
 /** Requests that need the transfer deadline rather than the ordinary request deadline. */
 export function isComputerTransfer(message: ComputerClientMessage): boolean {

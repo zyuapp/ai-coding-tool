@@ -134,6 +134,7 @@ export function isComputerClientRequest(value: unknown): boolean {
     return isString(value.requestId) && Array.isArray(value.inputs) && value.inputs.length > 0 && value.inputs.length <= MAX_INPUTS && value.inputs.every((input) => isWorkspaceViewInput(input) && isAppCommandType(input.type));
   }
   if (value.kind === "query") return isString(value.requestId) && isComputerQuery(value.query);
+  if (value.kind === "presence") return typeof value.present === "boolean";
   if (value.kind === "pong") return isCount(value.at);
   return false;
 }
