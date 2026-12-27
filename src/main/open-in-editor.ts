@@ -1,32 +1,10 @@
-import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { shell } from "electron";
-import { editorCandidates, editorLaunch, opensInBrowser, textHandlerLaunch, type Launch, type Platform } from "../domain/editors.js";
+import { editorCandidates, editorLaunch, opensInBrowser, textHandlerLaunch, type Platform } from "../domain/editors.js";
+import { launchProgram } from "./launch-program.js";
 
 /** Narrowed once here: a platform the domain does not know simply offers nothing to try. */
 const PLATFORM = process.platform as Platform;
-
-/**
- * Starts a launcher and reports whether it was there. Trying to spawn is the probe: a missing
- * editor fails with ENOENT before it can do anything, and one that exists is already opening.
- */
-function launch({ command, args }: Launch) {
-  return new Promise<boolean>((resolve) => {
-    /** Some launchers spawn throws over outright, such as a `.cmd` on Windows without a shell. */
-    let child;
-    try {
-      child = spawn(command, args, { detached: true, stdio: "ignore" });
-    } catch {
-      resolve(false);
-      return;
-    }
-    child.once("error", () => resolve(false));
-    child.once("spawn", () => {
-      child.unref();
-      resolve(true);
-    });
-  });
-}
 
 /** The launcher that answered last time, so later clicks skip the ones that already missed. */
 let resolved: string | null = null;
@@ -40,18 +18,18 @@ export async function openInEditor(file: string, line: number | null) {
 
   if (resolved) {
     const known = editorLaunch(PLATFORM, resolved, file, line);
-    if (known && (await launch(known))) return;
+    if (known && (await launchProgram(known.command, known.args))) return;
     resolved = null;
   }
 
   for (const candidate of editorCandidates(PLATFORM, file, line)) {
-    if (!(await launch(candidate))) continue;
+    if (!(await launchProgram(candidate.command, candidate.args))) continue;
     resolved = candidate.command;
     return;
   }
 
   const handler = textHandlerLaunch(PLATFORM, file);
-  if (handler && (await launch(handler))) return;
+  if (handler && (await launchProgram(handler.command, handler.args))) return;
 
   const failure = await shell.openPath(file);
   if (!failure) return;

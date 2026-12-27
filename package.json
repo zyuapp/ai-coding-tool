@@ -30,6 +30,7 @@
     "start:ios": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/start-ios.mts",
     "package:mac": "npm run prepare:electron && npm run prepare:cua && npm run build && electron-builder --mac --arm64 --publish never",
     "package:linux": "npm run prepare:electron && npm run prepare:cua && npm run build && electron-builder --linux --publish never",
+    "package:win": "npm run prepare:electron && npm run build && electron-builder --win --x64 --publish never",
     "generate:codex-protocol": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/generate-codex-protocol.mts",
     "generate:claude-baseline": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/generate-claude-baseline.mts",
     "generate:ios-contract": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/generate-ios-contract.mts",
@@ -141,22 +142,6 @@
         "to": "app-plugin"
       },
       {
-        "from": "vendor/cua-driver/cua-driver",
-        "to": "cua-driver"
-      },
-      {
-        "from": "node_modules/@trycua",
-        "to": "cua-sdk/node_modules/@trycua"
-      },
-      {
-        "from": "node_modules/@ubjs/core",
-        "to": "cua-sdk/node_modules/@ubjs/core"
-      },
-      {
-        "from": "node_modules/@ubjs/node",
-        "to": "cua-sdk/node_modules/@ubjs/node"
-      },
-      {
         "from": "assets/legal",
         "to": "legal"
       },
@@ -181,6 +166,22 @@
       "notarize": true,
       "signIgnore": "Contents/Resources/cua-driver$",
       "extraResources": [
+        {
+          "from": "vendor/cua-driver/cua-driver",
+          "to": "cua-driver"
+        },
+        {
+          "from": "node_modules/@trycua",
+          "to": "cua-sdk/node_modules/@trycua"
+        },
+        {
+          "from": "node_modules/@ubjs/core",
+          "to": "cua-sdk/node_modules/@ubjs/core"
+        },
+        {
+          "from": "node_modules/@ubjs/node",
+          "to": "cua-sdk/node_modules/@ubjs/node"
+        },
         {
           "from": "dist/native",
           "to": "native",
@@ -218,9 +219,39 @@
       "icon": "assets/icon.png",
       "maintainer": "Zhuocheng Yu <zhuocheng.yu.d@gmail.com>",
       "syncDesktopName": true,
+      "extraResources": [
+        {
+          "from": "vendor/cua-driver/cua-driver",
+          "to": "cua-driver"
+        },
+        {
+          "from": "node_modules/@trycua",
+          "to": "cua-sdk/node_modules/@trycua"
+        },
+        {
+          "from": "node_modules/@ubjs/core",
+          "to": "cua-sdk/node_modules/@ubjs/core"
+        },
+        {
+          "from": "node_modules/@ubjs/node",
+          "to": "cua-sdk/node_modules/@ubjs/node"
+        }
+      ],
       "target": [
         "AppImage",
         "deb"
+      ],
+      "artifactName": "AICodingTool-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "artifactName": "AICodingTool-${version}-${arch}.${ext}"
     },

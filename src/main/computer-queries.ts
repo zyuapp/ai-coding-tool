@@ -1,5 +1,4 @@
 import { opendir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 import { computerOfThread, computerOfWorkspace } from "../application/computers.js";
 import type { WorkspaceState } from "../application/workspace-state.js";
@@ -9,6 +8,7 @@ import type { CommandDiscoveryResult, DiffPatchResult } from "../contracts/ipc.j
 import { isTerminalOutputRead, isTerminalPage, type TerminalOutputRead, type TerminalPage } from "../contracts/terminal.js";
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_ENCODED_BYTES } from "../domain/conversation.js";
 import { errorMessage } from "../contracts/errors.js";
+import { fromHome } from "./home-path.js";
 import { readSavedAttachment } from "./attachment-store.js";
 import { messageImageBytes, preserveMessageImage, readMessageImage } from "./message-image-store.js";
 import { readTerminalOutput, readTerminalPage } from "./terminal-host.js";
@@ -242,7 +242,7 @@ export type ComputerReads = ReturnType<typeof createComputerReads>;
 /** A bounded directory scan. */
 async function listDirectories(prefix: string): Promise<string[]> {
   if (!isComputerQuery({ kind: "directories", prefix })) throw new Error("Invalid directory prefix.");
-  const expanded = prefix === "~" || prefix.startsWith("~/") ? path.join(homedir(), prefix.slice(1)) + (prefix.endsWith("/") ? path.sep : "") : prefix;
+  const expanded = fromHome(prefix).replaceAll("/", path.sep);
   if (!expanded || !path.isAbsolute(expanded)) return [];
   const directory = prefix === "~" || expanded.endsWith(path.sep) ? expanded : path.dirname(expanded);
   const partial = prefix === "~" || expanded.endsWith(path.sep) ? "" : path.basename(expanded);

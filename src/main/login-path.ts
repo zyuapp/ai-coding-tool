@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { loginShellSessionOptions } from "./platform-capabilities.js";
+import { windowsSystemProgram } from "./program-path.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -21,6 +22,29 @@ const SHELL_ARGUMENTS = ["-ilc", `printf '${MARK}'; /usr/bin/env; printf '${MARK
 /** Where a Mac keeps tools that launchd's own search path never lists, in the order a shell looks. */
 function toolFolders(home: string) {
   return ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", path.join(home, ".local", "bin")];
+}
+
+/** Where Windows installers put tools, some of which never join the search path on their own. */
+function windowsToolFolders(home: string) {
+  const roaming = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+  return [path.join(home, ".local", "bin"), path.join(roaming, "npm"), path.join(home, ".opencode", "bin")];
+}
+
+/** The folders a `reg query` of a `Path` value lists, with the variables in them filled in. */
+export function searchPathFromRegistry(output: string, environment: NodeJS.ProcessEnv = process.env): string | null {
+  const value = /^\s+Path\s+REG_(?:EXPAND_)?SZ\s+(.*?)\s*$/im.exec(output)?.[1];
+  return value ? value.replace(/%([^%;]+)%/g, (whole, name: string) => environment[name] ?? whole) : null;
+}
+
+/** Windows hands a program the search path as it stood when its parent started, so installs since then are only in the registry. */
+async function windowsSearchPaths() {
+  return Promise.all(["HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "HKCU\\Environment"].map((key) =>
+    execFileAsync(windowsSystemProgram("reg.exe"), ["query", key, "/v", "Path"], { timeout: TIMEOUT_MS, encoding: "utf8", windowsHide: true })
+      .then(({ stdout }) => searchPathFromRegistry(stdout), () => null)));
+}
+
+async function installedFolders(folders: string[]) {
+  return (await Promise.all(folders.map(async (folder) => ((await present(folder)) ? folder : "")))).join(path.delimiter);
 }
 
 /** The search path a shell reported, read off the `PATH=` line of the environment between the marks. */
@@ -117,10 +141,14 @@ async function present(folder: string) {
  * Every child process inherits the result, so this runs once, before the app spawns anything.
  */
 export async function adoptLoginShellPath() {
-  if (process.platform === "win32") return;
+  if (process.platform === "win32") {
+    const [saved, installed] = await Promise.all([windowsSearchPaths(), installedFolders(windowsToolFolders(homedir()))]);
+    process.env.PATH = mergeSearchPaths(process.env.PATH, ...saved, installed);
+    return;
+  }
   const shell = process.env.SHELL || "/bin/zsh";
   const reported = searchPathFromEnvironment(await loginShellEnvironment(shell));
-  const installed = await Promise.all(toolFolders(homedir()).map(async (folder) => ((await present(folder)) ? folder : "")));
+  const installed = await installedFolders(toolFolders(homedir()));
   /** The shell's answer leads, what the app was started with follows, and the standard folders last. */
-  process.env.PATH = mergeSearchPaths(reported, process.env.PATH, installed.join(path.delimiter));
+  process.env.PATH = mergeSearchPaths(reported, process.env.PATH, installed);
 }

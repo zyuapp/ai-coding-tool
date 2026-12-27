@@ -170,7 +170,8 @@ export class WorktreeService {
     const canonical = await canonicalPath(root);
     const repository = await parentRepository(root);
     if (repository) await removeWorktree(repository, root);
-    await rm(root, { recursive: true, force: true });
+    /** Windows keeps a folder for a moment after the last program in it ends. */
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
     await this.workspaces.forgetWorktree(canonical);
   }
 

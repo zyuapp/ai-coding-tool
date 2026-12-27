@@ -1,3 +1,5 @@
+import { pathName } from "./paths.js";
+
 export type Project = {
   id: string;
   root: string;
@@ -25,9 +27,7 @@ export function rememberProject(recent: readonly string[], projectId: string): s
 
 /** How a folder names itself: its last path segment. */
 export function folderName(root: string) {
-  let end = root.length;
-  while (end > 0 && root[end - 1] === "/") end -= 1;
-  return end === 0 ? root : root.slice(root.lastIndexOf("/", end - 1) + 1, end);
+  return pathName(root) ?? root;
 }
 
 /** What a project is called everywhere in the UI: the name the user gave it, else its folder's. */

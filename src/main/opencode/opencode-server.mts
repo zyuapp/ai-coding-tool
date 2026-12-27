@@ -1,6 +1,8 @@
 import { registerSessionProcess } from "../agent/session-resources.mjs";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { engineBinaryPath } from "../agent/engine-binary.mjs";
+import { endProcessTree } from "../process-tree.js";
+import { windowsSystemProgram } from "../program-path.js";
 import { isRecord } from "../agent/session-common.mjs";
 import { openCodeBinary } from "./opencode-binary.mjs";
 
@@ -90,16 +92,31 @@ export const WATCHED_SERVE = [
   "exit $status",
 ].join("\n");
 
+/** The same watch for Windows, which has no shell to keep it: a small Node script the app runs itself. */
+export const WINDOWS_WATCHED_SERVE = `
+const { spawn, execFile } = require("node:child_process");
+const [program, taskkill] = process.argv.slice(1);
+const { ELECTRON_RUN_AS_NODE, ...env } = process.env;
+const server = spawn(program, ["serve", "--hostname", "127.0.0.1", "--port", "0"], { stdio: ["ignore", "inherit", "inherit"], env, windowsHide: true });
+server.once("error", (error) => { console.error(error.message); process.exit(1); });
+server.once("exit", (code) => process.exit(code ?? 1));
+process.stdin.on("error", () => {}).once("close", () => execFile(taskkill, ["/pid", String(server.pid), "/T", "/F"], { windowsHide: true }, (error) => { if (error) server.kill(); })).resume();
+`;
+
+function spawnWatchedServer({ cwd, config }: ServerOptions) {
+  const env = { ...process.env, ...(config ? { OPENCODE_CONFIG_CONTENT: JSON.stringify(config) } : {}) };
+  const program = engineBinaryPath(openCodeBinary) ?? "opencode";
+  const options = { cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true } satisfies SpawnOptions;
+  if (process.platform !== "win32") return spawn("/bin/sh", ["-c", WATCHED_SERVE, program], { ...options, env });
+  return spawn(process.execPath, ["-e", WINDOWS_WATCHED_SERVE, program, windowsSystemProgram("taskkill.exe")], { ...options, env: { ...env, ELECTRON_RUN_AS_NODE: "1" } });
+}
+
 /**
  * Starts a private OpenCode server on the loopback interface, on a port of the system's choosing,
  * behind the password it makes up for itself, and connects to it.
  */
 export const startOpenCodeServer: OpenCodeConnect = async (options) => {
-  const child = spawn("/bin/sh", ["-c", WATCHED_SERVE, engineBinaryPath(openCodeBinary) ?? "opencode"], {
-    cwd: options.cwd,
-    env: { ...process.env, ...(options.config ? { OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config) } : {}) },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const child = spawnWatchedServer(options);
   registerSessionProcess(child);
   const server = new OpenCodeServer(child);
   try {
@@ -231,7 +248,7 @@ class OpenCodeServer implements OpenCodeClient {
     this.listeners.clear();
     if (this.child.exitCode === null && this.child.signalCode === null) {
       this.child.stdin?.end();
-      const timer = setTimeout(() => this.child.kill("SIGKILL"), STOP_GRACE_MS);
+      const timer = setTimeout(() => endProcessTree(this.child, "SIGKILL"), STOP_GRACE_MS);
       timer.unref?.();
       await this.exited;
       clearTimeout(timer);

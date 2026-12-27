@@ -42,7 +42,7 @@ const execCodex: CodexExec = async (args, input, cwd) => {
     ...(privateHome ? ["-c", `sqlite_home=${toml(privateHome)}`, "-c", `log_dir=${toml(path.join(privateHome, "log"))}`] : []),
   ];
   return new Promise((resolve, reject) => {
-    const child = spawn(codexExecutable(), [...args.slice(0, -1), ...overrides, args.at(-1)!], { cwd, env, stdio: ["pipe", "ignore", "ignore"], timeout: EXEC_TIMEOUT_MS, killSignal: "SIGKILL" });
+    const child = spawn(codexExecutable(), [...args.slice(0, -1), ...overrides, args.at(-1)!], { cwd, env, stdio: ["pipe", "ignore", "ignore"], timeout: EXEC_TIMEOUT_MS, killSignal: "SIGKILL", windowsHide: true });
     child.on("error", reject);
     child.on("close", () => resolve());
     child.stdin.on("error", () => {});

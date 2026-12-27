@@ -6,7 +6,8 @@ import type { MobileWorktreeChoice } from "../../contracts/mobile";
 import { HostMark } from "./HostMark";
 import { BranchMenu } from "./BranchMenu";
 import { useBranches } from "../use-branches";
-import { folderName, projectName, type Project } from "../../domain/project";
+import { pathSegments } from "../../domain/paths";
+import { projectName, type Project } from "../../domain/project";
 import { useDismissibleLayer } from "../focus";
 import { MenuEdgeAction, MenuGroup, MenuItem, MenuNote, MenuScroll, MenuSearch, MenuSeparator, MenuSurface, MenuTrigger, useListKeys, useRoomAbove } from "../ui/Menu";
 import { Button, IconButton, ToggleButton } from "../ui/Button";
@@ -36,8 +37,7 @@ function namesakes(projects: Project[], projectHosts?: ReadonlyMap<string, Threa
 }
 
 function parentFolder(root: string) {
-  const trimmed = root.replace(/\/+$/, "");
-  return folderName(trimmed.slice(0, trimmed.lastIndexOf("/")) || "/");
+  return pathSegments(root).at(-2) ?? "/";
 }
 
 /** Each computer's projects by name, with this computer before the paired computers by name. */

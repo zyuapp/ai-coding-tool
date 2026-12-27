@@ -38,6 +38,6 @@ export async function codexImageOutput(item: ImageGenerationItem, root: string, 
   const file = path.join(directory, `${randomUUID()}${extension}`);
   await writeFile(file, bytes, { flag: "wx" });
   // Encode each segment so spaces, percent signs and Markdown delimiters remain literal filenames.
-  const href = file.split("/").map(encodeURIComponent).join("/");
+  const href = file.split(path.sep).map(encodeURIComponent).join("/");
   return `[Generated image](<${href}>)`;
 }

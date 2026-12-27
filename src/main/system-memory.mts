@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { freemem } from "node:os";
 
 /** Free RAM alone excludes reclaimable caches and would stop healthy workloads. */
 export async function availableMemory(): Promise<number> {
@@ -9,6 +10,8 @@ export async function availableMemory(): Promise<number> {
       const available = /^MemAvailable:\s+(\d+) kB$/m.exec(info);
       return available ? Number(available[1]) * 1024 : Infinity;
     }
+    /** Windows counts the memory it can take back as available. */
+    if (process.platform === "win32") return freemem();
     if (process.platform === "darwin") {
       const output = await new Promise<string>((resolve, reject) => execFile("/usr/bin/vm_stat", [], { timeout: 2000, env: { ...process.env, LC_ALL: "C" } }, (error, stdout) => error ? reject(error) : resolve(stdout)));
       return availableMacMemory(output);

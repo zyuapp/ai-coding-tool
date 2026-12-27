@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
-import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { readVersion } from "../../domain/engine-version.js";
+import { isBatchFile, launcherTarget, programPath, programPaths, windowsSystemProgram, type ProgramOptions } from "../program-path.js";
 import type { EngineCommand } from "./engine-module.mjs";
 
 const run = promisify(execFile);
@@ -27,18 +28,47 @@ function isExecutable(candidate: string) {
   }
 }
 
+/** An engine's program, and the package manager's launcher it was found through on Windows. */
+type FoundEngine = { file: string; launcher?: string };
+
+/**
+ * Windows package managers put a batch file on the search path, which only a command prompt can start
+ * and which would read the quotes in an engine's arguments as its own. What it starts is run instead.
+ */
+function windowsProgram(launcher: string, { windowsPrograms = [] }: EngineCommand): string | null {
+  const target = launcherTarget(launcher);
+  if (!target) return null;
+  if (target.toLowerCase().endsWith(".exe")) return existsSync(target) ? target : null;
+  /** A script sits in its package's `bin`. */
+  const folder = path.dirname(path.dirname(target));
+  return windowsPrograms.map((program) => path.join(folder, program)).find((program) => existsSync(program)) ?? null;
+}
+
+function findEngine(engine: EngineCommand, options: ProgramOptions = {}): FoundEngine | undefined {
+  if ((options.platform ?? process.platform) !== "win32") {
+    const file = programPath(engine.command, options);
+    return file ? { file } : undefined;
+  }
+  for (const candidate of programPaths(engine.command, options)) {
+    if (!isBatchFile(candidate)) return { file: candidate };
+    const file = windowsProgram(candidate, engine);
+    if (file) return { file, launcher: candidate };
+  }
+  return undefined;
+}
+
 /**
  * Where an engine's command sits, or nothing when the user has not installed it. `adoptLoginShellPath`
  * has already given this process the search path the user's own shell has, so this finds what they
  * would get by typing the name.
  */
-export function engineBinaryPath({ command }: EngineCommand): string | undefined {
-  for (const folder of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (!folder) continue;
-    const candidate = path.join(folder, command);
-    if (isExecutable(candidate)) return candidate;
-  }
-  return undefined;
+export function engineBinaryPath(engine: EngineCommand, options?: ProgramOptions): string | undefined {
+  return findEngine(engine, options)?.file;
+}
+
+/** What the user types to install an engine on this computer. */
+export function installCommand({ install, windowsInstall }: EngineCommand, platform: NodeJS.Platform = process.platform) {
+  return platform === "win32" ? windowsInstall : install;
 }
 
 /** How an install is brought up to date: what the user would type, and the program and arguments the app runs. */
@@ -89,6 +119,18 @@ function besideOrOnPath(prefix: string, tool: string) {
   return isExecutable(beside) ? beside : tool;
 }
 
+/** Folders a Windows package manager keeps what it installed in, which stays that manager's to update. */
+const WINDOWS_MANAGED = /\/(?:winget|scoop|chocolatey)\//i;
+
+/** The Windows half of `updaterFor`: npm's launchers sit in the folder that holds its `node_modules`. */
+function windowsUpdaterFor({ command, packageName }: EngineCommand, { file, launcher }: FoundEngine): EngineUpdater | null {
+  if (!launcher) return WINDOWS_MANAGED.test(file.replaceAll("\\", "/")) ? null : { command: `${command} update`, file, args: ["update"] };
+  if (!file.startsWith(path.join(path.dirname(launcher), "node_modules", packageName) + path.sep)) return null;
+  const typed = `npm install -g ${packageName}@latest`;
+  /** npm is itself a batch file. Nothing in this line comes from outside the app. */
+  return { command: typed, file: process.env.ComSpec || windowsSystemProgram("cmd.exe"), args: ["/d", "/s", "/c", `${typed} --allow-scripts=${packageName}`] };
+}
+
 /**
  * How this install is brought up to date, or null when the app cannot tell and leaves it to the user.
  * Each package manager is only used on an install the path proves it made, so the app never upgrades
@@ -126,16 +168,17 @@ export type InstalledEngine = {
 
 /** What the app would run for an engine, with the version it reports. */
 export async function installedEngine(binary: EngineCommand): Promise<InstalledEngine | undefined> {
-  const binaryPath = engineBinaryPath(binary);
-  if (!binaryPath) return undefined;
+  const found = findEngine(binary);
+  if (!found) return undefined;
+  const binaryPath = found.file;
   let realPath = binaryPath;
   try {
     realPath = realpathSync(binaryPath);
   } catch {}
-  const version = await run(binaryPath, ["--version"], { timeout: VERSION_TIMEOUT_MS })
+  const version = await run(binaryPath, ["--version"], { timeout: VERSION_TIMEOUT_MS, windowsHide: true })
     .then(({ stdout }) => readVersion(stdout))
     .catch(() => null);
-  return { path: binaryPath, version, update: updaterFor(binary, binaryPath, realPath), keg: homebrewKeg(realPath) };
+  return { path: binaryPath, version, update: process.platform === "win32" ? windowsUpdaterFor(binary, found) : updaterFor(binary, binaryPath, realPath), keg: homebrewKeg(realPath) };
 }
 
 const STABLE_VERSION = /^\d+\.\d+\.\d+$/;
@@ -187,7 +230,7 @@ export async function upgradeEngine(binary: EngineCommand): Promise<void> {
   if (!installed) throw new Error(`${binary.command} is not installed.`);
   if (!installed.update) throw new Error("The app cannot tell how it was installed. Update it the way you installed it.");
   try {
-    await run(installed.update.file, installed.update.args, { timeout: UPGRADE_TIMEOUT_MS });
+    await run(installed.update.file, installed.update.args, { timeout: UPGRADE_TIMEOUT_MS, windowsHide: true });
   } catch (error) {
     /** Package managers sign off with where their log went, so the line naming the error says more than the last one. */
     const lines = ((error as { stderr?: string }).stderr ?? "").split("\n").map((line) => line.trim()).filter(Boolean);

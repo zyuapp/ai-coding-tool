@@ -4,5 +4,6 @@ export const claudeBinary: EngineCommand = {
   command: "claude",
   packageName: "@anthropic-ai/claude-code",
   install: "curl -fsSL https://claude.ai/install.sh | bash",
-  isNative: (realPath) => realPath.endsWith("/.local/bin/claude") || realPath.includes("/.local/share/claude/"),
+  windowsInstall: "irm https://claude.ai/install.ps1 | iex",
+  isNative: (realPath) => /\/\.local\/bin\/claude(?:\.exe)?$/.test(realPath) || realPath.includes("/.local/share/claude/"),
 };

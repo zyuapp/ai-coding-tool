@@ -38,7 +38,7 @@ const UNTRACKED_CONCURRENCY = 8;
 const GIT_OPTIONS = ["--literal-pathspecs"];
 
 async function run(root: string, args: string[], limit = PATCH_LIMIT) {
-  const { stdout } = await execFileAsync("git", [...GIT_OPTIONS, ...args], { cwd: root, timeout: TIMEOUT_MS, maxBuffer: limit });
+  const { stdout } = await execFileAsync("git", [...GIT_OPTIONS, ...args], { cwd: root, timeout: TIMEOUT_MS, maxBuffer: limit, windowsHide: true });
   return stdout;
 }
 

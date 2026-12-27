@@ -48,7 +48,9 @@ const FRAMED: PlatformCapabilities = {
   dictationModel: { size: "about 660 MB", shared: false },
 };
 
-const CAPABILITIES: Record<DesktopPlatform, PlatformCapabilities> = { macos: MACOS, linux: FRAMED, other: FRAMED };
+const WINDOWS: PlatformCapabilities = { ...FRAMED, computerName: "this PC", revealLabel: "Show in File Explorer" };
+
+const CAPABILITIES: Record<DesktopPlatform, PlatformCapabilities> = { macos: MACOS, linux: FRAMED, windows: WINDOWS, other: FRAMED };
 
 /**
  * What the desktop this window runs on can do, from the platform the preload reports. A page the

@@ -1,3 +1,5 @@
+import { pathName } from "./paths.js";
+
 /**
  * A checkout of a project that any number of threads can work in. Each of them keeps its project and
  * its place in the sidebar; only the directory its runs happen in changes. A move can leave the
@@ -79,7 +81,7 @@ const SLUG_LIMIT = 24;
 
 /** The directory a worktree gets: the project's name, so `git worktree list` stays readable, plus its id. */
 export function worktreeDirectoryName(projectRoot: string, worktreeId: string) {
-  const name = projectRoot.split("/").filter(Boolean).at(-1) ?? "project";
+  const name = pathName(projectRoot) ?? "project";
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, SLUG_LIMIT);
   return `${slug || "project"}-${worktreeId}`;
 }
@@ -107,7 +109,7 @@ export function isWorktree(value: unknown): value is Worktree {
 
 /** A saved display name, with the directory name as the fallback for older records. */
 export function worktreeName(worktree: Worktree) {
-  return worktree.name ?? worktree.root.split("/").filter(Boolean).at(-1) ?? worktree.id;
+  return worktree.name ?? pathName(worktree.root) ?? worktree.id;
 }
 
 function nonEmptyString(value: unknown): value is string {

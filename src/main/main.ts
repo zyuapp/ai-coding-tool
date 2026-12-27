@@ -85,6 +85,8 @@ if (serving !== null) {
 const launchedUpdate = singleInstance && serving === null ? readAppLaunch(profile.userData, app.getVersion()) : null;
 /** Only the installed app claims the scheme; a run from source would hand it to the bare Electron binary. */
 if (app.isPackaged) app.setAsDefaultProtocolClient(CLI_URL_SCHEME);
+/** Windows shows notifications only from an app it can match to its Start menu shortcut, which the installer names this. */
+if (app.isPackaged && process.platform === "win32") app.setAppUserModelId("com.zyuapp.aicodingtool");
 
 const icon = path.join(app.getAppPath(), "assets", "icon.png");
 let window: BrowserWindow | null = null;

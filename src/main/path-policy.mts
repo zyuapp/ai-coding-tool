@@ -1,6 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
+import { fromHome } from "./home-path.js";
 
 /** Bigger than any path anyone writes, and small enough that nothing chokes on the argument. */
 const MAX_FILE_PATH = 4_096;
@@ -12,7 +12,7 @@ const MAX_FILE_PATH = 4_096;
 export async function fileInCheckout(root: unknown, candidate: unknown) {
   if (typeof root !== "string" || !root) throw new Error("Invalid folder.");
   if (typeof candidate !== "string" || !candidate || candidate.length > MAX_FILE_PATH) throw new Error("Invalid file path.");
-  const named = candidate.startsWith("~/") ? path.join(homedir(), candidate.slice(2)) : candidate;
+  const named = fromHome(candidate);
   try {
     const [checkout, file] = await Promise.all([realpath(root), realpath(path.resolve(root, named))]);
     if (!isPathInside(checkout, file)) throw new Error("That file is outside this thread's folder.");
@@ -93,7 +93,7 @@ async function isReadableFile(target: string) {
 export async function openableFile(roots: unknown, candidate: unknown) {
   if (!Array.isArray(roots) || roots.some((root) => typeof root !== "string" || !root)) throw new Error("Invalid folder.");
   if (typeof candidate !== "string" || !candidate || candidate.length > MAX_FILE_PATH) throw new Error("Invalid file path.");
-  const named = candidate.startsWith("~/") ? path.join(homedir(), candidate.slice(2)) : candidate;
+  const named = fromHome(candidate);
   for (const target of fileCandidates(roots as string[], named)) {
     if (await isReadableFile(target)) return realpath(target).catch(() => target);
   }

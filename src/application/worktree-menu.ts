@@ -4,6 +4,7 @@ import { worktreeName } from "../domain/worktree.js";
 import { locationOf, projectFor, worktreeFor } from "./thread-location.js";
 import type { WorkspaceState } from "./workspace-state.js";
 import { threadActivity, threadStatus, type ThreadStatus } from "./thread-activity.js";
+import { pathName } from "../domain/paths.js";
 
 export const WORKTREE_MENU = "session:location";
 export type WorktreeMenuList = "threads" | "destinations";
@@ -61,7 +62,7 @@ export function worktreeMenuView(state: WorkspaceState, current: Thread | undefi
       let branch = record ? record.branch ?? "Detached" : "Branch not loaded";
       if (environment?.status === "available") branch = environment.branch ?? "Detached";
       /** The folder carries the ID the thread tools report, so either finds the checkout too. */
-      if (!`${name} ${branch} ${checkout.root.split("/").at(-1)} ${checkout.id}`.toLocaleLowerCase().includes(query)) continue;
+      if (!`${name} ${branch} ${pathName(checkout.root)} ${checkout.id}`.toLocaleLowerCase().includes(query)) continue;
       const removing = deleting.has(checkout.root) || releasingCheckouts.has(checkout.id);
       if (removing) branch = "Deleting…";
       destinations.push({ id: checkout.id, title: name, detail: branch, disabled: state.worktreeManagementLoading || removing || busy.has(current.id), command: { type: "task.move-worktree", taskId: current.id, destination: { kind: "worktree", id: checkout.id } } });

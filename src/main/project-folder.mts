@@ -1,7 +1,7 @@
 import { mkdir, stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 import type { FolderToAdd } from "../contracts/project-port.js";
+import { fromHome } from "./home-path.js";
 import { parseRepository } from "../domain/repository.js";
 import { projectRootsAreOwn } from "./task-database.mjs";
 
@@ -13,7 +13,7 @@ import { projectRootsAreOwn } from "./task-database.mjs";
 export async function projectFolder(root: unknown, worktreesRoots: string[], add: FolderToAdd = {}) {
   if (typeof root !== "string" || !root.trim()) throw new Error("Name a folder to open.");
   const named = root.trim();
-  const expanded = named === "~" || named.startsWith("~/") ? path.join(homedir(), named.slice(1)) : path.normalize(named);
+  const expanded = path.normalize(fromHome(named));
   if (!path.isAbsolute(expanded)) throw new Error("Name the folder by its full path.");
   if (!projectRootsAreOwn([{ root: expanded }], worktreesRoots)) {
     throw new Error("That folder is a checkout this app made. Name the repository it was cut from.");

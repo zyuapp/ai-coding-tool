@@ -14,7 +14,7 @@ type Output = { text: string | null; missing: boolean };
 
 async function run(command: string, args: string[], cwd: string): Promise<Output> {
   try {
-    const { stdout } = await execFileAsync(command, args, { cwd, timeout: TIMEOUT_MS, encoding: "utf8" });
+    const { stdout } = await execFileAsync(command, args, { cwd, timeout: TIMEOUT_MS, encoding: "utf8", windowsHide: true });
     return { text: stdout.trim() || null, missing: false };
   } catch (error) {
     return { text: null, missing: (error as NodeJS.ErrnoException).code === "ENOENT" };

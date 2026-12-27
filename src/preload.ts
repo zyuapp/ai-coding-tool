@@ -28,7 +28,7 @@ const onGlassTint = pushed<number>("window:glass-tint");
 const materialArgument = process.argv.find((argument) => argument.startsWith("--window-material="))?.slice("--window-material=".length);
 
 const api: WindowDesktopAPI = {
-  platform: process.platform === "darwin" ? "macos" : process.platform === "linux" ? "linux" : "other",
+  platform: process.platform === "darwin" ? "macos" : process.platform === "linux" ? "linux" : process.platform === "win32" ? "windows" : "other",
   windowMaterial: materialArgument === "glass" || materialArgument === "vibrancy" ? materialArgument : "none",
   setWindowGlassRegions: relay("setWindowGlassRegions"),
   pathForFile: (file: File) => webUtils.getPathForFile(file),

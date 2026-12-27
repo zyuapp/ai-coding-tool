@@ -83,7 +83,7 @@ async function untrackedLines(root: string, files: string[]) {
 
 async function readGit(root: string, args: string[]) {
   try {
-    const { stdout } = await execFileAsync("git", args, { cwd: root, timeout: 5_000 });
+    const { stdout } = await execFileAsync("git", args, { cwd: root, timeout: 5_000, windowsHide: true });
     return stdout.trim();
   } catch {
     return null;
@@ -128,7 +128,7 @@ async function comparisonBase(root: string, head: string, resolving?: Promise<Co
 
 async function headState(root: string) {
   const [commit, branch] = await Promise.all([
-    execFileAsync("git", ["rev-parse", "--verify", "HEAD"], { cwd: root, timeout: 5_000 }),
+    execFileAsync("git", ["rev-parse", "--verify", "HEAD"], { cwd: root, timeout: 5_000, windowsHide: true }),
     branchName(root),
   ]);
   return { commit: commit.stdout.trim(), branch };
@@ -136,10 +136,10 @@ async function headState(root: string) {
 
 async function branchName(root: string) {
   try {
-    const { stdout } = await execFileAsync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: root, timeout: 5_000 });
+    const { stdout } = await execFileAsync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: root, timeout: 5_000, windowsHide: true });
     return stdout.trim() || null;
   } catch {
-    const { stdout } = await execFileAsync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, timeout: 5_000 });
+    const { stdout } = await execFileAsync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, timeout: 5_000, windowsHide: true });
     return stdout.trim() ? `detached@${stdout.trim()}` : null;
   }
 }
@@ -166,8 +166,8 @@ export async function changedFiles(workspaceId: string, workspaces: Pick<Workspa
     const head = await headState(root);
     const base = await comparisonBase(root, head.commit, resolving);
     const [{ stdout: statusOutput }, { stdout: numstatOutput }] = await Promise.all([
-      execFileAsync("git", ["--no-optional-locks", "status", "--porcelain=v1", "-z"], { cwd: root, timeout: 5_000 }),
-      execFileAsync("git", ["--no-optional-locks", "diff", "--numstat", "-z", base?.commit ?? "HEAD", "--"], { cwd: root, timeout: 5_000 }),
+      execFileAsync("git", ["--no-optional-locks", "status", "--porcelain=v1", "-z"], { cwd: root, timeout: 5_000, windowsHide: true }),
+      execFileAsync("git", ["--no-optional-locks", "diff", "--numstat", "-z", base?.commit ?? "HEAD", "--"], { cwd: root, timeout: 5_000, windowsHide: true }),
     ]);
     const statusRecords = statusOutput.split("\0").filter(Boolean);
     const untracked = statusRecords.filter((record) => record.startsWith("?? ")).map((record) => record.slice(3));

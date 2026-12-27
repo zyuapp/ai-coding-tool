@@ -24,9 +24,9 @@ export function windowFrameOptions(platform: NodeJS.Platform = process.platform)
   return platform === "darwin" ? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 21, y: 22 } } : {};
 }
 
-/** Linux keeps the window's menu accelerators but never shows its menu strip, Alt included. */
+/** A framed desktop keeps the window's menu accelerators but never shows its menu strip, Alt included. */
 export function hidesWindowMenuBar(platform: NodeJS.Platform = process.platform) {
-  return platform === "linux";
+  return platform !== "darwin";
 }
 
 /** macOS keeps the app running with no window, so the last window closing does not quit it. */
@@ -86,12 +86,16 @@ export function linuxDisplayServer(environment: NodeJS.ProcessEnv = process.env)
   return "none";
 }
 
+function platformName(platform: NodeJS.Platform) {
+  return platform === "win32" ? "Windows" : platform;
+}
+
 export function computerUseCapability(
   platform: NodeJS.Platform = process.platform,
   environment: NodeJS.ProcessEnv = process.env,
 ): DesktopCapability {
   if (platform === "darwin") return { status: "available", display: "macos" };
-  if (platform !== "linux") return { status: "unsupported", message: `Computer use is not supported on ${platform}.` };
+  if (platform !== "linux") return { status: "unsupported", message: `Computer use is not supported on ${platformName(platform)} yet.` };
   const display = linuxDisplayServer(environment);
   if (display === "none") {
     return {
@@ -123,7 +127,7 @@ export function windowCaptureCapability(
   environment: NodeJS.ProcessEnv = process.env,
 ): DesktopCapability {
   if (platform === "darwin") return { status: "available", display: "macos" };
-  if (platform !== "linux") return { status: "unsupported", message: `Window capture is not supported on ${platform}.` };
+  if (platform !== "linux") return { status: "unsupported", message: `Window capture is not supported on ${platformName(platform)} yet.` };
   const display = linuxDisplayServer(environment);
   if (linuxWindowCaptureBackend(environment)) return { status: "available", display };
   if (display !== "none") {

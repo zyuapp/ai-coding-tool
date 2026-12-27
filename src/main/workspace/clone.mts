@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { CLONE_TIMEOUT_MS } from "../../contracts/project-port.js";
+import { endProcessTree } from "../process-tree.js";
 import type { Repository } from "../../domain/repository.js";
 
 /** As much of what Git says as an error is read from. */
@@ -40,7 +41,8 @@ function runClone(url: string, destination: string, protocols: string, timeoutMs
   return new Promise((resolve) => {
     const child = spawn("git", ["clone", "--", url, destination], {
       cwd: path.parse(destination).root,
-      detached: true,
+      detached: process.platform !== "win32",
+      windowsHide: true,
       stdio: ["ignore", "ignore", "pipe"],
       env: {
         ...process.env,
@@ -58,7 +60,8 @@ function runClone(url: string, destination: string, protocols: string, timeoutMs
     let force: ReturnType<typeof setTimeout> | undefined;
     const stop = (signal: NodeJS.Signals) => {
       try {
-        if (child.pid) process.kill(-child.pid, signal);
+        if (process.platform === "win32") endProcessTree(child, signal);
+        else if (child.pid) process.kill(-child.pid, signal);
       } catch { /** It has already gone. */ }
     };
     const timer = setTimeout(() => {

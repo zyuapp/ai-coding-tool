@@ -5,6 +5,7 @@
  */
 
 import { isAgentEngine, type AgentEngine, type EngineId } from "./agent-engine.js";
+import { isWindowsPath, pathSegments } from "./paths.js";
 
 export type ToolFamily = "shell" | "read" | "write" | "search" | "web" | "agent" | "thread" | "automation" | "other";
 
@@ -169,8 +170,8 @@ export function toolFamily(engine: EngineId, name: string): ToolFamily {
 
 /** Path segments beyond the last two say where a repo lives, not which file the call touched. */
 function shortPath(value: string): string {
-  const segments = value.split("/").filter(Boolean);
-  if (!value.startsWith("/") || segments.length <= 2) return value;
+  const segments = pathSegments(value);
+  if (!(value.startsWith("/") || isWindowsPath(value)) || segments.length <= 2) return value;
   return `…/${segments.slice(-2).join("/")}`;
 }
 

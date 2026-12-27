@@ -1,11 +1,11 @@
-import { spawn } from "node:child_process";
 import { access, constants } from "node:fs/promises";
 import { homedir } from "node:os";
-import path from "node:path";
 import { appCandidates, externalApps, type AppCandidate, type ExternalApp } from "../domain/external-apps.js";
 import type { InstalledApp } from "../contracts/ipc.js";
 import type { Platform } from "../domain/editors.js";
 import { bundleIcon } from "./bundle-icon.js";
+import { launchProgram } from "./launch-program.js";
+import { programPath } from "./program-path.js";
 
 /** Narrowed once here: a platform the catalog does not know simply offers nothing to open. */
 const PLATFORM = process.platform as Platform;
@@ -18,23 +18,11 @@ let scan: { at: number; apps: Promise<InstalledApp[]> } | null = null;
 /** Whether a candidate is on this machine, without starting anything. */
 async function exists(candidate: AppCandidate) {
   if (candidate.probe) return readable(candidate.probe);
-  return (await onPath(candidate.command)) !== null;
+  return programPath(candidate.command) !== undefined;
 }
 
 async function readable(target: string) {
   return access(target, constants.F_OK).then(() => true, () => false);
-}
-
-/** The launcher's absolute path, found the way a shell finds it, or null when PATH has none. */
-async function onPath(command: string) {
-  const extensions = PLATFORM === "win32" ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";") : [""];
-  for (const folder of (process.env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
-    for (const extension of extensions) {
-      const target = path.join(folder, `${command}${path.extname(command) ? "" : extension}`);
-      if (await readable(target)) return target;
-    }
-  }
-  return null;
 }
 
 /** The first place an application really is, which is also where its icon is read from. */
@@ -59,25 +47,6 @@ export function listInstalledApps(): Promise<InstalledApp[]> {
   return apps;
 }
 
-/** Starts a launcher and reports whether it was there, the way opening a file does. */
-function launch(command: string, args: string[]) {
-  return new Promise<boolean>((resolve) => {
-    /** Some launchers spawn throws over outright, such as a `.cmd` on Windows without a shell. */
-    let child;
-    try {
-      child = spawn(command, args, { detached: true, stdio: "ignore" });
-    } catch {
-      resolve(false);
-      return;
-    }
-    child.once("error", () => resolve(false));
-    child.once("spawn", () => {
-      child.unref();
-      resolve(true);
-    });
-  });
-}
-
 /** Opens a checkout in one application, trying each place it might be until one answers. */
 export async function openFolderInApp(appId: string, folder: string) {
   const name = externalApps(PLATFORM).find((entry) => entry.id === appId)?.label;
@@ -85,7 +54,7 @@ export async function openFolderInApp(appId: string, folder: string) {
   if (!name || !candidates.length) throw new Error("AI Coding Tool does not know that application.");
   for (const candidate of candidates) {
     if (!(await exists(candidate))) continue;
-    if (await launch(candidate.command, candidate.args)) return;
+    if (await launchProgram(candidate.command, candidate.args)) return;
   }
   throw new Error(`${name} is not installed on this machine.`);
 }

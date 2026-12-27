@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { SessionResourceMonitor, parseProcessSamples, type ProcessSample } from "../../src/main/session-resource-monitor.mts";
 import { availableMacMemory } from "../../src/main/system-memory.mts";
+import { parseWindowsProcesses } from "../../src/main/windows-processes.mts";
 import { pressureLine, unsafeMemory } from "../../src/domain/session-resources.ts";
 
 const GiB = 1024 ** 3;
@@ -27,6 +28,11 @@ test("OS samples include birth identity and reclaimable macOS pages; malformed i
   assert.deepEqual(parseProcessSamples(" 100 10 1024 Fri Nov 13 12:00:00 2026\n nonsense\n"), [row(100, 10, 1024 ** 2)]);
   assert.equal(availableMacMemory('Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 10.\nPages inactive: 20.\nPages speculative: 5.\n'), 35 * 16384);
   assert.equal(availableMacMemory("Pages free: 0."), Infinity);
+});
+
+test("a Windows parent younger than its child is another program with a reused id", () => {
+  const parents = parseWindowsProcesses("100 4 10 638000000000000001\r\n200 100 10 638000000000000002\r\n300 200 10 638000000000000001\r\n").map(({ pid, parent }) => [pid, parent]);
+  assert.deepEqual(parents, [[100, 4], [200, 100], [300, 0]]);
 });
 
 test("a stopped owner includes reparented children, never reused PIDs or another thread, and cleanup is verified", async () => {

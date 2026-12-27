@@ -2,10 +2,11 @@ import { registerSessionProcess } from "../agent/session-resources.mjs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { endProcessTree } from "../process-tree.js";
 import { codexExecutable } from "./codex-executable.mjs";
 import { toml } from "./codex-config.mjs";
 import { PRIVATE_CODEX_HOME_ENV } from "../agent/engine-homes.mjs";
-import { codexChildEnvironment, sharedCodexHome } from "./codex-home.mjs";
+import { codexChildEnvironment, sharedCodexHome, sharesSignInFile } from "./codex-home.mjs";
 import { encryptedMcpCredentials, privateHomeConfig, readHomeConfig, usesSharedKeyring } from "./codex-home-config.mjs";
 import { acquireSharedAuth } from "./codex-shared-auth.mjs";
 import type { ClientInfo } from "./protocol/ClientInfo.js";
@@ -167,7 +168,7 @@ export async function codexAppServer(args: readonly string[] = [], options: { cw
   })) {
     throw new Error("Codex's encrypted MCP credential store cannot be shared across homes. Configure mcp_oauth_credentials_store = \"file\" in your Codex config and reconnect those MCP servers before using them in AICodingTool.");
   }
-  const keyring = usesSharedKeyring(config);
+  const keyring = usesSharedKeyring(config) || !sharesSignInFile();
   const sharedAuth = keyring ? {
     executable, cwd: source, env: { ...environment, CODEX_HOME: source, CODEX_SQLITE_HOME: env.CODEX_HOME },
     args: ["app-server", "--listen", "stdio://", "--disable", "plugins", "--disable", "apps", "--disable", "hooks", ...storage],
@@ -222,7 +223,7 @@ export class AppServerClient {
     this.sharedAuthCommand = command.sharedAuth;
     this.exited = new Promise((resolve) => { this.settleExit = resolve; });
     /** Its own process group, so closing reaches what the server started under itself as well. */
-    this.child = spawn(command.executable, command.args, { cwd: command.cwd, env: command.env, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    this.child = spawn(command.executable, command.args, { cwd: command.cwd, env: command.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
     if (owned) registerSessionProcess(this.child);
     this.child.stdout!.on("data", (chunk: Buffer) => this.receive(chunk));
     this.child.stderr!.on("data", (chunk: Buffer) => this.stderr.push(chunk));
@@ -284,7 +285,8 @@ export class AppServerClient {
   async close() {
     if (!this.exit) {
       this.child.stdin!.end();
-      this.signal("SIGTERM");
+      /** Windows has no signal that asks, so there the closed input does the asking. */
+      if (process.platform !== "win32") this.signal("SIGTERM");
       const kill = setTimeout(() => this.signal("SIGKILL"), KILL_GRACE_MS);
       kill.unref();
       await this.exited;
@@ -297,6 +299,10 @@ export class AppServerClient {
   private signal(signal: NodeJS.Signals) {
     const { pid } = this.child;
     if (pid === undefined) return;
+    if (process.platform === "win32") {
+      endProcessTree(this.child, signal);
+      return;
+    }
     try {
       process.kill(-pid, signal);
     } catch {

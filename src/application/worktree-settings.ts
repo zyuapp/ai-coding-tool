@@ -1,6 +1,7 @@
 import type { ManagedWorktree, Worktree } from "../domain/worktree.js";
 import { projectName, type Project } from "../domain/project.js";
 import type { WorkspaceState } from "./workspace-state.js";
+import { pathName } from "../domain/paths.js";
 
 export type WorktreeSettingsState = {
   project: string | null;
@@ -78,12 +79,12 @@ export function worktreeSettingsViews(state: WorkspaceState, busy: Set<string>):
     const record = recordsByRoot.get(directory.root) ?? recordsById.get(directory.id);
     const threads = threadsByWorktree.get(record?.id ?? directory.id) ?? [];
     const project = record ? projectsById.get(record.projectId) : projectsByRoot.get(directory.repository ?? "");
-    const name = directory.root.split("/").filter(Boolean).at(-1) ?? directory.id;
+    const name = pathName(directory.root) ?? directory.id;
     const view = {
       ...directory,
       name,
       title: record?.name ?? directory.branch ?? threads[0]?.title ?? name,
-      project: project ? projectName(project) : directory.repository?.split("/").filter(Boolean).at(-1) ?? "Unknown project",
+      project: project ? projectName(project) : (directory.repository ? pathName(directory.repository) : undefined) ?? "Unknown project",
       projectKey: project?.id ?? directory.repository ?? "unknown",
       available: onDisk.has(directory.root),
       recorded: Boolean(record),

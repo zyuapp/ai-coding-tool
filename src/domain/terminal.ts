@@ -1,3 +1,5 @@
+import { pathName } from "./paths.js";
+
 /**
  * One shell the terminal panel holds open. The reducer owns this record; the process itself, and
  * everything it has printed, live in main. Output never becomes workspace state.
@@ -53,7 +55,7 @@ export function terminalLineLimit(lines: number | undefined) {
 
 /** The folder a session is named after when the shell says nothing. */
 export function terminalTitle(cwd: string) {
-  return cwd.split("/").filter(Boolean).at(-1) ?? cwd;
+  return pathName(cwd) ?? cwd;
 }
 
 /** How a session reads in a list, for a caller that has no screen. */

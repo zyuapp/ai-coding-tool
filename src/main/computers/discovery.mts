@@ -37,7 +37,7 @@ function peersOf(status: unknown): TailnetPeer[] {
 export async function tailnetPeers(): Promise<TailnetPeer[]> {
   const binary = await findTailscale();
   if (!binary) throw new Error("Tailscale is not installed on this computer.");
-  const { stdout } = await run(binary, ["status", "--json"], { timeout: STATUS_TIMEOUT, maxBuffer: 4 * 1024 * 1024 });
+  const { stdout } = await run(binary, ["status", "--json"], { windowsHide: true, timeout: STATUS_TIMEOUT, maxBuffer: 4 * 1024 * 1024 });
   return peersOf(parseTailscaleJson(stdout));
 }
 

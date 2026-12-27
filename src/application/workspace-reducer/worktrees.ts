@@ -21,6 +21,7 @@ import { createConversationMessage } from "../../domain/conversation.js";
 import type { Worktree } from "../../domain/worktree.js";
 import type { CreatedWorktree, WorktreeSnapshotResult } from "../../contracts/ipc.js";
 import type { ManagedWorktree } from "../../domain/worktree.js";
+import { pathName } from "../../domain/paths.js";
 
 export const WORKTREE_INPUTS = [
   "worktree.open-thread", "view.move-worktree", "task.set-worktree", "task.move-worktree", "task.set-branch", "task.checkout-branch",
@@ -150,7 +151,7 @@ export function reduceWorktrees(state: WorkspaceState, input: WorktreeInput): Wo
       else if (commit) notice += ` Recover loose work with ${recovery}.`;
       const bulk = state.worktreeSettings.bulk;
       const inBulk = Boolean(bulk?.pending.includes(input.root));
-      const recover = recovery ? `Recover ${input.root.split("/").filter(Boolean).at(-1)} with ${recovery}.` : null;
+      const recover = recovery ? `Recover ${pathName(input.root)} with ${recovery}.` : null;
       const worktreeSettings = settleBulk(state, input.root, { recover });
       if (bulk && inBulk) notice = bulkNotice(bulk, recover);
       const patch = { worktreeSettings, managedWorktrees: state.managedWorktrees?.filter((item) => item.root !== input.root) ?? null, deletingWorktrees: withoutWorktreeRoot(state, input.root), worktreeManagementError: inBulk ? state.worktreeManagementError : null, worktreeManagementNotice: notice };
@@ -273,7 +274,7 @@ function deleteWorktree(state: WorkspaceState, input: Extract<ManagementInput, {
   /** A checkout a thread is already walking out of is on its way; asking again would remove it twice. */
   if (claimants.some((claimant) => state.releasingWorktrees.includes(claimant.id))) return { patch: { worktreeManagementError: WORKTREE_RELEASING_ERROR }, result: { ok: false, message: WORKTREE_RELEASING_ERROR } };
   if (claimants.some((claimant) => isWorking(state, claimant.id))) return { patch: { worktreeManagementError: WORKTREE_RUNNING_ERROR }, refusal: WORKTREE_RUNNING_ERROR };
-  const effect: WorkspaceEffect = { type: "delete-worktree", worktreeId: worktree.id, root: worktree.root, title: worktree.root.split("/").filter(Boolean).at(-1) ?? worktree.id };
+  const effect: WorkspaceEffect = { type: "delete-worktree", worktreeId: worktree.id, root: worktree.root, title: pathName(worktree.root) ?? worktree.id };
   if (input.missingOnly) effect.missingOnly = true;
   return {
     patch: { worktreeSettings: { ...state.worktreeSettings, confirming: null }, deletingWorktrees: [...state.deletingWorktrees, worktree.root], worktreeManagementError: null, worktreeManagementNotice: null },

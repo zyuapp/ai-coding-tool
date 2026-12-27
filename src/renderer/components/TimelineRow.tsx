@@ -17,6 +17,7 @@ import { StreamingText } from "./StreamingText";
 import { SystemNotice } from "./SystemNotice";
 import { Fold, SettledSteps, TurnSegments } from "./TurnWork";
 import { ThreadCards } from "./Coordination";
+import { pathName } from "../../domain/paths";
 
 let clockFormatter: Intl.DateTimeFormat | undefined;
 let momentFormatter: Intl.DateTimeFormat | undefined;
@@ -59,8 +60,8 @@ function UserMessage({ message, onView }: { message: ConversationMessage; onView
             {message.attachments!.map((file, index) => (
               <button
                 type="button" key={file} className="message-attachment"
-                aria-label={`View ${file.split("/").at(-1)}`}
-                data-tip={file.split("/").at(-1)}
+                aria-label={`View ${pathName(file)}`}
+                data-tip={pathName(file)}
                 onClick={() => onView(sources[index]!, sources)}
               >
                 <img src={sources[index]} alt="" />

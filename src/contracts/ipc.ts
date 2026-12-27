@@ -243,7 +243,7 @@ export type AutomationResponse = {
   requestId: string;
 } & ({ ok: true; result: unknown } | { ok: false; message: string });
 
-export type DesktopPlatform = "macos" | "linux" | "other";
+export type DesktopPlatform = "macos" | "linux" | "windows" | "other";
 
 /** What the platform draws under the window's page: Liquid Glass, the older vibrancy blur, or nothing. */
 export type WindowMaterial = "glass" | "vibrancy" | "none";

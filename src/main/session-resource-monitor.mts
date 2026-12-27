@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { readFile, writeFile, rename } from "node:fs/promises";
 import { availableMemory } from "./system-memory.mjs";
+import { readWindowsProcesses } from "./windows-processes.mjs";
 import { totalmem } from "node:os";
 import { unsafeMemory, type MemorySample, type ResourceStop } from "../domain/session-resources.js";
 import type { SessionResourceMessage } from "../contracts/session-resources.js";
@@ -22,6 +23,7 @@ export function parseProcessSamples(output: string): ProcessSample[] {
 }
 
 export function readProcessSamples(): Promise<ProcessSample[]> {
+  if (process.platform === "win32") return readWindowsProcesses();
   return new Promise((resolve, reject) => {
     execFile("/bin/ps", ["-axo", "pid=,ppid=,rss=,lstart="], { env: { ...process.env, LC_ALL: "C" }, timeout: 3000, maxBuffer: 8 * 1024 * 1024 }, (error, output) => {
       if (error) reject(error); else resolve(parseProcessSamples(output));

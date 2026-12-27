@@ -59,6 +59,25 @@ test("an engine that is nowhere on the path is absent", async () => {
   assert.equal(await onPath(empty, () => installedEngine(claudeBinary)), undefined);
 });
 
+test("a Windows launcher stands for the program its package holds, and one that leads nowhere is passed over", async () => {
+  const empty = await temporaryDirectory(path.join(os.tmpdir(), "engine-npm-"));
+  const npm = await temporaryDirectory(path.join(os.tmpdir(), "engine-npm-"));
+  const launcher = (target: string) => `@ECHO off\r\nSETLOCAL\r\n"%_prog%"  "%dp0%\\node_modules\\${target}" %*\r\n`;
+  await writeFile(path.join(empty, "codex.cmd"), launcher("@openai\\codex\\bin\\codex.js"));
+  await writeFile(path.join(npm, "codex.cmd"), launcher("@openai\\codex\\bin\\codex.js"));
+  await writeFile(path.join(npm, "claude.cmd"), launcher("@anthropic-ai\\claude-code\\bin\\claude.exe"));
+  const codex = path.join(npm, "node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe");
+  const claude = path.join(npm, "node_modules/@anthropic-ai/claude-code/bin/claude.exe");
+  for (const program of [codex, claude]) {
+    await mkdir(path.dirname(program), { recursive: true });
+    await writeFile(program, "");
+  }
+  const windows = { platform: "win32", searchPath: [empty, npm].join(path.delimiter) } as const;
+  assert.equal(engineBinaryPath(codexBinary, windows), codex);
+  assert.equal(engineBinaryPath(claudeBinary, windows), claude);
+  assert.equal(engineBinaryPath(codexBinary, { ...windows, searchPath: empty }), undefined);
+});
+
 test("the upgrade command follows the launcher to the real file, so a cask upgrades through Homebrew", async () => {
   const root = await realpath(await temporaryDirectory(path.join(os.tmpdir(), "engine-brew-")));
   const cask = path.join(root, "Caskroom", "codex", "0.150.1");

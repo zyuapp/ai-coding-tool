@@ -133,10 +133,10 @@ export async function closeOpenCodeServices() {
  * was installed. A ready install names the models its connected providers offer.
  */
 export async function readOpenCodeReadiness(): Promise<EngineReadiness> {
-  const { installedEngine } = await import("../agent/engine-binary.mjs");
+  const { installCommand, installedEngine } = await import("../agent/engine-binary.mjs");
   const { versionReadiness } = await import("../agent/engine-readiness.mjs");
   const installed = await installedEngine(openCodeBinary);
-  if (!installed) return { access: "missing", fix: openCodeBinary.install };
+  if (!installed) return { access: "missing", fix: installCommand(openCodeBinary) };
   const version = await versionReadiness(openCodeBinary, installed, OPENCODE_BASELINE_VERSION);
   if (version.required) return { access: "outdated", ...version };
   try {

@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import type { IPty } from "@lydell/node-pty";
 import type { Terminal } from "@xterm/headless";
 import type { TerminalDataEvent, TerminalReadOptions, TerminalScreenSnapshot, TerminalText } from "../contracts/ipc.js";
+import { programPath } from "./program-path.js";
 import { serializeTerminal } from "./terminal-snapshot.js";
 import { terminalLineLimit, terminalTitle, withinReadBudget, type TerminalUpdate } from "../domain/terminal.js";
 import { isTerminalDimension, MAX_TERMINAL_INPUT, type TerminalFit, type TerminalOutputRead, type TerminalPage, type TerminalSeen } from "../contracts/terminal.js";
@@ -78,9 +79,12 @@ export function stopTerminalHost() {
   for (const id of [...sessions.keys()]) closeTerminal(id);
 }
 
-/** The user's own login shell, so a terminal here has the environment their terminal app would. */
+/** The user's own login shell, so a terminal here has the environment their terminal app would. Windows has none to name, so there it is the PowerShell its terminal opens. */
 function shellCommand(): { file: string; args: string[] } {
-  if (process.platform === "win32") return { file: process.env.COMSPEC || "cmd.exe", args: [] };
+  if (process.platform === "win32") {
+    const powershell = programPath("pwsh") ?? programPath("powershell");
+    return powershell ? { file: powershell, args: ["-NoLogo"] } : { file: process.env.COMSPEC || "cmd.exe", args: [] };
+  }
   const file = process.env.SHELL || "/bin/bash";
   return { file, args: ["-l"] };
 }

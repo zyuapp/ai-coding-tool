@@ -4,7 +4,16 @@ import type { EngineServices } from "./engine-services.mjs";
 import type { SessionPool } from "./session-pool.mjs";
 
 /** The command an engine is installed as, the npm package it is published as, and how to install it. */
-export type EngineCommand = { command: string; packageName: string; install: string; isNative: (realPath: string) => boolean };
+export type EngineCommand = {
+  command: string;
+  packageName: string;
+  install: string;
+  /** How to install it from PowerShell. */
+  windowsInstall: string;
+  isNative: (realPath: string) => boolean;
+  /** Where the npm package keeps its program on Windows, from the package's own folder, when its launcher starts a script instead. */
+  windowsPrograms?: readonly string[];
+};
 
 /** What every engine's provider is built with in a worker. */
 export type ProviderContext = {

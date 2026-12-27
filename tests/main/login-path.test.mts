@@ -4,7 +4,7 @@ import { chmod, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "vitest";
-import { adoptLoginShellPath, mergeSearchPaths, searchPathFromEnvironment } from "../../src/main/login-path.ts";
+import { adoptLoginShellPath, mergeSearchPaths, searchPathFromEnvironment, searchPathFromRegistry } from "../../src/main/login-path.ts";
 
 const MARK = "__aic_environment__";
 const dump = (body: string) => `a start-up file said this\n${MARK}${body}${MARK}\ngoodbye\n`;
@@ -19,6 +19,12 @@ test("a shell that said nothing usable leaves no search path to adopt", () => {
   assert.equal(searchPathFromEnvironment(dump("HOME=/Users/dev\n")), null, "no PATH in the environment");
   assert.equal(searchPathFromEnvironment(dump("PATH=\n")), null, "an empty PATH is no answer");
   assert.equal(searchPathFromEnvironment(`PATH=/should/not/count\n${MARK}HOME=/Users/dev\n${MARK}`), null, "a PATH outside the marks is not the shell's");
+});
+
+test("the search path saved in the Windows registry is read with its variables filled in", () => {
+  const output = "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %HOME_DIR%\\bin;C:\\Program Files\\Git\\cmd;%UNSET%\\x\r\n\r\n";
+  assert.equal(searchPathFromRegistry(output, { HOME_DIR: "C:\\Users\\me" }), "C:\\Users\\me\\bin;C:\\Program Files\\Git\\cmd;%UNSET%\\x");
+  assert.equal(searchPathFromRegistry("ERROR: The system was unable to find the specified registry key or value."), null);
 });
 
 test("merging keeps the first mention of each folder, in the order it was first given", () => {

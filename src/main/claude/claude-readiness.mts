@@ -1,5 +1,5 @@
 import type { EngineReadiness } from "../../domain/agent-engine.js";
-import { installedEngine } from "../agent/engine-binary.mjs";
+import { installCommand, installedEngine } from "../agent/engine-binary.mjs";
 import { versionReadiness } from "../agent/engine-readiness.mjs";
 import { CLAUDE_BASELINE_VERSION } from "./claude-baseline.js";
 import { claudeBinary } from "./claude-binary.mjs";
@@ -11,7 +11,7 @@ import { claudeBinary } from "./claude-binary.mjs";
  */
 export async function readClaudeReadiness(): Promise<EngineReadiness> {
   const installed = await installedEngine(claudeBinary);
-  if (!installed) return { access: "missing", fix: claudeBinary.install };
+  if (!installed) return { access: "missing", fix: installCommand(claudeBinary) };
   const { discoverClaudeModels } = await import("./claude-agent-provider.mjs");
   const [models, version] = await Promise.all([discoverClaudeModels(), versionReadiness(claudeBinary, installed, CLAUDE_BASELINE_VERSION)]);
   return { access: "ready", ...version, ...(models ? { models } : {}) };

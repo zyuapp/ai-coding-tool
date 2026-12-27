@@ -27,7 +27,7 @@ class GitError extends Error {
 /** Every git invocation in the app goes through here: no shell, one error shape, a bounded timeout. */
 export async function git(cwd: string, args: string[], input?: string, timeoutMs = TIMEOUT_MS) {
   try {
-    const child = execFileAsync("git", args, { cwd, timeout: timeoutMs, maxBuffer: MAX_BUFFER, encoding: "buffer" });
+    const child = execFileAsync("git", args, { cwd, timeout: timeoutMs, maxBuffer: MAX_BUFFER, encoding: "buffer", windowsHide: true });
     if (input !== undefined) {
       /** Git may exit before reading all of stdin; that failure is git's exit code, not a stream error. */
       child.child.stdin?.once("error", () => {});
@@ -86,11 +86,12 @@ async function isDirty(root: string) {
 }
 
 export async function repositoryRoot(root: string) {
-  return (await git(root, ["rev-parse", "--show-toplevel"])).trim();
+  /** Git writes a Windows path with forward slashes, which nothing else here does. */
+  return path.normalize((await git(root, ["rev-parse", "--show-toplevel"])).trim());
 }
 
 export async function addWorktree(repositoryPath: string, worktreePath: string, commit: string) {
-  await git(repositoryPath, ["worktree", "add", "--detach", worktreePath, commit], undefined, LONG_TIMEOUT_MS);
+  await git(repositoryPath, ["-c", "core.longpaths=true", "worktree", "add", "--detach", worktreePath, commit], undefined, LONG_TIMEOUT_MS);
 }
 
 export async function removeWorktree(repositoryPath: string, worktreePath: string) {

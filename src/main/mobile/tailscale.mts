@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { emptyTailscaleState, type TailscaleState } from "../../domain/mobile.js";
+import { programPath } from "../program-path.js";
 import { BIND_HOST, MOBILE_HEALTH_PATH, MOBILE_HEALTH_RESPONSE, MOBILE_INSTANCE, MOBILE_INSTANCE_HEADER } from "./addresses.mjs";
 
 const run = promisify(execFile);
@@ -47,20 +48,16 @@ export function tailscaleCommandCandidates(onPath: string | null): string[] {
 }
 
 /** Searched here rather than by `which`, which not every Linux installs. */
-async function tailscaleOnPath(): Promise<string | null> {
-  for (const directory of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (!path.isAbsolute(directory)) continue;
-    const candidate = path.join(directory, "tailscale");
-    if (await executable(candidate)) return candidate;
-  }
-  return null;
+function tailscaleOnPath(): string | null {
+  const absolute = (process.env.PATH ?? "").split(path.delimiter).filter((directory) => path.isAbsolute(directory));
+  return programPath("tailscale", { searchPath: absolute.join(path.delimiter) }) ?? null;
 }
 
 /** The command, or null when this machine has no Tailscale. Remembered, because the answer rarely moves. */
 export async function findTailscale(): Promise<string | null> {
   if (cachedBinary && await executable(cachedBinary)) return cachedBinary;
   cachedBinary = null;
-  const onPath = await tailscaleOnPath();
+  const onPath = tailscaleOnPath();
   for (const candidate of tailscaleCommandCandidates(onPath)) {
     if (await executable(candidate)) {
       cachedBinary = candidate;
@@ -89,7 +86,7 @@ export function serveFailure(error: unknown) {
 
 /** A stop aborts whatever is still asking, so a slow certificate never holds the app open. */
 async function tailscale(binary: string, args: string[], timeout = TAILSCALE_TIMEOUT, signal?: AbortSignal) {
-  const { stdout } = await run(binary, args, { timeout, maxBuffer: 4 * 1024 * 1024, ...(signal ? { signal } : {}) });
+  const { stdout } = await run(binary, args, { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024, ...(signal ? { signal } : {}) });
   return stdout;
 }
 
