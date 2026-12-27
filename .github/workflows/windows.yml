@@ -39,11 +39,13 @@ jobs:
       - name: Run commands in Codex's sandbox
         run: node --experimental-strip-types scripts/check-codex-sandbox.mts
       - name: Install the app
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           Start-Process -Wait -FilePath (Get-Item release/*.exe).FullName -ArgumentList "/S"
           Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Depth 1 | Select-Object FullName
       - name: Use the app
+        if: ${{ !cancelled() }}
         run: node --experimental-strip-types scripts/check-package.mts "$LOCALAPPDATA/Programs/ai-coding-tool/AI Coding Tool.exe" pictures
       - name: Upload the pictures
         if: always()

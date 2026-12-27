@@ -7,7 +7,7 @@ import { test, vi } from "vitest";
 import { codexAppServer } from "../../../src/main/codex/app-server-client.mts";
 import { PRIVATE_CODEX_HOME_ENV } from "../../../src/main/agent/engine-homes.mts";
 import { codexChildEnvironment, preparePrivateCodexHome } from "../../../src/main/codex/codex-home.mts";
-import { privateHomeConfig } from "../../../src/main/codex/codex-home-config.mts";
+import { privateHomeConfig, windowsSandbox } from "../../../src/main/codex/codex-home-config.mts";
 import { suggestCodexTitle } from "../../../src/main/codex/codex-title-writer.mts";
 
 const filesystems = vi.hoisted(() => ({ foreign: "" }));
@@ -203,6 +203,12 @@ test("file references remain relative to the declaring home and saved hook state
   } } }, "/shared", "/shared/.aicodingtool/home");
   assert.deepEqual(args, ["-c", 'model_instructions_file="/instructions.md"', "-c", 'agents={ "reviewer" = { "config_file" = "/shared/custom/reviewer.toml" } }',
     "-c", 'hooks.state={ "/shared/.aicodingtool/home/config.toml:session_start:0:0" = { "trusted_hash" = "sha256:original", "enabled" = false } }']);
+});
+
+test("Codex on Windows gets a sandbox, and one the user chose is left alone", () => {
+  assert.deepEqual(windowsSandbox({}, "win32"), ["-c", 'windows.sandbox="unelevated"']);
+  assert.deepEqual(windowsSandbox({ windows: { sandbox: "elevated" } }, "win32"), []);
+  assert.deepEqual(windowsSandbox({}, "linux"), []);
 });
 
 test("Keychain configurations keep native credential lookup in the source home and private auth in memory", async () => {

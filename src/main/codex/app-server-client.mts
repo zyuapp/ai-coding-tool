@@ -7,7 +7,7 @@ import { codexExecutable } from "./codex-executable.mjs";
 import { toml } from "./codex-config.mjs";
 import { PRIVATE_CODEX_HOME_ENV } from "../agent/engine-homes.mjs";
 import { codexChildEnvironment, sharedCodexHome, sharesSignInFile } from "./codex-home.mjs";
-import { encryptedMcpCredentials, privateHomeConfig, readHomeConfig, usesSharedKeyring } from "./codex-home-config.mjs";
+import { encryptedMcpCredentials, privateHomeConfig, readHomeConfig, usesSharedKeyring, windowsSandbox } from "./codex-home-config.mjs";
 import { acquireSharedAuth } from "./codex-shared-auth.mjs";
 import type { ClientInfo } from "./protocol/ClientInfo.js";
 import type { ClientRequest } from "./protocol/ClientRequest.js";
@@ -159,7 +159,10 @@ export async function codexAppServer(args: readonly string[] = [], options: { cw
     "-c", `log_dir=${toml(`${env.CODEX_HOME}/log`)}`,
   ] : [];
   const executable = codexExecutable();
-  if (!storage.length) return { executable, args: ["app-server", "--listen", "stdio://", ...args], cwd: options.cwd, env };
+  if (!storage.length) {
+    const sandbox = process.platform === "win32" ? windowsSandbox(await readHomeConfig(sharedCodexHome(environment))) : [];
+    return { executable, args: ["app-server", "--listen", "stdio://", ...sandbox, ...args], cwd: options.cwd, env };
+  }
   const source = await realpath(sharedCodexHome(environment));
   const config = await readHomeConfig(source);
   if (encryptedMcpCredentials(config) && await stat(path.join(source, "secrets", "mcp_oauth.age")).then(() => true).catch((error: NodeJS.ErrnoException) => {
@@ -173,7 +176,7 @@ export async function codexAppServer(args: readonly string[] = [], options: { cw
     executable, cwd: source, env: { ...environment, CODEX_HOME: source, CODEX_SQLITE_HOME: env.CODEX_HOME },
     args: ["app-server", "--listen", "stdio://", "--disable", "plugins", "--disable", "apps", "--disable", "hooks", ...storage],
   } : undefined;
-  return { executable, args: ["app-server", "--listen", "stdio://", ...privateHomeConfig(config, source, env.CODEX_HOME!), ...args,
+  return { executable, args: ["app-server", "--listen", "stdio://", ...windowsSandbox(config), ...privateHomeConfig(config, source, env.CODEX_HOME!), ...args,
     ...(keyring ? ["-c", 'cli_auth_credentials_store="ephemeral"'] : []), ...storage], cwd: options.cwd, env, ...(sharedAuth ? { sharedAuth } : {}) };
 }
 

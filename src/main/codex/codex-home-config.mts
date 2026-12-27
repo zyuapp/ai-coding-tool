@@ -48,6 +48,14 @@ export function privateHomeConfig(config: TomlTable, source: string, destination
   return overrides;
 }
 
+/**
+ * Codex on Windows runs commands with no sandbox at all until one is chosen, whatever a turn asks
+ * for. This picks the one that needs no administrator to set up, and leaves a choice the user made.
+ */
+export function windowsSandbox(config: TomlTable, platform: NodeJS.Platform = process.platform): string[] {
+  return platform === "win32" && table(config.windows).sandbox === undefined ? ["-c", 'windows.sandbox="unelevated"'] : [];
+}
+
 export function usesSharedKeyring(config: TomlTable) {
   return config.cli_auth_credentials_store === "keyring" || config.cli_auth_credentials_store === "auto";
 }
