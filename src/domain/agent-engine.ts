@@ -488,7 +488,7 @@ export function modelsFor(catalog: ModelCatalog, engine: EngineId): readonly Mod
 export function effortsFor(catalog: ModelCatalog, engine: AgentEngine, model: AgentModel, role?: CoordinationRole): readonly EffortSpec[] {
   const entry = entryOf(catalog, engine, model);
   if (!entry) return [];
-  return role === "coordinator" ? entry.coordinatorEfforts : entry.efforts;
+  return role === "coordinator" || role === "home" ? entry.coordinatorEfforts : entry.efforts;
 }
 
 /** The default this build ships for the engine; none for one whose models are only known once it names them. */

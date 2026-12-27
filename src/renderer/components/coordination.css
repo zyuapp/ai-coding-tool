@@ -489,3 +489,10 @@ textarea.coordination-note-text, .coordination-note-add { display: block; width:
 .thread-tab-brief-card dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; margin: 14px 0 0; }
 .thread-tab-brief-card dt { color: var(--quiet); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .thread-tab-brief-card dd { margin: 4px 0 0; color: var(--ink-dim); font-size: var(--text-meta); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Home's threads: one list where they were started, each row opening its thread. */
+.home-threads { --glass-radius: 12px; box-sizing: border-box; width: 100%; padding: 4px; }
+.home-thread + .home-thread { margin-top: 1px; }
+.home-thread > .list-row { width: 100%; padding: 8px 10px; border-radius: 9px; }
+.home-thread .list-row-trail { color: var(--quiet); }
+.home-thread .coordination-row-host { max-width: 140px; color: var(--muted); font-size: var(--text-meta); }

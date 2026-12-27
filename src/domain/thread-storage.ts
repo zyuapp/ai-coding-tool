@@ -2,6 +2,7 @@ import { BUILT_IN_MODELS, capabilitiesFor, currentModel, isAgentEffort, isAgentE
 import type { Annotation, AttachedFile, ConversationMessage, ConversationMessageKind, PastedText } from "./conversation.js";
 import { legacyOrigin, type MessageOrigin } from "./message-origin.js";
 import type { AutomationFinding } from "./finding.js";
+import type { HomeState } from "./home.js";
 import { isProject, legacyProjectId, normalizeProjectRoot, type Project } from "./project.js";
 import { isExecutionPolicy, type Continuation, type ExecutionPolicy, type Subagent } from "./run.js";
 import { isThreadUsage, type ContextUsage, type ContinuationStatus, type ThreadOutcome } from "./thread-run.js";
@@ -551,13 +552,36 @@ const DROPPABLE_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = 
   caughtStarts: isCaughtStarts,
   screening: isScreeningList,
   parkedSessions: isParkedSessions,
-  handoff: (value) => isRecord(value) && (value.after === undefined || nonEmptyString(value.after)),
+  handoff: isHandoff,
 };
 
 /** Lists a thread can do without, each item checked on its own: one this build cannot read is dropped and the rest kept. */
 const DROPPABLE_ITEMS: Readonly<Record<string, (value: unknown) => boolean>> = {
   proposals: isThreadProposal,
 };
+
+/** What Start fresh put away, held to what a thread's own conversation and session are. */
+function isSetAside(value: unknown): boolean {
+  return isRecord(value) &&
+    Array.isArray(value.messages) && value.messages.every(isConversationMessage) &&
+    isAgentEngine(value.engine) && isExecutionPolicy(value.executionPolicy) &&
+    (value.model === undefined || isModelId(value.model)) &&
+    (value.effort === undefined || isAgentEffort(value.effort)) &&
+    (value.fastMode === undefined || typeof value.fastMode === "boolean") &&
+    (value.continuation === undefined ? value.continuationStatus === "none" || value.continuationStatus === "invalid" : isContinuation(value.continuation) && value.continuationStatus === "available") &&
+    (value.contextUsage === undefined || isContextUsage(value.contextUsage)) &&
+    (value.parkedSessions === undefined || isParkedSessions(value.parkedSessions)) &&
+    (value.handoff === undefined || isHandoff(value.handoff)) &&
+    (value.inheritedContinuation === undefined || value.inheritedContinuation === true) &&
+    (value.decisions === undefined || Array.isArray(value.decisions) && value.decisions.every(isDecision)) &&
+    (value.since === undefined || finiteNumber(value.since));
+}
+
+/** Home stays Home whatever of its state this build cannot read, so a workspace never gains a second one. */
+function readHome(home: unknown): HomeState {
+  if (!isRecord(home)) return {};
+  return { ...(finiteNumber(home.since) ? { since: home.since } : {}), ...(isSetAside(home.setAside) ? { setAside: home.setAside } : {}) };
+}
 
 /** Whether every field and list item a thread can do without is one this build reads, which the tables alone say. */
 function droppableFieldsReadable(value: Record<string, unknown>): boolean {
@@ -634,7 +658,8 @@ function recordedEngine(value: unknown) {
 /** Null for a thread this build cannot read, which the caller counts and leaves out. */
 function sanitizeV2Thread(raw: unknown, lifted: Worktree[]): StoredThread | null {
   const retired = withoutUnreadableFields(renamedFields(dropRetiredSettings(recordedEngine(raw))));
-  const value = isRecord(retired) ? liftEmbeddedWorktree(retired, lifted) : retired;
+  const located = isRecord(retired) ? liftEmbeddedWorktree(retired, lifted) : retired;
+  const value = isRecord(located) && located.home !== undefined ? { ...located, home: readHome(located.home) } : located;
   if (!isThreadBase(value)) return null;
 
   const continuation = value.continuation;
@@ -719,6 +744,10 @@ function isAttachedFile(value: unknown): value is AttachedFile {
 
 function isContinuation(value: unknown): value is Continuation {
   return isRecord(value) && nonEmptyString(value.provider) && nonEmptyString(value.value);
+}
+
+function isHandoff(value: unknown): boolean {
+  return isRecord(value) && (value.after === undefined || nonEmptyString(value.after));
 }
 
 function isParkedSessions(value: unknown): boolean {

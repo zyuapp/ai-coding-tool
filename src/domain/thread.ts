@@ -3,6 +3,7 @@ import type { ConversationMessage } from "./conversation.js";
 import type { FindingsThread } from "./finding.js";
 import type { AgentEffort, ExecutionPolicy } from "./run.js";
 import type { CoordinationThread } from "./coordination.js";
+import type { HomeThread } from "./home.js";
 import type { ThreadRole } from "./thread-role.js";
 import type { RunThread, ThreadOutcome } from "./thread-run.js";
 import type { PullRequestThread } from "./pull-request.js";
@@ -25,7 +26,7 @@ export type CaughtStart = { computer: string; threadId?: string };
  * The canonical conversation aggregate. Persisted property names stay unchanged for compatibility. It is one
  * flat record joined from the fields each feature keeps on it; only that feature patches them.
  */
-export type Thread = ThreadCore & CoordinationThread & PullRequestThread & FindingsThread & RunThread & WorktreeThread;
+export type Thread = ThreadCore & CoordinationThread & PullRequestThread & FindingsThread & RunThread & WorktreeThread & HomeThread;
 
 /** What the thread is: its identity, conversation, settings, place in lists, and archive. */
 export type ThreadCore = {

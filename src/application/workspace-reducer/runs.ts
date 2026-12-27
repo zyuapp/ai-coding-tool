@@ -40,6 +40,7 @@ import { isReviewTarget, type ReviewTarget } from "../../domain/review.js";
 import { createConversationMessage, createSentMessage } from "../../domain/conversation.js";
 import { appendMessages } from "../../domain/conversation-updates.js";
 import { coordinatorOf, isCoordinator, isScreening, worksUnderCoordinator, type CoordinationThread } from "../../domain/coordination.js";
+import { isHome } from "../../domain/home.js";
 import { clampTitle, type Thread } from "../../domain/thread.js";
 import { withSessionsForked } from "../../domain/engine-handoff.js";
 import type { WorkspaceRecord } from "../../domain/workspace.js";
@@ -220,14 +221,15 @@ function turnEnding(state: WorkspaceState, active: ActiveRun, event: RunEvent): 
 /**
  * Whether how a turn ended reaches the user another way. A thread left failed is its coordinator's to
  * look at first. A coordinator woken with its threads' news says nothing yet while any of them has
- * more to come: they are still working, or what one needs goes to the user in its own words.
+ * more to come: they are still working, or what one needs goes to the user in its own words. Home
+ * speaks of each thread as it comes.
  */
 function saidElsewhere(state: WorkspaceState, taskId: string, reason: NoticeReason): boolean {
   const thread = state.threads.find((item) => item.id === taskId);
   if (!thread) return false;
   if (reason === "failed") return isScreening(coordinatorOf(state.threads, thread), taskId);
   if (reason !== "finished" || !isCoordinator(thread) || latestUserMessage(thread)?.origin?.kind !== "coordination") return false;
-  return Boolean(thread.screening) || coordinatorRoster(state, thread, threadActivity(state)).running;
+  return Boolean(thread.screening) || !isHome(thread) && coordinatorRoster(state, thread, threadActivity(state)).running;
 }
 
 /**

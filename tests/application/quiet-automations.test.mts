@@ -678,6 +678,7 @@ function sidebar(overrides: Partial<ProjectSidebarProps> = {}) {
   return React.createElement(ProjectSidebar, {
     open: true,
     inactive: false,
+    home: null,
     projects: [{ id: "project-1", root: "/work/api" }],
     currentId: null,
     runningThreadIds: new Set<string>(), monitoringThreadIds: new Set<string>(),

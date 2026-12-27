@@ -2,6 +2,8 @@ import { useMemo, useRef, type ReactNode } from "react";
 import { ApprovalCard } from "./ApprovalCard";
 import { ConversationTimeline } from "./ConversationTimeline";
 import { CoordinationBar, type ThreadCardsView } from "./Coordination";
+import { HomeEmptyState } from "./HomeEmptyState";
+import { isHome } from "../../domain/home";
 import { isCoordinator } from "../../domain/coordination";
 import { usePullRequestReads } from "../task-workspace/pull-request-reads";
 import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
@@ -29,17 +31,22 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
   /** A side chat is a thread too, so the main transcript only claims the bar when it is the one named. */
   const mine = find?.target.kind === "thread" && find.target.taskId === (workspace.currentThread?.id ?? null) ? find : null;
   const { coordination, worktreesById, actions } = workspace;
+  const home = isHome(workspace.currentThread);
+  const computerName = workspace.activeComputer?.name ?? (workspace.computerName || "This computer");
+  /** One of Home's own is a thread like any other, asking on its own page; one elsewhere is answered from Home, which its bar opens. */
+  const homes = isHome(coordination.lead ?? undefined) || (coordination.remoteLead !== null && coordination.remoteLead.threadId === workspace.home?.id && !coordination.asking);
   /** A coordinator follows its threads in its Overview; a thread opened on its own says whom it works under. */
-  const bar = !coordination.coordinator && (coordination.lead !== null || coordination.remoteLead !== null || coordination.brief !== null);
+  const bar = !coordination.coordinator && !homes && (coordination.lead !== null || coordination.remoteLead !== null || coordination.brief !== null);
   /** Rebuilt only when one of its threads' views moves, which each card holds still against on its own. */
   const threadCards = useMemo((): ThreadCardsView | null => !coordination.coordinator ? null : {
     cards: new Map(coordination.members.map((view) => [view.thread.id, view])),
     worktrees: worktreesById,
     onSelect: actions.selectThread,
-  }, [coordination.coordinator, coordination.members, worktreesById, actions]);
+    ...(home ? { listedOn: computerName } : {}),
+  }, [coordination.coordinator, coordination.members, worktreesById, actions, home, computerName]);
   return (
     <div className={`work-area ${bar ? (coordination.lead || coordination.remoteLead ? "coordination-bar-on" : "coordination-brief-on") : ""}`}>
-      {isCoordinator(workspace.currentThread) && <CoordinatorReads
+      {isCoordinator(workspace.currentThread) && !home && <CoordinatorReads
         asking={workspace.memberPullRequests.asking}
         settled={workspace.memberPullRequests.settled}
         read={workspace.actions.readMemberPullRequests}
@@ -69,6 +76,7 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
           }}
           scrollContainerRef={transcriptRef}
           restored={workspace.restored}
+          {...(home && workspace.home ? { opening: <HomeEmptyState home={workspace.home} /> } : {})}
           annotations={workspace.annotations}
           annotationReveal={workspace.annotationReveal}
           onAnnotateAdd={({ quote, note, anchor }) => void workspace.dispatch({ type: "annotation.add", quote, note, anchor })}

@@ -29,6 +29,7 @@ import type { Project } from "../../domain/project.js";
 import { isUsersOwn, legacyOrigin } from "../../domain/message-origin.js";
 import { lastRunOutcome, type Thread } from "../../domain/thread.js";
 import { handoffPrompt } from "../../domain/engine-handoff.js";
+import { isHome, withoutSetAside } from "../../domain/home.js";
 import { withoutLimitPause } from "../../domain/usage-limit.js";
 import type { Worktree } from "../../domain/worktree.js";
 
@@ -140,7 +141,7 @@ export function startRunCommand(state: WorkspaceState, thread: Thread, runId: st
     effort: effortForModel(catalogOf(state), thread.engine, model, thread.effort ?? defaultEffortFor(thread.engine), coordination),
     ...(capabilitiesFor(thread.engine).fastMode ? { fastMode: thread.fastMode ?? false } : {}),
     ...(state.chromeBrowser && capabilitiesFor(thread.engine).chromeBrowser ? { chromeBrowser: true as const } : {}),
-    ...(state.computerUse ? {} : { computerUseTools: false as const }), ...(state.browserTools ? {} : { browserTools: false as const }),
+    ...(state.computerUse && !isHome(thread) ? {} : { computerUseTools: false as const }), ...(state.browserTools ? {} : { browserTools: false as const }),
     ...(state.simulator.availability.status === "available" ? {} : { simulatorTools: false as const }),
     ...(thread.continuation ? { continuation: thread.continuation } : {}),
     ...(thread.continuation && thread.inheritedContinuation ? { forkContinuation: true as const } : {}),
@@ -252,7 +253,7 @@ export function withDeliveredMessage(state: WorkspaceState, taskId: string, mess
   /** Only a message marked the user's own as it was sent keeps their turn theirs: a thread's steer into itself carries no origin, and is not. */
   const joined = active?.usersOwn && !delivered.usersOwn ? withActiveRun(state, taskId, withoutUsersOwn(active)) : state;
   return updateThread(withAttendedRun(withQueued(joined, taskId, queued.filter((message) => message.id !== messageId)), taskId), taskId, (thread) => ({
-    ...thread,
+    ...delivered.usersOwn ? withoutSetAside(thread) : thread,
     messages: [...thread.messages, createSentMessage(delivered)],
     updatedAt: now(),
   }));

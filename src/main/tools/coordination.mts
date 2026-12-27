@@ -147,10 +147,18 @@ const PROPOSE_THREADS = defineTool({
   })))),
 });
 
-/** A coordinator reports to no one, so it raises decisions and answers its threads', files them away, keeps its memory, and suggests threads. */
+/**
+ * A coordinator reports to no one, so it raises decisions and answers its threads', files them away,
+ * keeps its memory, and suggests threads. Home keeps none, since what it kept would outlive starting fresh.
+ */
+const ROLE_TOOLS: Readonly<Record<CoordinationRole, readonly ToolDefinition<CoordinationBridge>[]>> = {
+  coordinator: [RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, REMEMBER, FORGET, SET_PURPOSE, PROPOSE_THREADS],
+  home: [RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, PROPOSE_THREADS],
+  member: [REPORT_STATUS, RAISE_DECISION],
+};
+
 export function coordinationTools(bridge: CoordinationBridge, role: CoordinationRole) {
-  const definitions: ToolDefinition<CoordinationBridge>[] = role === "member" ? [REPORT_STATUS, RAISE_DECISION] : [RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, REMEMBER, FORGET, SET_PURPOSE, PROPOSE_THREADS];
-  return bindTools(bridge, definitions);
+  return bindTools(bridge, ROLE_TOOLS[role]);
 }
 
 export const COORDINATION_SERVER: ToolServer<{ coordination?: CoordinationBridge; coordinationRole?: CoordinationRole; operation?: RunOperation }> = {

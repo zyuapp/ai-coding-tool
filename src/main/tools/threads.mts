@@ -8,7 +8,7 @@ import { awayStatus } from "../../domain/computers.js";
 import { MAX_PATH_LENGTH } from "../../contracts/phone-commands.js";
 import { parseRepository } from "../../domain/repository.js";
 import { THREAD_ROLES, type ThreadRole } from "../../domain/thread-role.js";
-import { DELIVERIES, MAX_BRIEF_FIELD, MAX_PROPOSAL_COMPUTER, MAX_PROPOSAL_PROJECT, MAX_PROPOSAL_TITLE, type CoordinationRole, type Delivery } from "../../domain/coordination.js";
+import { DELIVERIES, MAX_BRIEF_FIELD, MAX_PROPOSAL_COMPUTER, MAX_PROPOSAL_PROJECT, MAX_PROPOSAL_TITLE, leadsThreads, type CoordinationRole, type Delivery } from "../../domain/coordination.js";
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
 import type { BriefDialect, ToolServer } from "./tool-server.mjs";
 
@@ -406,7 +406,7 @@ const MEMBER_THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = THREAD
   .map((tool) => tool.name === "start_thread" ? { ...tool, input: { ...ledStartInput("your coordinator's"), computer: memberComputerField } } : tool);
 
 export function threadTools(bridge: ThreadBridge, now: () => number = Date.now, role?: CoordinationRole) {
-  return bindTools({ bridge, now }, role === "coordinator" ? COORDINATOR_THREAD_TOOLS : role === "member" ? MEMBER_THREAD_TOOLS : THREAD_TOOLS);
+  return bindTools({ bridge, now }, leadsThreads(role) ? COORDINATOR_THREAD_TOOLS : role === "member" ? MEMBER_THREAD_TOOLS : THREAD_TOOLS);
 }
 
 const threadInstructions = (dialect: BriefDialect) => `Use the AICodingTool thread tools, such as start_thread, list_threads and read_thread, when the user's request requires creating, fetching or acting on another AICodingTool thread, or list_projects and add_project for the projects on this computer and paired ones. App task IDs identify AICodingTool threads, not ${dialect.nativeWork}. Conversation history and app-supplied thread context are already available evidence; answering from them does not require a tool call.`;

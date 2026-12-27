@@ -23,6 +23,7 @@ import { projectFor, worktreeFor } from "../thread-location.js";
 import { updateThread } from "../thread-run-state.js";
 import type { PendingRun, WorkspaceState } from "../workspace-state.js";
 import { BACKGROUND_PICKUP_MS, canJoinCoordinator, coordinatorOf, decisionsFull, isCoordinator, isHeldNote, MAX_ANSWER, nextStepOf, openDecisions, remoteLeadOf, reopenedIfStuck, threadModelOf, withAnswer, withDecision, withMemoryChange, worksUnderCoordinator, type CoordinationNote, type CoordinationThread, type MemoryChange } from "../../domain/coordination.js";
+import { isHome } from "../../domain/home.js";
 import { defaultEffortFor, effortForModel, engineHasModel, modelEngine, modelHasEffort, modelTakesEffort, unknownModel } from "../../domain/agent-engine.js";
 import { catalogOf } from "../state/engines.js";
 import type { Thread } from "../../domain/thread.js";
@@ -431,7 +432,7 @@ function coordinatorsOf(previous: WorkspaceState, next: WorkspaceState, touched:
 
 /**
  * Wakes a free coordinator with all its waiting notes at once, once none of its threads is working
- * or the news cannot wait. A thread whose turn left background work going counts as working while its
+ * or the news cannot wait. Home's threads are errands of their own, so each one's news is told as it comes. A thread whose turn left background work going counts as working while its
  * note is held. The notes stay until its run actually starts. One waiting out a usage limit hears them
  * once its resumed run ends.
  */
@@ -443,10 +444,10 @@ function deliverCoordinationNotes(state: WorkspaceState, leadId: string, at: num
   const unheard = unheardWork(state, lead);
   const held = new Set(lead.coordinationNotes!.flatMap((note) => isHeldNote(note, at) ? [note.threadId] : []));
   const working = roster.members.filter((member) => member.working || held.has(member.thread.id)).length + unheard.length;
-  if (working && !notes.some((note) => note.urgent && !note.quiet)) return settled(state);
+  if (working && !isHome(lead) && !notes.some((note) => note.urgent && !note.quiet)) return settled(state);
   const project = projectFor(state, lead);
   const waiting = waitingLine(roster.waiting, "the user");
-  const update = coordinationUpdate(notes, working, waiting, lead.screening);
+  const update = coordinationUpdate(notes, working, waiting, lead.screening, isHome(lead));
   const pending: PendingRun = {
     id: crypto.randomUUID(),
     runId: crypto.randomUUID(),

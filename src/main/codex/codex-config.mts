@@ -2,6 +2,7 @@ import { grantsTool, toolReach } from "../agent/approval-grant.mjs";
 import { mcpToolName } from "../tools/tool-names.mjs";
 import type { ProviderRunInput } from "../agent/agent-provider.mjs";
 import type { ServedToolSet } from "../agent/run-tools.mjs";
+import { leadsThreads } from "../../domain/coordination.js";
 import type { ServedTools } from "../tools/mcp-http-host.mjs";
 
 /** The name Codex files the app's own tools under. */
@@ -45,6 +46,8 @@ const questionFeatures = (coordinated: boolean) => [coordinated ? "--disable" : 
 
 /** A coordinator hands work only to threads the user can see, so it runs without Codex's own subagents, as it does without Claude's. */
 const COORDINATOR_WITHHELD_FEATURES = ["--disable", "multi_agent", "--disable", "multi_agent_v2"];
+/** Home that starts fresh knows nothing of before, so its session keeps no memories of its own. */
+const HOME_WITHHELD_FEATURES = ["--disable", "memories"];
 
 type ConfigSources = Pick<ProviderRunInput, "channel" | "policy" | "computerUse" | "coordinationRole">;
 
@@ -74,6 +77,6 @@ export function codexConfig(input: ConfigSources, served: ServedTools | undefine
     config[`mcp_servers.${COMPUTER_USE_SERVER_NAME}.env`] = env;
     if (grantsTool("computer-use", input)) config[`mcp_servers.${COMPUTER_USE_SERVER_NAME}.default_tools_approval_mode`] = "approve";
   }
-  const features = [...questionFeatures(input.coordinationRole !== undefined), ...input.coordinationRole === "coordinator" ? COORDINATOR_WITHHELD_FEATURES : []];
+  const features = [...questionFeatures(input.coordinationRole !== undefined), ...leadsThreads(input.coordinationRole) ? COORDINATOR_WITHHELD_FEATURES : [], ...input.coordinationRole === "home" ? HOME_WITHHELD_FEATURES : []];
   return [...APP_FEATURES, ...features, ...Object.entries(config).flatMap(([key, value]) => ["-c", `${key}=${toml(value)}`])];
 }

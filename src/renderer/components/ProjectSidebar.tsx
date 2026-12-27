@@ -5,6 +5,8 @@ import type { SidebarSection, SidebarSections } from "../../domain/sidebar";
 import type { ActivitySections } from "../../application/thread-order";
 import type { AutomationView } from "../../domain/automation";
 import type { WorktreeGroup } from "../../application/workspace-view";
+import type { HomeView } from "../../application/home-view";
+import { HomeRow } from "./HomeRow";
 import { SidebarActivity } from "./SidebarActivity";
 import { SidebarHeader, SidebarResizer } from "./SidebarChrome";
 import type { ThreadHost } from "../../application/computers";
@@ -23,6 +25,8 @@ const SEARCH_TIP = shortcutTip("Search", "Mod+K");
 export type ProjectSidebarProps = {
   open: boolean;
   inactive: boolean;
+  /** Null before the workspace has loaded. */
+  home: HomeView | null;
   projects: Project[];
   currentId: string | null;
   runningThreadIds: Set<string>;
@@ -81,6 +85,7 @@ export type ProjectSidebarProps = {
 export const ProjectSidebar = memo(function ProjectSidebar({
   open,
   inactive,
+  home,
   projects,
   currentId,
   runningThreadIds,
@@ -165,6 +170,7 @@ export const ProjectSidebar = memo(function ProjectSidebar({
         <span>Search</span>
       </CommandButton>
 
+      {home && <HomeRow home={home} active={currentId === home.id} onSelect={onSelectThread} />}
       <div className="sidebar-scroll">
         {projects.length === 0 && <div className="sidebar-project-empty">
           {unreachable

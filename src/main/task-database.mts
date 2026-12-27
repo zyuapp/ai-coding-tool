@@ -311,10 +311,15 @@ export class TaskDatabase {
     return result;
   }
 
-  /** Every image a stored message still names, as the absolute paths the messages carry. */
+  /** Every image a stored message still names, those Home set aside among them, as the absolute paths the messages carry. */
   attachmentPaths(): string[] {
     return Array.from(
-      this.database.prepare("SELECT DISTINCT value FROM messages, json_each(json_extract(messages.data, '$.attachments')) WHERE messages.has_attachment = 1 AND type = 'text'").iterate() as Iterable<{ value: string }>,
+      this.database.prepare(`
+        SELECT value FROM messages, json_each(json_extract(messages.data, '$.attachments')) WHERE messages.has_attachment = 1 AND type = 'text'
+        UNION
+        SELECT named.value FROM tasks, json_each(json_extract(tasks.data, '$.home.setAside.messages')) AS message, json_each(json_extract(message.value, '$.attachments')) AS named
+          WHERE json_type(tasks.data, '$.home.setAside') = 'object' AND named.type = 'text'
+      `).iterate() as Iterable<{ value: string }>,
       ({ value }) => value,
     );
   }
@@ -371,17 +376,21 @@ export class TaskDatabase {
       if (delta.lastFolder !== undefined && writesLastFolder) {
         this.database.prepare("INSERT INTO settings (key, value) VALUES ('lastFolder', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(delta.lastFolder));
       }
-      if (delta.removedTasks?.length) {
-        const dropTask = this.database.prepare("DELETE FROM tasks WHERE id = ?");
+      const replaced = delta.tasks.flatMap((change) => change.replaces ? [change.task.id] : []);
+      const emptied = [...delta.removedTasks ?? [], ...replaced];
+      if (emptied.length) {
         const dropMessages = this.database.prepare("DELETE FROM messages WHERE task_id = ?");
         const dropSubagents = this.database.prepare("DELETE FROM subagents WHERE task_id = ?");
         const dropActivity = this.database.prepare("DELETE FROM subagent_activity WHERE task_id = ?");
-        for (const id of delta.removedTasks) {
+        for (const id of emptied) {
           dropMessages.run(id);
           dropActivity.run(id);
           dropSubagents.run(id);
-          dropTask.run(id);
         }
+      }
+      if (delta.removedTasks?.length) {
+        const dropTask = this.database.prepare("DELETE FROM tasks WHERE id = ?");
+        for (const id of delta.removedTasks) dropTask.run(id);
       }
       for (const change of delta.tasks) {
         this.saveTask.run(change.task.id, JSON.stringify(change.task));

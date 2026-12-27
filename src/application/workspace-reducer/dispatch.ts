@@ -1,6 +1,7 @@
 import { reduceThreadCommands, THREAD_COMMAND_INPUTS } from "./thread-commands.js";
 import { reduceWorktreeManagement, reduceWorktrees, WORKTREE_INPUTS, WORKTREE_MANAGEMENT_INPUTS } from "./worktrees.js";
 import { COORDINATION_INPUTS, reduceCoordination } from "./coordination.js";
+import { HOME_INPUTS, reduceHome } from "./home.js";
 import { PROPOSAL_INPUTS, reduceProposals } from "./proposals.js";
 import { reduceWorktreeMenu, WORKTREE_MENU_INPUTS } from "./worktree-menu.js";
 import { reduceSending, SEND_INPUTS } from "./sending.js";
@@ -76,6 +77,7 @@ export const CLAIMS = [
   claim(THREAD_COMMAND_INPUTS, reduceThreadCommands),
   claim(COORDINATION_INPUTS, reduceCoordination),
   claim(PROPOSAL_INPUTS, reduceProposals),
+  claim(HOME_INPUTS, reduceHome),
   claim(WORKTREE_INPUTS, reduceWorktrees),
   claim(WORKTREE_MANAGEMENT_INPUTS, reduceWorktreeManagement),
   claim(ATTACHMENT_INPUTS, reduceComposerAttachments),

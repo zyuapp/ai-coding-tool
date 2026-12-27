@@ -10,8 +10,10 @@ import { dockFor, emptyWorkspaceState, withDraft, type WorkspaceState } from "./
 import { browserUrl, type BrowserTab } from "../domain/browser.js";
 import { draftOf } from "./state/new-thread-draft.js";
 import { sideChatIds } from "./state/side-chats.js";
-import { DEFAULT_ENGINE, type EngineStatus } from "../domain/agent-engine.js";
-import { coordinatorOf } from "../domain/coordination.js";
+import { capabilitiesFor, DEFAULT_ENGINE, type EngineStatus } from "../domain/agent-engine.js";
+import { drawnUnder } from "../domain/coordination.js";
+import { homeThread, isHome } from "../domain/home.js";
+import type { Thread } from "../domain/thread.js";
 import { legacyProjectId } from "../domain/project.js";
 import { DEFAULT_EFFORT } from "../domain/run.js";
 import { retainedThreads } from "../domain/thread-retention.js";
@@ -27,10 +29,11 @@ export function stateFromData(data: ThreadStoreData, storageError: string | null
     : data.projects;
   const at = Date.now();
   const { threads, subagents, cutOff } = restoredThreads(retainedThreads(data.tasks, at));
-  /** A thread under a coordinator is shown in the coordinator's dock, so the app never opens on one. */
-  const firstThread = threads.find((thread) => !coordinatorOf(threads, thread));
+  /** A thread under a coordinator is shown in the coordinator's dock, so the app never opens on one, nor on a Home not yet written to. */
+  const opens = (thread: Thread) => !drawnUnder(threads, thread) && !(isHome(thread) && !thread.messages.length && !thread.historySummary);
+  const firstThread = threads.find(opens);
   /** A reviewer's mode is the app's, not the user's, so the new-thread draft never takes it. */
-  const draftThread = threads.find((thread) => !coordinatorOf(threads, thread) && thread.role !== "reviewer");
+  const draftThread = threads.find((thread) => opens(thread) && thread.role !== "reviewer");
   const firstProject = firstThread?.projectId ?? (firstThread ? null : projects.find((project) => project.root === data.lastFolder)?.id ?? null);
   const restored: WorkspaceState = withDraft({
     ...emptyWorkspaceState(storageError),
@@ -112,8 +115,22 @@ function sessionStarted(state: WorkspaceState): boolean {
     || Object.keys(state.pendingRuns).length > 0;
 }
 
+/** Every workspace has a Home, which first runs on what a new thread here would. */
+function withHome(state: WorkspaceState): WorkspaceState {
+  if (state.threads.some(isHome)) return state;
+  const { engine, model, effort, policy, fastMode } = draftOf(state);
+  const home = homeThread(crypto.randomUUID(), {
+    engine,
+    ...(model ? { model } : {}),
+    effort,
+    executionPolicy: policy,
+    ...(capabilitiesFor(engine).fastMode ? { fastMode } : {}),
+  }, Date.now());
+  return { ...state, threads: [...state.threads, home] };
+}
+
 /** The store and the preferences arriving: composition, filling in every owner's state at once. */
-export const STORE_LOAD_INPUTS = ["store.loaded", "preferences.loaded"] as const;
+export const STORE_LOAD_INPUTS = ["store.loaded", "store.absent", "preferences.loaded"] as const;
 type StoreLoadInput = Extract<WorkspaceInput, { type: (typeof STORE_LOAD_INPUTS)[number] }>;
 
 export function reduceStoreLoad(state: WorkspaceState, input: StoreLoadInput): WorkspaceTransition {
@@ -125,8 +142,11 @@ export function reduceStoreLoad(state: WorkspaceState, input: StoreLoadInput): W
       /** A thread that outlived its time in the archive goes as one cleared from it does. */
       const kept = new Set(arrived.threads.map((thread) => thread.id));
       const loaded = discardedLeads({ ...arrived, hiddenThreads: input.hiddenTasks ?? 0, restored: true }, input.data.tasks.filter((thread) => !kept.has(thread.id)));
-      return resumedAfterUpdate(loaded, [...resuming]);
+      return resumedAfterUpdate({ ...loaded, state: withHome(loaded.state) }, [...resuming]);
     }
+
+    case "store.absent":
+      return settled(withHome({ ...state, restored: true }));
 
     case "preferences.loaded": {
       /** A restored page keeps its record and gets its view back when the panel first shows it. */

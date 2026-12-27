@@ -1,5 +1,5 @@
 import type { ExecutionPolicy } from "../../domain/run.js";
-import type { CoordinationRole } from "../../domain/coordination.js";
+import { leadsThreads, type CoordinationRole } from "../../domain/coordination.js";
 import type { RunChannel } from "../../contracts/ipc.js";
 import { grantsTool, toolReach } from "../agent/approval-grant.mjs";
 import { mcpToolName } from "../tools/tool-names.mjs";
@@ -52,7 +52,7 @@ export function permissionRules(input: PolicySources, sets: readonly ServedToolS
     }
   }
   if (computerUse) rules.push(rule(`${COMPUTER_USE_SERVER_NAME}_*`, grantsTool("computer-use", input) ? "allow" : "ask"));
-  if (input.coordinationRole === "coordinator") rules.push(rule("subagent", "deny"));
+  if (leadsThreads(input.coordinationRole)) rules.push(rule("subagent", "deny"));
   return rules;
 }
 

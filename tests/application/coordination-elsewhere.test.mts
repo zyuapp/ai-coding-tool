@@ -10,6 +10,7 @@ import { coordinationView } from "../../src/application/coordination-view.ts";
 import { sidebarLists } from "../../src/application/sidebar-lists.ts";
 import type { PairedComputer } from "../../src/application/state/computers.ts";
 import { COMPUTER_CAPABILITIES } from "../../src/contracts/computer-capabilities.ts";
+import { isHome } from "../../src/domain/home.ts";
 import type { ComputerLink } from "../../src/domain/computers.ts";
 import type { Subagent } from "../../src/domain/run.ts";
 import type { Thread } from "../../src/domain/thread.ts";
@@ -443,7 +444,7 @@ test("a coordinator that outlived its time in the archive while a computer holdi
   const recent = task("recent", { role: "coordinator", archivedAt: Date.now() });
   const away = withComputers(workspace(), [paired("studio", null, { status: "offline", capabilities: COMPUTER_CAPABILITIES })]);
   const loaded = reduce(away, { type: "store.loaded", data: { version: THREAD_STORE_VERSION, tasks: [expired, recent, task("plain", { archivedAt: 1 })], projects: [], worktrees: [], lastFolder: null } });
-  assert.deepEqual(loaded.state.threads.map((thread) => thread.id), ["recent"]);
+  assert.deepEqual(loaded.state.threads.flatMap((thread) => isHome(thread) ? [] : [thread.id]), ["recent"]);
   assert.deepEqual(loaded.state.computers.discardedLeads, ["lead"], "only a coordinator gone from here is remembered");
   const remembered = required(loaded.effects.find((effect) => effect.type === "persist-preferences"));
   assert.deepEqual(remembered.type === "persist-preferences" && remembered.preferences.discardedLeads, ["lead"], "it is kept between launches");

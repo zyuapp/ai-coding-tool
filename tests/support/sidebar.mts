@@ -10,6 +10,7 @@ export function renderProjectSidebar(overrides: Partial<ProjectSidebarProps>) {
   return React.createElement(ProjectSidebar, {
     open: true,
     inactive: false,
+    home: null,
     projects: [],
     currentId: null,
     runningThreadIds: new Set<string>(),

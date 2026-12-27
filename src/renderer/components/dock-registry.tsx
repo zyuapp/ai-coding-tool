@@ -13,6 +13,7 @@ import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
 import { AUTOMATION_PANEL, DIFF_PANEL, OVERVIEW_PANEL, SIMULATOR_PANEL } from "../../application/workspace-reducer";
 import { overviewGroups } from "../../application/coordination-view";
 import { isCoordinator } from "../../domain/coordination";
+import { isHome } from "../../domain/home";
 import type { DiffState } from "../../application/workspace-state";
 import type { FindTarget } from "../../domain/find";
 import { REMOTE_UNSUPPORTED } from "../../contracts/computer-capabilities";
@@ -166,7 +167,7 @@ export function buildDock({ workspace, inspectedSubagent, workingSubagents, unre
    */
   const waiting = workspace.coordination.waiting;
   const needsYou = overviewGroups(workspace.coordination.members).needs.length + (waiting ? waiting.suggestions + waiting.requests.length : 0);
-  const lead = isCoordinator(workspace.currentThread) ? workspace.currentThread : undefined;
+  const lead = isCoordinator(workspace.currentThread) && !isHome(workspace.currentThread) ? workspace.currentThread : undefined;
   const { coordination } = workspace;
 
   const panels: DockPanel[] = [

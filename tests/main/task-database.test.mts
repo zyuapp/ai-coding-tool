@@ -10,7 +10,9 @@ import type { Automation } from "../../src/domain/automation.ts";
 import type { Subagent } from "../../src/domain/run.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
 import type { ThreadStoreData } from "../../src/domain/thread-storage.ts";
-import { threadLastOutputAt, threadCreatedAt } from "../../src/domain/thread.ts";
+import { homeThread, startedFresh, undone } from "../../src/domain/home.ts";
+import { threadLastOutputAt, threadCreatedAt, type Thread } from "../../src/domain/thread.ts";
+import { persistenceDelta, type PersistenceState } from "../../src/host/workspace-persistence.ts";
 
 function loadDatabase(database: TaskDatabase): ThreadStoreData {
   const loaded = database.load();
@@ -188,6 +190,36 @@ test("SQLite task storage appends and updates messages without rewriting the tra
     assert.equal(loaded.tasks[0].updatedAt, 3);
   } finally {
     database.close();
+    database.close();
+    await rm(directory, { recursive: true });
+  }
+});
+
+test("a Home that starts fresh keeps its old conversation set aside across restarts, and Undo stores it back", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "aicodingtool-home-"));
+  const file = path.join(directory, "tasks.sqlite");
+  let database = new TaskDatabase(file);
+  const message = (id: string): ConversationMessage => ({ id, kind: "user", text: id, at: 1 });
+  const home: Thread = { ...homeThread("home", { engine: "claude", executionPolicy: "confirm" }, 1), messages: [message("old-1"), message("old-2")], continuation: { provider: "claude", value: "session" }, continuationStatus: "available" };
+  const state = (thread: Thread): PersistenceState => ({ threads: [thread], subagents: {}, sideChats: [], projects: [], worktrees: [], lastFolder: null });
+  const reopened = () => {
+    database.close();
+    database = new TaskDatabase(file);
+    return loadDatabase(database).tasks[0];
+  };
+  try {
+    database.persist(persistenceDelta(null, state(home)));
+    const fresh = { ...startedFresh(home, 5), messages: [message("report")] };
+    database.persist(persistenceDelta(state(home), state(fresh)));
+    const stored = reopened();
+    assert.deepEqual(stored.messages.map(({ id }) => id), ["report"]);
+    assert.equal(stored.continuation, undefined);
+    assert.deepEqual(stored.home?.setAside?.messages.map(({ id }) => id), ["old-1", "old-2"]);
+    database.persist(persistenceDelta(state(fresh), state(undone({ ...stored, rankedAt: 5 }, 6))));
+    const restored = reopened();
+    assert.deepEqual(restored.messages.map(({ id }) => id), ["old-1", "old-2", "report"]);
+    assert.deepEqual(restored.continuation, home.continuation);
+  } finally {
     database.close();
     await rm(directory, { recursive: true });
   }

@@ -4,7 +4,7 @@ import type { ThreadActivity } from "./thread-activity.js";
 import { threadWorkspaceId } from "./thread-location.js";
 import { replyLine } from "./reply-line.js";
 import { isScreening, MAX_SUMMARY, openDecisions, stuckVerdict, usersDecisions, type NextStep, type OverviewGroup } from "../domain/coordination.js";
-import { lastRunOutcome, type Thread } from "../domain/thread.js";
+import { lastRunOutcome, threadLastOutputAt, type Thread } from "../domain/thread.js";
 import type { PullRequestAnswer, PullRequestChecks, PullRequestLink, PullRequestRef, PullRequestState } from "../domain/pull-request.js";
 
 /** Where a thread under a coordinator stands, in the words its card shows. */
@@ -183,6 +183,16 @@ export const GROUP_OF: Record<CoordinatedThreadStatus, OverviewGroup> = {
   idle: "done",
   resolved: "resolved",
 };
+
+/**
+ * Whether a thread was over before its Home last started fresh, so it belongs to the conversation put
+ * away. One still going, or needing the user, is Home's whatever the conversation.
+ */
+export function isBygone(lead: Thread, thread: Thread, status: CoordinatedThreadStatus): boolean {
+  const since = lead.home?.since;
+  const group = GROUP_OF[status];
+  return since !== undefined && (group === "done" || group === "resolved") && threadLastOutputAt(thread) < since;
+}
 
 /** The last thing the thread said, from the message at `from` on, so a turn's reply is only ever its own. */
 export function lastReply(thread: Thread, from = 0): string | undefined {

@@ -58,7 +58,7 @@ test.skipIf(!existsSync(entry))("the app pairs with a served host by its code an
   const paired = (await state()).computers.paired[0]!;
   assert.equal((await state()).computers.pairing, null, "the card closes once the computer is paired");
   await waitFor(async () => (await state()).computers.paired[0]?.state?.restored === true, "the served host's workspace arriving");
-  assert.deepEqual((await state()).computers.paired[0]?.state?.threads, [], "a fresh host has no threads yet");
+  assert.deepEqual((await state()).computers.paired[0]?.state?.threads.filter((thread) => !thread.home), [], "a fresh host has no threads but its Home yet");
 
   await request({ type: "computers.forget", id: paired.id });
   await waitFor(async () => (await state()).computers.paired.length === 0, "the computer being forgotten");

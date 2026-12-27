@@ -3,6 +3,7 @@ import { test } from "vitest";
 import { reduce } from "../../src/application/workspace-reducer.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import type { ChangedFilesResult } from "../../src/contracts/ipc.ts";
+import { isHome } from "../../src/domain/home.ts";
 import type { ThreadStoreData } from "../../src/domain/thread-storage.ts";
 import { EMPTY_DOCK } from "../../src/application/workspace-dock.ts";
 import { task, workspace, activeRun, automation, effectAt, heldWorktree, inside, PROJECT, required, run } from "./workspace-reducer-fixtures.mts";
@@ -179,7 +180,7 @@ test("a load drops archived tasks past the retention window and keeps the rest",
     },
   });
 
-  assert.deepEqual(loaded.state.threads.map((item) => item.id), ["kept", "recent"]);
+  assert.deepEqual(loaded.state.threads.flatMap((item) => isHome(item) ? [] : [item.id]), ["kept", "recent"]);
   assert.deepEqual(deriveView(loaded.state).archivedThreads.map((item) => item.id), ["recent"]);
 });
 

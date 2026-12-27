@@ -30,8 +30,8 @@ export type MessageLinkActions = {
   openCommit?: (commit: string, taskId?: string) => void;
 };
 
-/** The thread a transcript belongs to, and the checkout its commits are looked up in. */
-export const MessageArtifactScope = createContext<{ root: string; taskId?: string; workspaceId?: string }>({ root: "" });
+/** The thread a transcript belongs to, the checkout its commits are looked up in, and whether its pictures carry their captions under them. */
+export const MessageArtifactScope = createContext<{ root: string; taskId?: string; workspaceId?: string; captioned?: boolean }>({ root: "" });
 const MessageId = createContext("");
 /** The full-size sources of a message's image previews, in the order they are shown. */
 const MessageGallery = createContext<string[]>([]);
@@ -242,12 +242,15 @@ function MessageImagePreview({ image: linked, messageId }: { image: MessageImage
       <button type="button" aria-label={`Enlarge ${linked.label}`} onClick={() => actions.openImage?.(source, gallery)}>
         <img src={messageImageUrl(linked.path, scope.root, messageId, true, scope.taskId)} alt={linked.label} loading="lazy" decoding="async" onError={() => setFailed(true)} />
       </button>}
+    {scope.captioned && !failed && <small className="message-image-caption">{linked.label}</small>}
   </div>;
 }
 
 /** Local Markdown images use the same bounded preview gallery as links, rather than a file: URL. */
 function MarkdownImage({ src, alt, ...props }: ComponentProps<"img">) {
-  if (typeof src === "string" && messageImagePath(src)) return <span>{alt}</span>;
+  const { captioned } = useContext(MessageArtifactScope);
+  /** Where the preview carries the caption, the words are not said twice. */
+  if (typeof src === "string" && messageImagePath(src)) return captioned ? null : <span>{alt}</span>;
   return <img {...props} src={src} alt={alt} loading="lazy" />;
 }
 

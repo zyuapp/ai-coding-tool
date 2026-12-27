@@ -9,6 +9,7 @@ import type { ComputerLink } from "../domain/computers.js";
 import { sidebarLists } from "./sidebar-lists.js";
 import { projectSettingsRows } from "./project-settings.js";
 import { stoppableCoordinators } from "./coordination.js";
+import { homeView, type HomeView } from "./home-view.js";
 import { coordinationView, type CoordinationView } from "./coordination-view.js";
 import { memberPullRequestsView } from "./pull-request-view.js";
 import { memberWorktreesView } from "./member-worktrees.js";
@@ -102,6 +103,10 @@ function hostsToStartOn(paired: readonly PairedComputer[]): Map<string, ThreadHo
   }));
 }
 
+function sameHome(before: HomeView | null, next: HomeView | null) {
+  return before !== null && next !== null && sameFields(before, next);
+}
+
 function union(own: Set<string>, others: Set<string>) {
   if (!others.size) return own;
   return new Set([...own, ...others]);
@@ -150,6 +155,7 @@ function createViewCollections() {
     }, previous),
   );
 
+  const home = selector((state) => [state.threads, state.computers.paired, busy(state), blocked(state), monitoring(state), state.startingProposals], (state) => homeView(state, threadActivity(state)), sameHome);
   /** The pull requests the open coordinator's threads work on. */
   const memberPullRequests = selector(
     (state) => [state.threads, state.currentId, state.projects, state.worktrees, state.computers.paired, state.environments, state.memberPullRequests],
@@ -282,6 +288,7 @@ function createViewCollections() {
       schedules: schedules(state),
       coordinatorsByComputer: coordinatorsByComputer(state),
       coordination: coordination(state),
+      home: home(state),
       memberPullRequests: memberPullRequests(state),
       memberWorktrees: memberWorktrees(state),
     };

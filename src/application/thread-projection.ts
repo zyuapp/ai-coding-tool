@@ -5,6 +5,7 @@ import type { WorkspaceState } from "./workspace-state.js";
 import { sideChatIds } from "./state/side-chats.js";
 import type { ProjectScope, ThreadFilter, ThreadSummary, ThreadTranscript, ThreadWaitResult } from "../contracts/threads.js";
 import { findProject, projectName, type Project } from "../domain/project.js";
+import { isHome } from "../domain/home.js";
 import { threadLastOutputAt, threadCreatedAt, type Thread } from "../domain/thread.js";
 import { threadHandles, type ThreadHandleOption } from "../domain/thread-handles.js";
 import type { Worktree } from "../domain/worktree.js";
@@ -83,7 +84,7 @@ export function threadSummaries(state: WorkspaceState, filter: ThreadFilter, at:
   if (filter.limit === undefined) {
     const matching: Array<{ thread: Thread; attachments?: number }> = [];
     for (const thread of state.threads) {
-      if (forked.has(thread.id)) continue;
+      if (forked.has(thread.id) || isHome(thread)) continue;
       if (!inScope(thread, filter.scope)) continue;
       if ((thread.archivedAt !== undefined) !== Boolean(filter.archived)) continue;
       if (filter.idleForMs !== undefined && at - threadLastOutputAt(thread) < filter.idleForMs) continue;
@@ -100,7 +101,7 @@ export function threadSummaries(state: WorkspaceState, filter: ThreadFilter, at:
   }
   const matching: Array<{ thread: Thread; activity: number; attachments?: number }> = [];
   for (const thread of state.threads) {
-    if (forked.has(thread.id)) continue;
+    if (forked.has(thread.id) || isHome(thread)) continue;
     if (!inScope(thread, filter.scope)) continue;
     if ((thread.archivedAt !== undefined) !== Boolean(filter.archived)) continue;
     let activity: number | undefined;

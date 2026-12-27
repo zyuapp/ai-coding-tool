@@ -14,7 +14,7 @@ import { dockFor, type WorkspaceState } from "../workspace-state.js";
 import type { NavigationState } from "../state/navigation.js";
 import type { DraftBranch, NewThreadDraftState } from "../state/new-thread-draft.js";
 import type { AgentDraft } from "../../domain/agent-draft.js";
-import { coordinatorOf } from "../../domain/coordination.js";
+import { drawnUnder } from "../../domain/coordination.js";
 import type { ThreadRole } from "../../domain/thread-role.js";
 import type { Thread } from "../../domain/thread.js";
 
@@ -148,7 +148,7 @@ export function visited(state: WorkspaceState, index: number): Step {
 /** A side chat, or a thread under a coordinator, opens as a tab in the dock of the thread it belongs to. */
 export function selected(state: WorkspaceState, chosen: string): Step {
   const chat = state.sideChats.find((item) => item.id === chosen);
-  const lead = chat ? undefined : coordinatorOf(state.threads, state.threads.find((item) => item.id === chosen));
+  const lead = chat ? undefined : drawnUnder(state.threads, state.threads.find((item) => item.id === chosen));
   const taskId = chat?.sourceThreadId ?? lead?.id ?? chosen;
   const landing = landed(state, taskId);
   if (taskId === chosen) return landing;

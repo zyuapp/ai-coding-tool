@@ -5,6 +5,7 @@ import { briefPrompt, coordinationNote, coordinatorPrompt } from "../coordinatio
 import { dueNotes } from "../coordination.js";
 import type { PendingRun, WorkspaceState } from "../workspace-state.js";
 import { asCoordinator, isCoordinator, withCoordinationNote, withMemoryHeard, withoutCoordinationNotes, withoutProposals } from "../../domain/coordination.js";
+import { withoutSetAside } from "../../domain/home.js";
 import type { Thread } from "../../domain/thread.js";
 import { catalogOf } from "../state/engines.js";
 
@@ -27,7 +28,8 @@ export function coordinatedStart(state: WorkspaceState, pending: PendingRun, loc
   const joined = lead ? { ...opened, parentId: lead.id } : remoteLead ? { ...opened, remoteLead } : opened;
   const coordinating = isCoordinator(joined);
   const told = coordinating && joined.coordinationNotes ? withoutCoordinationNotes(joined, new Set(dueNotes(state, joined, now()).map((note) => note.id))) : joined;
-  const { resolvedAt: _reopened, ...thread } = coordinating ? withMemoryHeard(told) : told;
+  const kept = pending.usersOwn ? withoutSetAside(told) : told;
+  const { resolvedAt: _reopened, ...thread } = coordinating ? withMemoryHeard(kept) : kept;
   /** A thread starting under a coordinator reads the brief it was handed and the memory it was started with. */
   const standing = joined !== opened ? briefPrompt(pending.coordination?.brief, pending.coordination?.memory) : briefPrompt(pending.coordination?.brief);
   const sent = `${pending.prompt}${standing ? `\n\n${standing}` : ""}`;

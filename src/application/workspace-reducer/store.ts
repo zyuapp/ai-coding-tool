@@ -5,7 +5,7 @@ import type { SliceTransition } from "./slice.js";
 import type { StoreState } from "../state/store.js";
 import type { WorkspaceState } from "../workspace-state.js";
 
-export const STORE_INPUTS = ["store.thread-loaded", "store.absent", "store.persisted", "store.failed", "action.failed"] as const;
+export const STORE_INPUTS = ["store.thread-loaded", "store.persisted", "store.failed", "action.failed"] as const;
 type StoreInput = Extract<WorkspaceInput, { type: (typeof STORE_INPUTS)[number] }>;
 
 export function reduceStore(state: WorkspaceState, input: StoreInput): SliceTransition<StoreState> {
@@ -15,9 +15,6 @@ export function reduceStore(state: WorkspaceState, input: StoreInput): SliceTran
       if (!thread?.historySummary) return {};
       return { edits: [historyLoadedIn(threadsOf(state), input.taskId, input.messages)] };
     }
-
-    case "store.absent":
-      return { patch: { restored: true } };
 
     case "store.persisted":
       return { patch: { writable: true, storageError: null } };

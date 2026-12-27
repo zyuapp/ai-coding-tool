@@ -1,7 +1,7 @@
 import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import type { IconType } from "react-icons";
 import { LuChevronDown as ChevronDown, LuFolderSymlink as FolderSymlink, LuHourglass as Hourglass } from "react-icons/lu";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ThreadStart } from "../../application/coordination-view";
 import type { StreamingTail } from "../../application/thread-run-state";
 import type { ReadingPoint, ThreadWait } from "../../application/workspace-state";
@@ -9,6 +9,7 @@ import type { AnnotationReveal } from "../../application/workspace-view";
 import type { FindView } from "../../application/workspace-find";
 import type { AgentEngine } from "../../domain/agent-engine";
 import { isCoordinator } from "../../domain/coordination";
+import { isHome } from "../../domain/home";
 import { retryLabel, type RetryNotice } from "../../domain/run";
 import { liftTime, resumesOnItsOwn, type LimitPause } from "../../domain/usage-limit";
 import { CommandButton } from "./CommandControl";
@@ -62,6 +63,8 @@ export type ConversationTimelineProps = {
   /** Reports where this thread's reader has settled, which the workspace keeps for the return trip. */
   onReadingPointMove?: (point: ReadingPoint) => void;
   empty?: { icon: IconType; title: string; description: string };
+  /** Drawn in place of the empty state, by a thread that opens on a page of its own. */
+  opening?: ReactNode;
   /** False while the stored threads are still on their way, when an empty transcript means nothing. */
   restored?: boolean;
   /** The find bar, when it is this transcript being searched, and the match it is showing. */
@@ -151,9 +154,10 @@ function newestPrompt(messages: Thread["messages"]) {
   return undefined;
 }
 
-export function ConversationTimeline({ currentThread, engine, engineLabel, folder, workspaceId, status, compacting, retrying = null, limitPause = null, waitingOn = null, blocked = false, streamingTail, scrollContainerRef, readingPoint, onReadingPointMove, empty, restored = true, find, annotations = EMPTY_ANNOTATIONS, annotationReveal = null, onAnnotateAdd, onAnnotateNote, onAnnotateRemove, onAnnotateSide, threadCards = null, starts = NO_STARTS }: ConversationTimelineProps) {
+export function ConversationTimeline({ currentThread, engine, engineLabel, folder, workspaceId, status, compacting, retrying = null, limitPause = null, waitingOn = null, blocked = false, streamingTail, scrollContainerRef, readingPoint, onReadingPointMove, empty, opening, restored = true, find, annotations = EMPTY_ANNOTATIONS, annotationReveal = null, onAnnotateAdd, onAnnotateNote, onAnnotateRemove, onAnnotateSide, threadCards = null, starts = NO_STARTS }: ConversationTimelineProps) {
   const messages = currentThread?.messages ?? [];
-  const artifactScope = useMemo(() => ({ root: folder, taskId: currentThread?.id, workspaceId }), [folder, currentThread?.id, workspaceId]);
+  const home = isHome(currentThread);
+  const artifactScope = useMemo(() => ({ root: folder, taskId: currentThread?.id, workspaceId, captioned: home }), [folder, currentThread?.id, workspaceId, home]);
   const timelineRef = useRef<HTMLDivElement>(null);
   const links = useMessageLinks();
   const viewAttachment = useCallback((source: string, gallery: string[]) => links.openImage?.(source, gallery), [links.openImage]);
@@ -169,8 +173,8 @@ export function ConversationTimeline({ currentThread, engine, engineLabel, folde
   /** Only a coordinator's transcript, with its cards to draw, places the threads it started. */
   const placed = coordinator && threadCards ? starts : NO_STARTS;
   const groups = useMemo(
-    () => groupTimeline(messages, { running: status === "running", tailMessageId: streamingTail?.messageId, runEndedAt: currentThread?.runEndedAt, coordinator, starts: placed }),
-    [messages, status, streamingTail?.messageId, currentThread?.runEndedAt, coordinator, placed],
+    () => groupTimeline(messages, { running: status === "running", tailMessageId: streamingTail?.messageId, runEndedAt: currentThread?.runEndedAt, coordinator, retells: home, starts: placed }),
+    [messages, status, streamingTail?.messageId, currentThread?.runEndedAt, coordinator, home, placed],
   );
   /** Every scroll the virtualizer makes for itself passes through here, which is how the reading view knows it is not the reader's. */
   const virtualizerScrolledAt = useRef(-Infinity);
@@ -226,6 +230,7 @@ export function ConversationTimeline({ currentThread, engine, engineLabel, folde
 
   if (currentThread?.historySummary) return <div className="empty-state" role="status"><span className="text-sweep">Loading conversation…<SweepBand>Loading conversation…</SweepBand></span></div>;
 
+  if (!drawn && opening) return opening;
   if (!drawn) {
     return <TimelineEmptyState restored={restored} engineLabel={engineLabel} {...(empty ? { empty } : {})} />;
   }

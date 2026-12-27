@@ -18,6 +18,7 @@ export function Sidebar({ workspace, open, settingsVisible, onOpenSettings }: {
     <ProjectSidebar
       open={open}
       inactive={settingsVisible}
+      home={workspace.home}
       projects={workspace.projects}
       currentId={workspace.currentThread?.id ?? null}
       runningThreadIds={workspace.runningThreadIds}

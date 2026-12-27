@@ -107,6 +107,11 @@ export function answerReopenedIn<Field extends keyof Thread>(edit: ThreadsChange
   return mapped(edit, id, (thread) => withoutAnswer(thread, decisionId));
 }
 
+/** Home on another conversation: a fresh one, or the one put away. */
+export function conversationSwitchedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, home: Thread, to: (home: Thread) => Thread): ThreadsChange<Field> {
+  return mapped(edit, home.id, to);
+}
+
 /** Notes left for a coordinator to hear with its next wake, and what they say its threads need, for it to look at before the user. */
 export function notedIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, leadId: string, notes: readonly CoordinationNote[], needs: readonly ScreenedNeed[] = []): ThreadsChange<Field> {
   return mapped(edit, leadId, (lead) => withScreening(notes.reduce(withCoordinationNote, lead), needs));

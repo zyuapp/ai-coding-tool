@@ -8,7 +8,7 @@ import { leadsDiscarded } from "./coordination-remote.js";
 import { cancelling, fileThread } from "./run-queue.js";
 import { runDismissedIn, runsOf } from "./run-edits.js";
 import { now, targetId } from "./shared.js";
-import { coordinatorAskRefusal, PIN_ARCHIVED_ERROR, PIN_MEMBER_ERROR, PIN_SIDE_CHAT_ERROR } from "./errors.js";
+import { coordinatorAskRefusal, HOME_FIXED_ERROR, PIN_ARCHIVED_ERROR, PIN_MEMBER_ERROR, PIN_SIDE_CHAT_ERROR } from "./errors.js";
 import { allReadIn, dismissedIn, editThread, engineSwitchedIn, forkedIn, movedInListIn, removedIn, restoredIn, roleSetIn, rowReadIn, threadsOf, unsnoozedIn, verdictCollectedIn } from "./thread-edits.js";
 import { draftChoiceIn, draftRoleIn, freshDraftIn, landed, navigationOf, offThreadIn, onListedThreadIn, selected } from "./thread-select.js";
 import type { WorkspaceEffect, WorkspaceInput } from "./types.js";
@@ -28,6 +28,7 @@ import { hasUnreadAttention, wantsAttention } from "../../domain/attention.js";
 import { archivePromptIn, archivePromptView, dialogsOf, forkNameIn, menuIn } from "../workspace-dialogs.js";
 import { clampTitle, forkTitle, type Thread, type ThreadCore } from "../../domain/thread.js";
 import { coordinatedThreadIds, effortRoleOf } from "../../domain/coordination.js";
+import { isHome } from "../../domain/home.js";
 import { isSnoozeHours } from "../../domain/thread-snooze.js";
 import { pauseCancelled } from "../limit-pauses.js";
 import { capabilitiesFor, defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, modelHasEffort, threadModel, type AgentEngine, type AgentModel, type EngineId } from "../../domain/agent-engine.js";
@@ -246,7 +247,14 @@ function shownNotAnswered(state: WorkspaceState, step: ThreadStep): ThreadStep {
   return refusal === undefined ? shown : { ...shown, error: { message: refusal, page: shown.error?.page ?? state.actionErrorPage } };
 }
 
+/** What Home never takes: it is always there, under its own name and in its own place. */
+const HOME_REFUSES = new Set<ThreadCommandInput["type"]>(["task.archive", "task.set-pinned", "task.rename", "task.set-role", "task.fork", "task.move"]);
+
 export function reduceThreadCommands(state: WorkspaceState, input: ThreadCommandInput): ThreadStep {
+  if (HOME_REFUSES.has(input.type) && "taskId" in input) {
+    const taskId = targetId(state, input.taskId);
+    if (isHome(state.threads.find((thread) => thread.id === taskId))) return { refusal: HOME_FIXED_ERROR };
+  }
   switch (input.type) {
     case "snoozes.elapsed":
       return {};

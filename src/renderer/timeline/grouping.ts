@@ -19,8 +19,8 @@ export type TurnSegment =
   | { kind: "note"; id: string; message: ConversationMessage }
   | { kind: "tools"; id: string; steps: TimedStep[] };
 
-/** `starts` are the threads a coordinator started, oldest first, as its view holds them. */
-type TimelineOptions = { running: boolean; tailMessageId?: string; runEndedAt?: number; coordinator?: boolean; starts?: readonly ThreadStart[] };
+/** `starts` are the threads a coordinator started, oldest first, as its view holds them. `retells` is Home, whose every answer stays open. */
+type TimelineOptions = { running: boolean; tailMessageId?: string; runEndedAt?: number; coordinator?: boolean; retells?: boolean; starts?: readonly ThreadStart[] };
 
 function startOf(group: TimelineEntry) {
   if (group.kind === "threads") return null;
@@ -40,7 +40,7 @@ function endOf(group: TimelineEntry, next: TimelineEntry | undefined, runEndedAt
  * its turn, so work the agent takes up on its own afterwards folds apart from it. A turn no answer
  * closed ends where the next group opens, or where the run it belonged to stopped.
  */
-export function groupTimeline(messages: ConversationMessage[], { running, tailMessageId, runEndedAt, coordinator = false, starts = [] }: TimelineOptions): TimelineGroup[] {
+export function groupTimeline(messages: ConversationMessage[], { running, tailMessageId, runEndedAt, coordinator = false, retells = false, starts = [] }: TimelineOptions): TimelineGroup[] {
   const groups: (TimelineEntry | ConversationMessage[])[] = [];
   let open: ConversationMessage[] | null = null;
   for (const message of messages) {
@@ -72,7 +72,14 @@ export function groupTimeline(messages: ConversationMessage[], { running, tailMe
     timeline.push({ kind: "turn", id: tailMessageId, steps: [], final: null, endsAt: null, live: true });
   }
   const timed = timeline.map((group, index) => group.kind !== "turn" ? group : { ...group, endsAt: endOf(group, timeline[index + 1], runEndedAt) });
-  return foldUpdates(starts.length ? withStarts(timed, starts) : timed);
+  const told = retells ? timed.filter((entry, index) => !isUpdate(entry) || !answered(timed[index + 1], running)) : timed;
+  const placed = starts.length ? withStarts(told, starts) : told;
+  return retells ? placed : foldUpdates(placed);
+}
+
+/** Home says what an update holds in its own words, so the update itself shows only when no answer came. */
+function answered(next: TimelineEntry | undefined, running: boolean) {
+  return next ? next.kind === "turn" : running;
 }
 
 /**

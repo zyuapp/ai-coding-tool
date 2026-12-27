@@ -40,12 +40,14 @@ const NOTHING = () => {};
 
 export type { ComposerAction };
 
-function composerPlaceholder({ surface, folder, disabled, engineLabel }: {
+function composerPlaceholder({ surface, folder, disabled, engineLabel, home }: {
   surface: ComposerSurface;
   folder: string;
   disabled: boolean;
   engineLabel: string;
+  home: boolean;
 }) {
+  if (home) return "Ask Home to do anything";
   if (surface === "side" && disabled) return "Main context required";
   const ask = surface === "side" ? "Ask a side question"
     : surface === "tab" ? "Reply to this thread"
@@ -176,6 +178,8 @@ export type ComposerSurface = "main" | "side" | "tab";
 
 export type ConversationComposerProps = {
   taskId?: string;
+  /** Writes to Home, which is asked for anything whatever engine runs it. */
+  home?: boolean;
   prompt: string;
   folder: string;
   workspaceId?: string;
@@ -290,7 +294,7 @@ export function ConversationComposer({
   prompt,
   folder,
   workspaceId,
-  surface = "main",
+  surface = "main", home = false,
   actions = [],
   reviewPicker = null,
   threads = [],
@@ -415,7 +419,7 @@ export function ConversationComposer({
           onBlur={(event) => composerBlur(event, menus, caret)}
           onKeyDown={(event) => composerKeyDown(event, { menus, runActive, sending: attachments.sending, stepRecall, submit })}
           disabled={disabled}
-          placeholder={composerPlaceholder({ surface, folder, disabled, engineLabel })}
+          placeholder={composerPlaceholder({ surface, folder, disabled, engineLabel, home })}
           aria-label={surface === "side" ? "Side chat prompt" : surface === "tab" ? "Thread prompt" : "Task prompt"}
           aria-autocomplete="list"
           aria-controls={reviewPicker ? "review-picker" : menuControls(menus)}

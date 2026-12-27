@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
-import { LuArrowUpRight as ArrowUpRight, LuCheck as Check, LuCircleCheck as Resolved, LuFolderOpen as FolderOpen, LuFolderSymlink as FolderSymlink, LuPencil as Pencil, LuPlus as Plus, LuTrash2 as Trash, LuUndo2 as Reopen, LuX as X } from "react-icons/lu";
+import { LuArrowUpRight as ArrowUpRight, LuCheck as Check, LuChevronRight as ChevronRight, LuCircleCheck as Resolved, LuFolderOpen as FolderOpen, LuFolderSymlink as FolderSymlink, LuPencil as Pencil, LuPlus as Plus, LuTrash2 as Trash, LuUndo2 as Reopen, LuX as X } from "react-icons/lu";
 import { deliveryLabel, MAX_MEMORY_NOTE, MAX_MEMORY_NOTES, MAX_PURPOSE, nextStepOf, OVERVIEW_GROUPS, type MemoryNote, type OverviewFold, type OverviewFolds, type OverviewGroup, type OverviewSection, type ThreadBrief, type ThreadModelChoice } from "../../domain/coordination";
 import { engineHasModel, modelLabel, type AgentEngine, type AgentModel, type EngineModel, type EngineReadiness } from "../../domain/agent-engine";
 import { useModelCatalog } from "../model-catalog";
@@ -490,6 +490,8 @@ export type ThreadCardsView = {
   cards: ReadonlyMap<string, CoordinatedThreadView>;
   worktrees: ReadonlyMap<string, Worktree>;
   onSelect: (threadId: string) => void;
+  /** Home lists its threads rather than laying out cards, and names every one's computer, this being the one its own are on. */
+  listedOn?: string;
 };
 
 /** Held by the coordinator's own transcript, so only its rows of cards redraw when one of its threads moves. */
@@ -517,6 +519,14 @@ export function ThreadCards({ threadIds }: { threadIds: readonly string[] }) {
   const keepPlace = useKeyboardPlace(list, rememberCardPlace, cardFocus);
   const views = shown ? threadIds.flatMap((id) => shown.cards.get(id) ?? []) : [];
   if (!shown || !views.length) return null;
+  const { listedOn } = shown;
+  if (listedOn !== undefined) {
+    return (
+      <div className="glass-chip home-threads" role="list" aria-label={views.length === 1 ? "Thread started here" : "Threads started here"}>
+        {views.map((view) => <HomeThread key={view.thread.id} view={view} computer={listedOn} onSelect={shown.onSelect} />)}
+      </div>
+    );
+  }
   return (
     <div ref={list} className="coordination-cards" role="list" aria-label={views.length === 1 ? "Thread started here" : "Threads started here"} onClickCapture={keepPlace}>
       {views.map((view) => (
@@ -530,6 +540,29 @@ export function ThreadCards({ threadIds }: { threadIds: readonly string[] }) {
     </div>
   );
 }
+
+/** One of Home's threads: how it stands, what it last said of itself, and where it runs. The row opens it. */
+const HomeThread = memo(function HomeThread({ view: { thread, status, summary, host, lastHeard }, computer, onSelect }: { view: CoordinatedThreadView; computer: string; onSelect: (threadId: string) => void }) {
+  const line = coordinationStatusLine(status, summary, lastHeard);
+  const lineId = useId();
+  return (
+    <div className={`coordination-item home-thread ${status}`} role="listitem" data-thread-id={thread.id}>
+      <ListRow
+        aria-label={`Open ${thread.title}`}
+        aria-describedby={lineId}
+        leading={<CoordinationStatusMark status={status} lastHeard={lastHeard} />}
+        title={thread.title}
+        detail={line}
+        detailId={lineId}
+        trailing={<>
+          <HostMark name={host?.name ?? computer} offline={host?.offline} reconnecting={host?.reconnecting} className="coordination-row-host" />
+          <ChevronRight size={14} aria-hidden="true" />
+        </>}
+        onClick={() => onSelect(thread.id)}
+      />
+    </div>
+  );
+});
 
 /** A pull request that can still change is one to review; a merged or closed one is only there to read. */
 const MOVING_PULL_REQUESTS: ReadonlySet<PullRequestState> = new Set(["open", "draft"]);

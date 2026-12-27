@@ -1,6 +1,7 @@
 import { spawnClaudeProcess } from "./claude-process.mjs";
 import { query, type CanUseTool, type McpServerConfig, type ModelInfo, type Options, type Query, type SDKUserMessage, type SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import { BUILT_IN_MODELS, claudeEffort, modelTakesEffort, modelsFor, type AgentModel } from "../../domain/agent-engine.js";
+import { leadsThreads } from "../../domain/coordination.js";
 import { engineBinaryPath } from "../agent/engine-binary.mjs";
 import { continuationOf, type AgentProvider, type ProviderResult, type ProviderRunInput } from "../agent/agent-provider.mjs";
 import { withheldTools } from "../agent/channel-tools.mjs";
@@ -166,7 +167,9 @@ export class ClaudeAgentProvider extends PooledProvider<ClaudeSession> implement
         cwd: input.workspaceRoot,
         ...claudeProcess(),
         spawnClaudeCodeProcess: (options: Parameters<NonNullable<Options["spawnClaudeCodeProcess"]>>[0]) => spawnClaudeProcess(options, text => session.recordProcessStderr(text)),
-        disallowedTools: [...withheldTools(input.channel), ...(input.coordinationRole === "coordinator" ? COORDINATOR_WITHHELD_TOOLS : [])],
+        disallowedTools: [...withheldTools(input.channel), ...(leadsThreads(input.coordinationRole) ? COORDINATOR_WITHHELD_TOOLS : [])],
+        /** Home that starts fresh knows nothing of before, so its session keeps no memories of its own. */
+        ...(input.coordinationRole === "home" ? { settings: { autoMemoryEnabled: false } } : {}),
         resume: continuation,
         ...(input.forkContinuation && continuation ? { forkSession: true } : {}),
         permissionMode: claudePermissionMode(input.policy),

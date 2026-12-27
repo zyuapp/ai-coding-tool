@@ -5,6 +5,7 @@ import { ThreadStartOptions } from "./ThreadStartOptions";
 import { THREAD_START_PROJECT_MENU } from "../../application/state/dialogs";
 import { attachDroppedFiles, imageSources } from "../dropped-files";
 import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
+import { isHome } from "../../domain/home";
 import { sentPrompts } from "../../domain/conversation";
 import { threadHostOf } from "../../application/computers";
 import { attachmentSendFor } from "../../application/composer-attachments";
@@ -29,6 +30,7 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
   return (
     <ConversationComposer
       taskId={thread?.id}
+      home={isHome(thread)}
       disabled={!workspace.restored && !thread}
       focusToken={workspace.composerFocus}
       images={workspace.images}

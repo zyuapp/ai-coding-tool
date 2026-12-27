@@ -227,6 +227,21 @@ test("a coordinator's thread messages fold to one row naming the sender, and the
   await view.unmount();
 });
 
+test("Home's answers to its threads' news all stay open, and news it never answered shows as itself", () => {
+  const messages = transcript(
+    { kind: "user", text: "Ship both" },
+    { kind: "assistant", text: "Started two threads." },
+    { kind: "user", text: "One is done", origin: { kind: "coordination" }, detail: "Thread updates" },
+    { kind: "assistant", text: "One shipped." },
+    { kind: "user", text: "Two is done", origin: { kind: "coordination" }, detail: "Thread updates" },
+    { kind: "assistant", text: "Two shipped." },
+    { kind: "user", text: "Three failed", origin: { kind: "coordination" }, detail: "Thread updates" },
+  );
+  const kinds = (running: boolean) => groupTimeline(messages, { running, coordinator: true, retells: true }).map((group) => group.kind);
+  assert.deepEqual(kinds(false), ["message", "turn", "turn", "turn", "message"]);
+  assert.deepEqual(kinds(true), ["message", "turn", "turn", "turn"]);
+});
+
 test("a coordinator's threads appear where they began", async () => {
   const messages = transcript(
     { kind: "user", text: "Ship it" },

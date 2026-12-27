@@ -5,6 +5,7 @@
  */
 import { withWatchedThreads } from "../domain/automation.js";
 import type { BackgroundProcess, Subagent } from "../domain/run.js";
+import { isHome } from "../domain/home.js";
 import type { Thread } from "../domain/thread.js";
 import { resumesOnItsOwn } from "../domain/usage-limit.js";
 import type { Workflow } from "../domain/workflow.js";
@@ -38,7 +39,7 @@ export type ThreadActivity = {
 };
 
 type ThreadLists = {
-  /** Every thread with a row of its own, so not a side chat. */
+  /** Every thread the lists hold, so not a side chat, nor Home, whose row stands above them. */
   listedThreads: Thread[];
   /** The listed threads not filed away. */
   visibleThreads: Thread[];
@@ -151,7 +152,7 @@ export function threadLists(state: Pick<WorkspaceState, "threads" | "sideChats">
 
 function deriveLists(state: Pick<WorkspaceState, "threads" | "sideChats">): ThreadLists {
   const forked = sideChatIds(state);
-  const listedThreads = state.sideChats.length ? state.threads.filter((thread) => !forked.has(thread.id)) : state.threads;
+  const listedThreads = state.threads.filter((thread) => !forked.has(thread.id) && !isHome(thread));
   const visibleThreads: Thread[] = [];
   const archivedThreads: Thread[] = [];
   const worktreeThreadIds = new Set<string>();

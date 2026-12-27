@@ -20,7 +20,7 @@ import { pullRequestCommands } from "./pull-request-commands.js";
 import { remoteCommands } from "./remote-commands.js";
 import { reviewCommands, runControlCommands } from "./run-commands.js";
 import { simulatorCommands } from "./simulator-commands.js";
-import { sideChatCommands, taskCommands } from "./task-commands.js";
+import { homeCommands, sideChatCommands, taskCommands } from "./task-commands.js";
 import { terminalCommands } from "./terminal-commands.js";
 import { usageCommands } from "./usage-commands.js";
 import { isFindTarget, viewCommands } from "./view-commands.js";
@@ -103,6 +103,7 @@ export function isPhoneCommand(value: unknown): value is Extract<AppCommand, { t
 /** Every command, joined from the table each feature declares beside its commands. */
 const commands = {
   ...taskCommands,
+  ...homeCommands,
   ...sideChatCommands,
   ...annotationCommands,
   ...pasteCommands,

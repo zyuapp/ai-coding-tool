@@ -4,8 +4,9 @@ import type { ApprovalView } from "./thread-run-state.js";
 import { ledStartRefusal, threadHostOf, type ThreadHost } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import { coordinationMembers, memberActivity, waitingLine, type CoordinationMember } from "./coordination.js";
-import { checkoutAnswer, coordinatedThreadStatus, GROUP_OF, nextSteps, ownPullRequest, type CoordinatedThreadStanding, type OwnPullRequest, type StandingActivity } from "./coordinated-thread-status.js";
-import { coordinationDecisions, coordinatorOf, isCoordinator, openDecisions, remoteLeadOf, threadModelOf, waitingOnUser, type Decision, type MemoryNote, type NextStep, type OverviewGroup, type ThreadBrief, type ThreadModelChoice, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
+import { checkoutAnswer, coordinatedThreadStatus, GROUP_OF, isBygone, nextSteps, ownPullRequest, type CoordinatedThreadStanding, type OwnPullRequest, type StandingActivity } from "./coordinated-thread-status.js";
+import { coordinationDecisions, coordinatorOf, isCoordinator, openDecisions, remoteLeadOf, threadModelOf, usersDecisions, waitingOnUser, type Decision, type MemoryNote, type NextStep, type OverviewGroup, type ThreadBrief, type ThreadModelChoice, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
+import { isHome } from "../domain/home.js";
 import { threadCreatedAt, type Thread } from "../domain/thread.js";
 import { currentModel, type AgentEngine } from "../domain/agent-engine.js";
 import { catalogOf } from "./state/engines.js";
@@ -168,7 +169,7 @@ export function coordinationView(
     const held = new Map(previous?.members.map((view) => [view.thread.id, view]));
     const coordinated = coordinationMembers(state, thread.id);
     const members = sameItems(previous?.members, coordinated.map((member) => memberView(state, thread, member, activity, held.get(member.thread.id))));
-    const starts = sameStarts(previous?.starts, members.flatMap(({ thread: member, startedAt }) => startedAt === null ? [] : [{ id: member.id, at: startedAt }]).sort((left, right) => left.at - right.at));
+    const starts = sameStarts(previous?.starts, members.flatMap(({ thread: member, status, startedAt }) => startedAt === null || isBygone(thread, member, status) ? [] : [{ id: member.id, at: startedAt }]).sort((left, right) => left.at - right.at));
     const own = approvalOf(thread.id);
     const approvals = [
       ...(own ? [{ thread, approval: own }] : []),
@@ -186,8 +187,9 @@ export function coordinationView(
   }
   const lead = coordinatorOf(threads, thread) ?? null;
   const remote = lead ? undefined : remoteLeadOf(thread);
-  /** A thread that left its coordinator with a decision still open is where that decision is answered now. */
-  const decisions = lead || remote ? [] : openDecisions(thread).map((decision) => ({ thread, decision }));
+  /** A thread that left its coordinator with a decision still open is where that decision is answered now, and one of Home's has its own page to answer it on too. */
+  const asked = isHome(lead ?? undefined) ? usersDecisions(thread, lead!) : lead || remote ? [] : openDecisions(thread);
+  const decisions = asked.map((decision) => ({ thread, decision }));
   if (!lead && !remote && !thread.brief && !decisions.length) return NO_COORDINATION;
   const remoteLead = remote ? { title: remote.title, computer: remote.computer, threadId: state.computers.paired.some((computer) => computer.state?.threads.some((item) => item.id === remote.threadId)) ? remote.threadId : null } : null;
   const asking = lead || remote ? waitingLine(waitingOnUser(thread, [], state.startingProposals, lead ?? undefined)) : null;

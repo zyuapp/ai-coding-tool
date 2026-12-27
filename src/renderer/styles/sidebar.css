@@ -296,6 +296,10 @@
 .task-row:hover:not(.offline) .task-row-text > small { color: var(--quiet-strong); }
 .task-row.active .task-row-text > small, .task-row.active .host-mark { color: var(--muted-strong); }
 
+/** Home stands over the lists, with its mark in a column of its own. */
+.home-row { flex: none; grid-template-columns: 22px minmax(0, 1fr) auto; margin-top: 6px; padding-block: 7px; font: inherit; }
+.home-row .task-row-text > span { font-weight: 620; color: var(--ink); }
+.home-mark { justify-self: center; color: var(--accent-text); }
 .sidebar-empty { margin: 4px 11px; color: var(--quiet); font-size: var(--text-control); line-height: 1.5; }
 .sidebar-settings {
   width: 100%;

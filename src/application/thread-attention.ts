@@ -3,7 +3,8 @@
  * a row of its own, so its mark belongs to the row that speaks for it.
  */
 import { hasUnreadAttention, readAttention } from "../domain/attention.js";
-import { coordinatedThreadIds, coordinatedThreads, coordinatorOf, leadIdOf } from "../domain/coordination.js";
+import { coordinatedThreadIds, coordinatedThreads, drawnUnder, leadIdOf } from "../domain/coordination.js";
+import { isHome } from "../domain/home.js";
 import type { Thread } from "../domain/thread.js";
 import { dockFor, tabHolderOf, type DockState } from "./workspace-dock.js";
 
@@ -19,7 +20,7 @@ export function threadOnScreen(state: ScreenState, taskId: string): boolean {
   if (state.computers?.active) return false;
   if (state.currentId === taskId) return true;
   const thread = state.threads.find((item) => item.id === taskId);
-  if (state.currentId !== null && coordinatorOf(state.threads, thread)?.id === state.currentId) return true;
+  if (state.currentId !== null && drawnUnder(state.threads, thread)?.id === state.currentId) return true;
   const holder = tabHolderOf(state, taskId);
   if (!holder || state.currentId !== holder) return false;
   const dock = dockFor(state, holder);
@@ -48,6 +49,6 @@ export function unreadView(state: { threads: Thread[] } & Pick<DockState, "sideC
 /** Landing on a thread reads it, and landing on a coordinator reads the threads under it too, as its row speaks for them. */
 export function readRow<T extends { threads: Thread[] }>(state: T, threadId: string | null): T {
   const read = readAttention(state, threadId);
-  if (!threadId) return read;
+  if (!threadId || isHome(read.threads.find((thread) => thread.id === threadId))) return read;
   return coordinatedThreads(read.threads, threadId).reduce((next, member) => readAttention(next, member.id), read);
 }

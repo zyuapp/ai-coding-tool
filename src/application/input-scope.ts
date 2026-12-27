@@ -1,6 +1,7 @@
 import { escapeCommands, shortcutCommands, type WorkspaceInput } from "./workspace-reducer.js";
 import { selectedComputer } from "./state/computers.js";
 import type { WorkspaceState } from "./workspace-state.js";
+import { isHome } from "../domain/home.js";
 import { findTargetFor } from "./workspace-find.js";
 
 /** The find bar is one bar whatever it searches, so its inputs follow each other. */
@@ -78,6 +79,11 @@ function collect(state: WorkspaceState, input: WorkspaceInput, keys: Set<string>
       keys.add(FIND_KEY);
       const target = input.type === "view.find-open" ? input.target : state.find?.target;
       if (target?.kind === "thread" && target.taskId) keys.add(target.taskId);
+      return false;
+    }
+    case "home.start-fresh": case "home.undo": {
+      const home = state.threads.find(isHome);
+      if (home) keys.add(home.id);
       return false;
     }
     case "side-chat.open": case "view.move-worktree":

@@ -2,6 +2,7 @@ import type { WorkspaceState } from "../application/workspace-state.js";
 import { sideChatIds } from "../application/state/side-chats.js";
 import type { PersistedSubagent, PersistedTask, TaskStoreDelta } from "../contracts/ipc.js";
 import type { Subagent, SubagentActivity } from "../domain/run.js";
+import { isHome } from "../domain/home.js";
 import type { Thread } from "../domain/thread.js";
 import { firstChangedMessage } from "../domain/conversation-updates.js";
 import { rankedThread, type ThreadStoreData } from "../domain/thread-storage.js";
@@ -122,20 +123,28 @@ export function persistenceDelta(previous: PersistenceState | null, next: Persis
     const held = next.subagents[thread.id];
     if (before === thread && heldBefore === held) continue;
     const messages: TaskStoreDelta["tasks"][number]["messages"] = [];
-    if (before?.messages !== thread.messages) {
-      for (let index = firstChangedMessage(before?.messages, thread.messages); index < thread.messages.length; index += 1) {
+    const replaces = startsOver(before, thread);
+    const stored = replaces ? undefined : before?.messages;
+    if (stored !== thread.messages) {
+      for (let index = firstChangedMessage(stored, thread.messages); index < thread.messages.length; index += 1) {
         const message = thread.messages[index]!;
-        if (before?.messages[index] !== message) messages.push({ index, message });
+        if (stored?.[index] !== message) messages.push({ index, message });
       }
     }
-    const { subagents, activity } = subagentDelta(heldBefore, held);
+    const { subagents, activity } = subagentDelta(replaces ? undefined : heldBefore, held);
     if (before === thread && !subagents.length && !activity.length) continue;
     const taskDelta: TaskStoreDelta["tasks"][number] = { task: persistedTask(thread), messages };
+    if (replaces) taskDelta.replaces = true;
     if (subagents.length) taskDelta.subagents = subagents;
     if (activity.length) taskDelta.activity = activity;
     delta.tasks.push(taskDelta);
   }
   return delta;
+}
+
+/** Home's conversation gives way to another when it starts fresh or that is undone; any other thread's only grows. */
+function startsOver(before: Thread | undefined, thread: Thread): boolean {
+  return isHome(thread) && before !== undefined && before.messages.length > 0 && before.messages !== thread.messages && thread.messages[0]?.id !== before.messages[0]!.id;
 }
 
 /** The durable baseline is the data read from disk, never a later workspace snapshot. */

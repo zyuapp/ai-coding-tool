@@ -6,7 +6,8 @@ import type { StandingActivity } from "./coordinated-thread-status.js";
 import { activitySections, type ActivitySections } from "./thread-order.js";
 import { caughtStartComputer } from "./outstanding-stops.js";
 import { remotelyLedThreads } from "./state/threads.js";
-import { coordinatorOf, coordinatedThreadIds, coordinatedThreads, hearableNotes, isCoordinator, isWaitingOnUser, leadIdOf, remoteLeadOf, waitingOnUser, withCoordinated, type CoordinationNote, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
+import { coordinatorOf, coordinatedThreadIds, coordinatedThreads, hearableNotes, isCoordinator, isWaitingOnUser, leadIdOf, remoteLeadOf, waitingOnUser, withCoordinated, type CoordinationNote, type CoordinationRole, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
+import { isHome } from "../domain/home.js";
 import type { Thread } from "../domain/thread.js";
 import { newestUnreadFinding, wantsAttention } from "../domain/attention.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
@@ -15,8 +16,8 @@ import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
  * Which kind of run the agent process starts, which decides the tools and instructions it gets. A
  * thread a coordinator on another computer started is a member here, where its reports are recorded.
  */
-export function coordinationRole(threads: readonly Thread[], thread: Thread): "coordinator" | "member" | undefined {
-  if (isCoordinator(thread)) return "coordinator";
+export function coordinationRole(threads: readonly Thread[], thread: Thread): CoordinationRole | undefined {
+  if (isCoordinator(thread)) return isHome(thread) ? "home" : "coordinator";
   return coordinatorOf(threads, thread) || remoteLeadOf(thread) ? "member" : undefined;
 }
 

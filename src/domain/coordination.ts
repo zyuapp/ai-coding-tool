@@ -8,13 +8,28 @@
 import { lastRunOutcome, type CaughtStart, type HeardWork, type RemoteStop, type Thread } from "./thread.js";
 import { isRemoteSender, type RemoteSender } from "./message-origin.js";
 import { wantsAttention } from "./attention.js";
+import { isHome } from "./home.js";
 import type { AgentEffort } from "./run.js";
 import type { ThreadOutcome } from "./thread-run.js";
 import { isThreadRole, type ThreadRole } from "./thread-role.js";
 import { defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, isAgentEffort, isAgentEngine, isModelId, modelEngine, modelTakesEffort, threadModel, type AgentEngine, type AgentModel, type EngineId, type ModelCatalog } from "./agent-engine.js";
 
-/** A coordinator's run does quick work itself and delegates the rest; a thread under one reports back to it. */
-export type CoordinationRole = "coordinator" | "member";
+/**
+ * A coordinator's run does quick work itself and delegates the rest, and Home's does so across every
+ * project and computer; a thread under either reports back to it.
+ */
+export const COORDINATION_ROLES = ["coordinator", "home", "member"] as const;
+
+export type CoordinationRole = (typeof COORDINATION_ROLES)[number];
+
+export function isCoordinationRole(value: unknown): value is CoordinationRole {
+  return COORDINATION_ROLES.some((role) => role === value);
+}
+
+/** Whether a run leads threads of its own. */
+export function leadsThreads(role: CoordinationRole | undefined): boolean {
+  return role === "coordinator" || role === "home";
+}
 
 /** How a thread's work lands. */
 export const DELIVERIES = [
@@ -363,6 +378,17 @@ export function coordinatedThreads(threads: readonly Thread[], leadId: string): 
   return threads.filter((thread) => leadIdOf(thread) === leadId && thread.archivedAt === undefined && thread.role !== "coordinator");
 }
 
+/** The coordinator a thread is drawn beneath. Home's threads work under it and are listed as any other. */
+export function drawnUnder(threads: readonly Thread[], thread: Thread | undefined): Thread | undefined {
+  const lead = coordinatorOf(threads, thread);
+  return isHome(lead) ? undefined : lead;
+}
+
+/** A live coordinator whose threads are drawn beneath its row, as Home's are not. */
+function drawsThreads(thread: Thread): boolean {
+  return isCoordinator(thread) && !isHome(thread);
+}
+
 /** The threads working under each coordinator, in the order they come, which its row speaks for. */
 export function threadsByCoordinator(threads: readonly Thread[]): Map<string, Thread[]> {
   const members = coordinatedThreadIds(threads);
@@ -377,7 +403,7 @@ export function threadsByCoordinator(threads: readonly Thread[]): Map<string, Th
 
 /** Every thread drawn under a coordinator rather than in a list of its own. */
 export function coordinatedThreadIds(threads: readonly Thread[]): Set<string> {
-  const leads = new Set(threads.filter(isCoordinator).map((thread) => thread.id));
+  const leads = new Set(threads.filter(drawsThreads).map((thread) => thread.id));
   const members = new Set<string>();
   for (const thread of threads) {
     const leadId = leadIdOf(thread);
@@ -386,9 +412,9 @@ export function coordinatedThreadIds(threads: readonly Thread[]): Set<string> {
   return members;
 }
 
-/** The named threads and every thread working under the coordinators among them. */
+/** The named threads and every thread drawn under the coordinators among them. */
 export function withCoordinated(threads: readonly Thread[], ids: Set<string>): Set<string> {
-  const leads = new Set(threads.filter((thread) => ids.has(thread.id) && isCoordinator(thread)).map((thread) => thread.id));
+  const leads = new Set(threads.filter((thread) => ids.has(thread.id) && drawsThreads(thread)).map((thread) => thread.id));
   if (!leads.size) return ids;
   const all = new Set(ids);
   for (const thread of threads) {

@@ -5,6 +5,7 @@ import { SessionLocationMenu } from "./SessionLocationMenu";
 import { threadAsking } from "../../application/pull-request-view";
 import { pullRequestSettled } from "../../domain/pull-request";
 import { isCoordinator } from "../../domain/coordination";
+import { isHome } from "../../domain/home";
 import { usePullRequestReads } from "../task-workspace/pull-request-reads";
 import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
 
@@ -22,7 +23,7 @@ export function WorkspaceSession(props: WorkspaceSessionProps) {
   const { workspace } = props;
   return (
     <ThreadSession {...props}>
-      {isCoordinator(workspace.currentThread) && <CoordinatorSections workspace={workspace} />}
+      {isCoordinator(workspace.currentThread) && !isHome(workspace.currentThread) && <CoordinatorSections workspace={workspace} />}
     </ThreadSession>
   );
 }

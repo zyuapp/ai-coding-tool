@@ -4,7 +4,7 @@ import { threadActivity, threadStatus, type ThreadStatus } from "./thread-activi
 import { latestUserMessage } from "./notices.js";
 import { updateThread } from "./thread-run-state.js";
 import { coordinationMembers, dueNotes, unheardWork, type CoordinationMember } from "./coordination.js";
-import { coordinatedThreadStatus, GROUP_OF, lastReply } from "./coordinated-thread-status.js";
+import { coordinatedThreadStatus, GROUP_OF, isBygone, lastReply } from "./coordinated-thread-status.js";
 import { BACKGROUND_HOLD_MS, coordinatorOf, deliveryLabel, isCoordinator, isScreening, openDecisions, remoteLeadOf, type CoordinationNote, type CoordinationReport, type CoordinatorMemory, type Decision, type MemoryNote, type RemoteLead, type ScreenedNeed, type ThreadBrief, type ThreadProposal } from "../domain/coordination.js";
 import { threadLastOutputAt, type Thread } from "../domain/thread.js";
 import { originLabel } from "../domain/message-origin.js";
@@ -213,7 +213,7 @@ function roster(state: WorkspaceState, lead: Thread): string[] {
     const said = lastWord(state, member);
     const activity = threadActivity(said);
     return { ...coordinatedThreadStatus(member.thread, activity, lead), member, busy: activity.working.has(member.thread.id), stands: rosterStatus(said, member.thread.id) };
-  });
+  }).filter(({ thread, status }) => !isBygone(lead, thread, status));
   const done = standing.filter(({ status }) => GROUP_OF[status] === "done");
   const recent = new Set(done.map(({ thread }) => thread).sort((left, right) => threadLastOutputAt(right) - threadLastOutputAt(left)).slice(0, ROSTER_DONE));
   const lines = standing.flatMap(({ thread, status, summary, member, busy, stands }) => {
@@ -340,11 +340,13 @@ function clipped(text: string, max: number) {
 /**
  * The message that wakes a coordinator with its threads' news, as the user sees it and as the agent
  * reads it. Once none of its threads is working, its reply is the answer the user reads, unless what
- * a thread `needs` of it comes first.
+ * a thread `needs` of it comes first. Home tells the user of each thread `asItComes`.
  */
-export function coordinationUpdate(notes: CoordinationNote[], stillWorking: number, waiting: string | null, needs: readonly ScreenedNeed[] = []): { text: string; prompt: string } {
+export function coordinationUpdate(notes: CoordinationNote[], stillWorking: number, waiting: string | null, needs: readonly ScreenedNeed[] = [], asItComes = false): { text: string; prompt: string } {
   const text = notes.map((note) => note.text).join("\n");
-  const reply = stillWorking
+  const reply = asItComes
+    ? `${needs.length ? "If that sets a thread to work again, say so in a line. Otherwise tell" : "Tell"} the user what each thread above delivered, or what it needs.${stillWorking ? " Your other threads are still working, so leave them out." : ""}`
+    : stillWorking
     ? `${stillWorking === 1 ? "One other thread is" : `${stillWorking} other threads are`} still working, so tell the user only what cannot wait for ${stillWorking === 1 ? "it" : "them"}, in a line or two.`
     : `${needs.length ? "If that sets a thread to work again, say so in a line. Otherwise" : "None of your threads is working now, so"} give the user one answer that brings together everything they delivered, what is left, and anything waiting on them.`;
   /** What waits on the user, as their Needs you holds it. */
