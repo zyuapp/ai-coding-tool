@@ -29,6 +29,16 @@ async function refreshEnvironment(first: EnvironmentRefreshEffect, host: EffectH
   }
 }
 
+/** One folder looked for on disk, without the Git scan of every other checkout. */
+async function readWorktree(root: string, { dispatch, desktop }: EffectHost) {
+  try {
+    const found = await desktop.listManagedWorktrees(root);
+    await dispatch({ type: "worktree.read", root, worktree: found.find((item) => item.root === root) ?? null });
+  } catch (error) {
+    await dispatch({ type: "worktrees.failed", message: errorMessage(error) });
+  }
+}
+
 /** The project's folder, its checkouts, and what Git says about them. */
 export const projectEffects = {
   "add-project": async (effect, { dispatch, desktop }) => {
@@ -109,11 +119,14 @@ export const projectEffects = {
 
   "list-worktrees": async (_effect, { dispatch, desktop }) => {
     try {
-      await dispatch({ type: "worktrees.loaded", worktrees: await desktop.listManagedWorktrees() });
+      const since = Date.now();
+      await dispatch({ type: "worktrees.loaded", worktrees: await desktop.listManagedWorktrees(), since });
     } catch (error) {
       await dispatch({ type: "worktrees.failed", message: errorMessage(error) });
     }
   },
+
+  "read-worktree": (effect, host) => readWorktree(effect.root, host),
 
   "reveal-worktree": async (effect, { dispatch, desktop }) => {
     try {
@@ -123,7 +136,8 @@ export const projectEffects = {
     }
   },
 
-  "delete-worktree": async (effect, { dispatch, desktop }) => {
+  "delete-worktree": async (effect, host) => {
+    const { dispatch, desktop } = host;
     try {
       const snapshot = await desktop.releaseWorktree({
         worktreeId: effect.worktreeId,
@@ -136,6 +150,8 @@ export const projectEffects = {
       await dispatch({ type: "worktree.deleted", worktreeId: effect.worktreeId, root: effect.root, snapshot, missingOnly: effect.missingOnly });
     } catch (error) {
       await dispatch({ type: "worktrees.failed", root: effect.root, message: errorMessage(error) });
+      /** A folder that turned out to be there goes back on the list, so asking again deletes it. */
+      if (effect.missingOnly) await readWorktree(effect.root, host);
     }
   },
 

@@ -31,3 +31,13 @@ test("creation failure reports the thread so the reducer can retain its source c
   });
   assert.deepEqual(events, [{ type: "worktree.failed", taskId: "thread", message: "Could not create the worktree: No disk space" }]);
 });
+
+test("a folder refused as missing is read again, so the next delete sees it", async () => {
+  const events: WorkspaceInput[] = [];
+  const found = { id: "wt1", root: "/worktrees/repo-wt1", repository: "/repo", branch: null, status: { changedFiles: 0, comparison: null } };
+  const desktop = { releaseWorktree: async () => { throw new Error("Still there"); }, listManagedWorktrees: async (root?: string) => root === found.root ? [found] : [] } as unknown as RuntimeDesktop;
+  await projectEffects["delete-worktree"]({ type: "delete-worktree", worktreeId: found.id, root: found.root, title: "wt1", missingOnly: true }, {
+    desktop, storage: { getItem: () => null, setItem() {} }, dispatch: async (input) => { events.push(input); }, environmentRefreshes: { current: new Map() }, scheduleSnoozeExpiry() {}, scheduleLimitReset() {}, scheduleIdleCompaction() {}, scheduleCoordinationWake() {}, scheduleToastDismissal() {},
+  });
+  assert.deepEqual(events, [{ type: "worktrees.failed", root: found.root, message: "Still there" }, { type: "worktree.read", root: found.root, worktree: found }]);
+});

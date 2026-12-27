@@ -31,7 +31,7 @@ export function initialWorktreesState(): WorktreesState {
   return {
     worktrees: [],
     managedWorktrees: null,
-    worktreeSettings: { project: null, confirming: null, missingOpen: null, expandedThreads: [], confirmingSafe: false, bulk: null },
+    worktreeSettings: { project: null, confirming: null, checking: null, missingOpen: null, expandedThreads: [], confirmingSafe: false, bulk: null },
     worktreeMenuSearch: { threads: "", destinations: "" },
     worktreeManagementLoading: false,
     worktreeManagementError: null,

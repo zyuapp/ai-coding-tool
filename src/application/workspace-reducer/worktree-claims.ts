@@ -7,6 +7,7 @@ import { checkoutGoneIn, type ThreadsEdit } from "./thread-edits.js";
 import { draftCheckoutGoneIn, navigationOf } from "./thread-select.js";
 import type { WorktreesState } from "../state/worktrees.js";
 import { withoutMatching, withoutThreadKeys } from "../removals.js";
+import { unreadWorktree } from "../worktree-settings.js";
 import { worktreeClaimants, worktreeFor } from "../thread-location.js";
 import type { WorkspaceState } from "../workspace-state.js";
 import type { ConversationMessage } from "../../domain/conversation.js";
@@ -57,7 +58,7 @@ export function managementShownIn(edit: WorktreesEdit, open: boolean, onPage: bo
   return new WorktreesChange({
     ...view,
     worktreeManagementLoading: view.worktreeManagementLoading || (open && onPage),
-    worktreeSettings: open ? view.worktreeSettings : { project: null, confirming: null, missingOpen: null, expandedThreads: [], confirmingSafe: false, bulk: view.worktreeSettings.bulk },
+    worktreeSettings: open ? view.worktreeSettings : { project: null, confirming: null, checking: null, missingOpen: null, expandedThreads: [], confirmingSafe: false, bulk: view.worktreeSettings.bulk },
   });
 }
 
@@ -136,15 +137,19 @@ export function releaseWorktrees(state: WorkspaceState, leaving: Thread[]): Extr
   });
 }
 
-/** Records a checkout a run just made, and marks the one the run happens in as touched. */
-export function withUsedWorktree(state: WorkspaceState, created: Worktree | undefined, worktreeId: string | undefined): WorkspaceState {
-  return afterward(state, { edits: [usedWorktreeIn(worktreesOf(state), created, worktreeId)] });
+/** A checkout just made, recorded and put on the list already read, which would otherwise call its folder missing. */
+export function withMadeWorktree(state: WorkspaceState, worktree: Worktree): Pick<WorktreesState, "worktrees" | "managedWorktrees"> {
+  const { managedWorktrees } = state;
+  const listed = !managedWorktrees || managedWorktrees.some((item) => item.root === worktree.root);
+  return {
+    worktrees: [...state.worktrees, worktree],
+    managedWorktrees: listed ? managedWorktrees : [...managedWorktrees, unreadWorktree(worktree, state.projects.find((project) => project.id === worktree.projectId))],
+  };
 }
 
-/** {@link withUsedWorktree}, on the checkouts an input is changing. */
-function usedWorktreeIn(edit: WorktreesEdit, created: Worktree | undefined, worktreeId: string | undefined): WorktreesEdit {
-  if (!worktreeId) return edit;
-  const { worktrees } = edit.view;
-  const known = created && !worktrees.some((item) => item.id === created.id) ? [...worktrees, created] : worktrees;
-  return new WorktreesChange({ ...edit.view, worktrees: known.map((item) => item.id === worktreeId ? { ...item, lastUsedAt: now() } : item) });
+/** Records a checkout a run just made, and marks the one the run happens in as touched. */
+export function withUsedWorktree(state: WorkspaceState, created: Worktree | undefined, worktreeId: string | undefined): WorkspaceState {
+  if (!worktreeId) return state;
+  const known = created && !state.worktrees.some((item) => item.id === created.id) ? { ...state, ...withMadeWorktree(state, created) } : state;
+  return { ...known, worktrees: known.worktrees.map((item) => item.id === worktreeId ? { ...item, lastUsedAt: now() } : item) };
 }

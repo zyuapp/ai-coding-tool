@@ -120,6 +120,9 @@ test("Forget explains thread retention and dispatches a missing-only removal", a
   try {
     await view.send({ type: "worktree.filter-project", project: "other" });
     await click("Forget…");
+    const reading = view.effects.find((effect) => effect.type === "read-worktree");
+    assert.ok(reading);
+    await view.send({ type: "worktree.read", root: reading.root, worktree: null });
     assert.match(query(document, '[role="dialog"]').textContent, /Thread history stays/);
     await click("Forget folder");
     const deletion = view.effects.find((effect) => effect.type === "delete-worktree");

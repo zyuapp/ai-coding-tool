@@ -1,10 +1,12 @@
-import type { ManagedWorktree } from "../domain/worktree.js";
-import { projectName } from "../domain/project.js";
+import type { ManagedWorktree, Worktree } from "../domain/worktree.js";
+import { projectName, type Project } from "../domain/project.js";
 import type { WorkspaceState } from "./workspace-state.js";
 
 export type WorktreeSettingsState = {
   project: string | null;
   confirming: string | null;
+  /** A folder that looks missing, looked for on disk before its confirmation opens. */
+  checking: string | null;
   missingOpen: boolean | null;
   expandedThreads: string[];
   confirmingSafe: boolean;
@@ -47,6 +49,11 @@ function safeToDelete(worktree: Omit<WorktreeSettingsView, "safe">): boolean {
   return worktree.available && Boolean(worktree.repository) && changedFiles === 0 && comparison?.ahead === 0 && !worktree.busy && !worktree.deleting;
 }
 
+/** A recorded checkout as the list holds it before Git has been asked about it. */
+export function unreadWorktree(worktree: Worktree, project: Project | undefined): ManagedWorktree {
+  return { id: worktree.id, root: worktree.root, repository: project?.root ?? null, branch: null, status: { changedFiles: null, comparison: null } };
+}
+
 export function worktreeSettingsViews(state: WorkspaceState, busy: Set<string>): WorktreeSettingsView[] | null {
   if (state.managedWorktrees === null) return null;
   const onDisk = new Map(state.managedWorktrees.map((worktree) => [worktree.root, worktree]));
@@ -63,13 +70,7 @@ export function worktreeSettingsViews(state: WorkspaceState, busy: Set<string>):
   }
   const directories = [
     ...state.managedWorktrees,
-    ...state.worktrees.flatMap((worktree): ManagedWorktree[] => onDisk.has(worktree.root) ? [] : [{
-      id: worktree.id,
-      root: worktree.root,
-      repository: projectsById.get(worktree.projectId)?.root ?? null,
-      branch: null,
-      status: { changedFiles: null, comparison: null },
-    }]),
+    ...state.worktrees.flatMap((worktree) => onDisk.has(worktree.root) ? [] : [unreadWorktree(worktree, projectsById.get(worktree.projectId))]),
   ];
   const deleting = new Set(state.deletingWorktrees);
   const releasing = new Set(state.releasingWorktrees);

@@ -489,7 +489,7 @@ test("forgetting refuses a folder that exists and only drops registration after 
   const worktrees = await service();
   const worktree = await worktrees.create({ projectRoot: root, carryChanges: false });
   const request = { worktreeId: worktree.id, root: worktree.root, taskId: null, title: "Missing folder", release: "deleted" as const, missingOnly: true };
-  await assert.rejects(worktrees.release(request), /folder exists again/);
+  await assert.rejects(worktrees.release(request), /folder still exists/);
   assert.equal(await readFile(path.join(worktree.root, "tracked.txt"), "utf8"), "one\n");
   assert.equal(worktrees.testRegistry.records.has(worktree.root), true);
   await rm(worktree.root, { recursive: true });

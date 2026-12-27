@@ -15,15 +15,16 @@ export function reduceWorktreeSettings(state: WorkspaceState, input: Input): Sli
   const settings = state.worktreeSettings;
   switch (input.type) {
     case "worktree.filter-project":
-      return { patch: { worktreeSettings: { ...settings, project: input.project, confirming: null, confirmingSafe: false } } };
+      return { patch: { worktreeSettings: { ...settings, project: input.project, confirming: null, checking: null, confirmingSafe: false } } };
     case "worktree.confirm-delete-safe":
-      return { patch: { worktreeSettings: { ...settings, confirming: null, confirmingSafe: input.open } } };
+      return { patch: { worktreeSettings: { ...settings, confirming: null, checking: null, confirmingSafe: input.open } } };
     case "worktree.confirm-delete": {
-      if (input.root === null) return { patch: { worktreeSettings: { ...settings, confirming: null } } };
+      if (input.root === null) return { patch: { worktreeSettings: { ...settings, confirming: null, checking: null } } };
       const worktree = worktreeSettingsViews(state, threadActivity(state).working)?.find((item) => item.root === input.root);
       if (worktree) {
         if (worktree.busy || worktree.deleting) return {};
-        return { patch: { worktreeSettings: { ...settings, confirming: input.root } } };
+        if (worktree.available) return { patch: { worktreeSettings: { ...settings, confirming: input.root, checking: null } } };
+        return { patch: { worktreeSettings: { ...settings, confirming: null, checking: input.root } }, effects: [{ type: "read-worktree", root: input.root }] };
       }
       /** A paired computer's checkout is judged by its list, which the confirmation is drawn from. */
       if (activeComputer(state)) return { patch: { worktreeSettings: { ...settings, confirming: input.root } } };
@@ -32,7 +33,7 @@ export function reduceWorktreeSettings(state: WorkspaceState, input: Input): Sli
       const busy = threadActivity(state).working;
       if (worktreeClaimants(state, recorded.id).some((thread) => busy.has(thread.id))) return {};
       return {
-        patch: { worktreeSettings: { ...settings, confirming: input.root }, worktreeManagementLoading: true, worktreeManagementError: null },
+        patch: { worktreeSettings: { ...settings, confirming: input.root, checking: null }, worktreeManagementLoading: true, worktreeManagementError: null },
         effects: state.worktreeManagementLoading ? [] : [{ type: "list-worktrees" }],
       };
     }

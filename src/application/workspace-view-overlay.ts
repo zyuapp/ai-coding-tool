@@ -71,8 +71,8 @@ export function overlaidView(state: WorkspaceState, own: OwnWorkspaceView, remot
     /** So do simulators: this Mac cannot stream or tap a device the other computer runs. */
     simulator: REMOTE_SIMULATORS,
     simulatorId: null,
-    /** A delete confirmed here may name the other computer's checkout, which only its list has. */
-    worktreeDeleteConfirmation: own.worktreeDeleteConfirmation ?? shown.managedWorktrees?.find((item) => item.root === state.worktreeSettings.confirming && !item.deleting) ?? null,
+    /** A delete confirmed here may name the other computer's checkout, which only its list has. One that looks missing waits for that list to be read again. */
+    worktreeDeleteConfirmation: own.worktreeDeleteConfirmation ?? shown.managedWorktrees?.find((item) => item.root === state.worktreeSettings.confirming && !item.deleting && (item.available || !remote.worktreeManagementLoading)) ?? null,
     /** That computer's engines are upgraded from its row on the Computers page, not this one's Engines page. */
     engineSettingsPage: REMOTE_ENGINE_SETTINGS,
     actionError: state.actionError ?? shown.actionError,

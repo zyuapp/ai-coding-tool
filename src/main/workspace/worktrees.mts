@@ -152,7 +152,7 @@ export class WorktreeService {
         if (error.code === "ENOENT") return false;
         throw error;
       });
-      if (exists) throw new Error("This folder exists again. Refresh the worktree list before deleting it.");
+      if (exists) throw new Error("This folder still exists, so nothing was deleted. Try deleting it again.");
       await this.workspaces.forgetWorktree(await canonicalPath(request.root));
       return { commit: null, shortCommit: null, ref: null };
     }

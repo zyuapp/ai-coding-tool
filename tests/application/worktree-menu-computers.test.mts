@@ -90,6 +90,8 @@ test("confirming a paired computer's delete asks it for its worktree list when i
   assert.deepEqual(effectOf(asked, "computer.forward"), { type: "computer.forward", id: "linux", inputs: [{ type: "worktree.refresh" }] });
   assert.equal(asked.state.worktreeSettings.confirming, first.root);
   assert.equal(deriveView(asked.state).worktreeDeleteConfirmation, null);
+  const reading = { ...asked.state, computers: { ...asked.state.computers, paired: [linux({ managedWorktrees: [], worktreeManagementLoading: true })] } };
+  assert.equal(deriveView(reading).worktreeDeleteConfirmation, null, "a folder is not called missing while that computer is still looking");
   const listed = { ...asked.state, computers: { ...asked.state.computers, paired: [linux()] } };
   assert.equal(deriveView(listed).worktreeDeleteConfirmation?.root, first.root);
   assert.deepEqual(routeInput(showing(linux()), { type: "worktree.confirm-delete", root: first.root }), { kind: "local" }, "a computer already listing it is not asked again");

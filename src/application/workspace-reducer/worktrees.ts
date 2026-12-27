@@ -7,13 +7,13 @@ import { SWITCH_PROJECT_ERROR, SWITCH_RUNNING_ERROR, WORKTREE_CREATING_ERROR, WO
 import { drained } from "./run-queue.js";
 import { afterward, andThen, applied, inTurn, type SliceTransition, type Step } from "./slice.js";
 import { followUps, now, targetId } from "./shared.js";
-import { createdIn, creatingWorktree, moveDismissedIn, releaseWorktrees, releasingIn, withoutCreatingWorktree, withoutReleasingWorktree, worktreeDropped, worktreesOf } from "./worktree-claims.js";
+import { createdIn, creatingWorktree, moveDismissedIn, releaseWorktrees, releasingIn, withMadeWorktree, withoutCreatingWorktree, withoutReleasingWorktree, worktreeDropped, worktreesOf } from "./worktree-claims.js";
 import { dismissedIn, enteredCheckoutIn, leftCheckoutIn, threadsOf } from "./thread-edits.js";
 import { draftBranchIn, draftCheckoutIn, navigationOf } from "./thread-select.js";
 import type { WorkspaceEffect, WorkspaceInput } from "./types.js";
 import { runsInWorkspace } from "../run-record.js";
 import { isWorking, threadActivity } from "../thread-activity.js";
-import { worktreeSettingsViews } from "../worktree-settings.js";
+import { unreadWorktree, worktreeSettingsViews } from "../worktree-settings.js";
 import { leavingThreadIds, projectFor, threadWorkspaceId, worktreeById, worktreeClaimants, worktreeFor } from "../thread-location.js";
 import type { WorkspaceState } from "../workspace-state.js";
 import { withoutWorktreeRoot, type WorktreesState } from "../state/worktrees.js";
@@ -31,7 +31,7 @@ type WorktreeInput = Extract<WorkspaceInput, { type: (typeof WORKTREE_INPUTS)[nu
 /** The checkouts Settings lists and manages, which change only the worktrees' own state. */
 export const WORKTREE_MANAGEMENT_INPUTS = [
   "worktree.filter-project", "worktree.confirm-delete", "worktree.confirm-delete-safe", "worktree.delete-safe", "worktree.set-missing-open", "worktree.set-threads-open",
-  "worktree.refresh", "worktree.reveal", "worktree.delete", "worktree.failed", "worktrees.loaded", "worktrees.failed", "worktree.release-failed"
+  "worktree.refresh", "worktree.reveal", "worktree.delete", "worktree.failed", "worktrees.loaded", "worktree.read", "worktrees.failed", "worktree.release-failed"
 ] as const;
 type ManagementInput = Extract<WorkspaceInput, { type: (typeof WORKTREE_MANAGEMENT_INPUTS)[number] }>;
 
@@ -40,7 +40,10 @@ type Own = WorktreesState;
 export type WorktreeEvent =
   | { type: "worktree.created"; taskId: string; worktree: CreatedWorktree; move?: boolean; projectId?: string; then?: string }
   | { type: "worktree.failed"; taskId: string; message: string }
-  | { type: "worktrees.loaded"; worktrees: ManagedWorktree[] }
+  /** `since` is when the read began: a checkout made after it may not be on it. */
+  | { type: "worktrees.loaded"; worktrees: ManagedWorktree[]; since?: number }
+  /** One folder as the disk has it, or null when it is gone. */
+  | { type: "worktree.read"; root: string; worktree: ManagedWorktree | null }
   | { type: "worktrees.failed"; message: string; root?: string }
   | { type: "worktree.released"; taskId: string; snapshot: WorktreeSnapshotResult }
   | { type: "worktree.release-failed"; taskId: string; message: string }
@@ -52,6 +55,7 @@ export type WorktreeEffect =
   | { type: "create-worktree"; taskId: string; projectRoot: string; move?: boolean; name?: string; projectId?: string; then?: string }
   | { type: "release-worktree"; taskId: string; worktreeId: string; root: string; title: string }
   | { type: "list-worktrees" }
+  | { type: "read-worktree"; root: string }
   | { type: "reveal-worktree"; root: string }
   | { type: "delete-worktree"; worktreeId: string; root: string; title: string; missingOnly?: boolean }
   /** Moves a checkout onto a branch, making it at that checkout's HEAD first when `create`. */
@@ -104,7 +108,7 @@ export function reduceWorktrees(state: WorkspaceState, input: WorktreeInput): Wo
       const worktree: Worktree = { ...input.worktree, projectId: input.projectId ?? thread.projectId };
       if (input.move) {
         if (!state.creatingWorktrees.includes(thread.id)) return changed(cleared);
-        const patch = { ...cleared, worktrees: [...state.worktrees, worktree], managedWorktrees: null, worktreeManagementLoading: true };
+        const patch = { ...cleared, ...withMadeWorktree(state, worktree), worktreeManagementLoading: true };
         const listing: WorkspaceEffect = { type: "list-worktrees" };
         if (thread.projectId !== worktree.projectId) return { patch, effects: [listing] };
         /** What the thread said it goes on with, then what was queued behind the run that asked to move, starts here. */
@@ -115,7 +119,7 @@ export function reduceWorktrees(state: WorkspaceState, input: WorktreeInput): Wo
         ]) };
       }
       const note = createConversationMessage("system", `Moved into a worktree at ${worktree.root}`, `Detached at ${worktree.baseCommit.slice(0, 7)}`);
-      const patch = { ...cleared, worktrees: [...state.worktrees, worktree] };
+      const patch = { ...cleared, ...withMadeWorktree(state, worktree) };
       return { patch, ...andThen(afterward(state, { patch }), { edits: [enteredCheckoutIn(threadsOf(state), input.taskId, worktree.id, note, now())] }, (next) => diffReread(next, input.taskId)) };
     }
 
@@ -205,7 +209,7 @@ export function reduceWorktreeManagement(state: WorkspaceState, input: Managemen
     case "worktree.refresh":
       if (state.worktreeManagementLoading) return {};
       return {
-        patch: { worktreeManagementLoading: true, worktreeSettings: { ...state.worktreeSettings, confirming: null, confirmingSafe: false }, worktreeManagementError: null, worktreeManagementNotice: null },
+        patch: { worktreeManagementLoading: true, worktreeSettings: { ...state.worktreeSettings, confirming: null, checking: null, confirmingSafe: false }, worktreeManagementError: null, worktreeManagementNotice: null },
         effects: [{ type: "list-worktrees" }],
       };
 
@@ -230,7 +234,23 @@ export function reduceWorktreeManagement(state: WorkspaceState, input: Managemen
     case "worktree.release-failed":
       return { patch: { releasingWorktrees: withoutReleasingWorktree(state, [input.taskId]).releasingWorktrees }, refusal: input.message };
 
-    case "worktrees.loaded": return { patch: { managedWorktrees: input.worktrees, worktreeManagementLoading: false, worktreeManagementError: null } };
+    case "worktrees.loaded": {
+      const { since = Infinity } = input;
+      const listed = new Set(input.worktrees.map((item) => item.root));
+      const madeSince = state.worktrees.filter((item) => item.createdAt >= since && !listed.has(item.root));
+      const managedWorktrees = [...input.worktrees, ...madeSince.map((item) => unreadWorktree(item, state.projects.find((project) => project.id === item.projectId)))];
+      return { patch: { managedWorktrees, worktreeManagementLoading: false, worktreeManagementError: null } };
+    }
+
+    case "worktree.read": {
+      const { worktree, root } = input;
+      const others = state.managedWorktrees?.filter((item) => item.root !== root);
+      const settings = state.worktreeSettings;
+      return { patch: {
+        managedWorktrees: others ? worktree ? [...others, worktree] : others : null,
+        ...(settings.checking === root ? { worktreeSettings: { ...settings, checking: null, confirming: root } } : {}),
+      } };
+    }
 
     /** A failed delete leaves the checkout on the list, so only its wait and the error change. */
     case "worktrees.failed": return {
