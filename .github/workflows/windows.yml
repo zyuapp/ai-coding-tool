@@ -47,6 +47,18 @@ jobs:
       - name: Use the app
         if: ${{ !cancelled() }}
         run: node --experimental-strip-types scripts/check-package.mts "$LOCALAPPDATA/Programs/ai-coding-tool/AI Coding Tool.exe" pictures
+      # An error box never reaches the app's own pictures, so a failed run keeps one of the whole screen.
+      - name: Picture the desktop
+        if: failure()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force pictures | Out-Null
+          $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD/pictures/desktop.png")
+          Get-Process | Where-Object MainWindowTitle | Select-Object Name, MainWindowTitle | Format-Table -AutoSize
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
