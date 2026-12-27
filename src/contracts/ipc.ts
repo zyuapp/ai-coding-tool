@@ -40,7 +40,7 @@ import type { UpdatePort } from "./update-port.js";
 import type { WindowPort } from "./window-port.js";
 export type { TerminalDataEvent, TerminalReadOptions, TerminalScreenSnapshot, TerminalText } from "./terminal.js";
 export type { LoadedTaskStore, PersistedSubagent, PersistedTask, TaskStoreDelta } from "./task-store.js";
-export type { ComputerUsePermission, ComputerUsePermissions, ComputerUseRunConfig } from "../domain/computer-use.js";
+export type { ComputerUsePermission, ComputerUsePermissions, ComputerUseRunConfig, ComputerUseRuntime } from "../domain/computer-use.js";
 
 /** What the window needs of a theme: the ground its frame is drawn on, and the colour it paints bare. */
 export type WindowTheme = {

@@ -17,9 +17,9 @@ type ComputerUseSettingsProps = {
 };
 
 export function ComputerUseSettings({ computerUse, onSetComputerUse, access: { permissions, busy, error, restartRequired }, onEnable, onRestart }: ComputerUseSettingsProps) {
-  const linux = permissions?.linuxRuntime;
+  const runtime = permissions?.runtime;
   const askPermissions = platformCapabilities().computerUsePermissions;
-  const ready = linux ? linux.status !== "unavailable" : Boolean(permissions?.accessibility && permissions.screenRecording);
+  const ready = runtime ? runtime.status !== "unavailable" : Boolean(permissions?.accessibility && permissions.screenRecording);
   const failure = error && <p className="settings-error" role="alert">{error}</p>;
   return (
     <SettingsPage title="Computer use" description="Let AI Coding Tool see and control other applications when you ask it to.">
@@ -28,15 +28,12 @@ export function ComputerUseSettings({ computerUse, onSetComputerUse, access: { p
           ? "The agent can see and operate other applications. Off leaves it no way to reach them, whatever the permissions below say."
           : "The agent can see and operate other applications. Off leaves it no way to reach them, whatever the platform setup below says."} />
 
-      {!permissions && !askPermissions ? (
-      <SettingsSection title="Platform setup" description="Checking what this computer can use…" aria-live="polite" badge={<span className="neutral">Checking…</span>}>
+      {!askPermissions ? (
+      <SettingsSection title="Platform setup" description={runtime?.message ?? "Checking what this computer can use…"} aria-live="polite"
+        badge={<span className={!runtime ? "neutral" : ready ? "ready" : ""}>{!runtime ? "Checking…" : runtime.status === "available" ? "Ready" : runtime.status === "limited" ? "Compositor-dependent" : "Unavailable"}</span>}>
         {failure}
       </SettingsSection>
-      ) : linux ? (
-      <SettingsSection title="Linux runtime" description={linux.message} aria-live="polite" badge={<span className={ready ? "ready" : ""}>{linux.status === "available" ? "Ready" : linux.status === "limited" ? "Compositor-dependent" : "Unavailable"}</span>}>
-        {failure}
-      </SettingsSection>
-      ) : askPermissions ? (
+      ) : (
       <SettingsSection title="Permissions" description="AI Coding Tool needs both macOS permissions to operate other apps." aria-live="polite" badge={<span className={ready ? "ready" : ""}>{ready ? "Setup complete" : "Setup required"}</span>}>
         <SettingRow id="computer-use.accessibility" status={Boolean(permissions?.accessibility)} description="Allows AI Coding Tool to click, type, and navigate apps.">
           {permissions?.accessibility ? <em className="granted">Done</em> : !permissions && <em>Checking…</em>}
@@ -50,10 +47,6 @@ export function ComputerUseSettings({ computerUse, onSetComputerUse, access: { p
 
         {failure}
         {restartRequired && <div className="settings-restart"><p>Restart AI Coding Tool to finish enabling computer use.</p><Button onClick={onRestart}>Restart AI Coding Tool</Button></div>}
-      </SettingsSection>
-      ) : (
-      <SettingsSection title="Platform setup" description="Computer use is not available on this platform." aria-live="polite" badge={<span className="neutral">Unavailable</span>}>
-        {failure}
       </SettingsSection>
       )}
 

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { EmbeddedCuaDriverHost, EmbeddedDriverConnection } from "@trycua/cua-driver" with { "resolution-mode": "import" };
-import type { ComputerUsePermission, ComputerUsePermissions, ComputerUseRunConfig } from "../contracts/ipc.js";
+import type { ComputerUsePermission, ComputerUsePermissions, ComputerUseRunConfig, ComputerUseRuntime } from "../contracts/ipc.js";
 import { computerUseCapability } from "./platform-capabilities.js";
 
 const bundleId = "com.zyuapp.aicodingtool";
@@ -42,53 +42,40 @@ async function probeScreenRecordingRegistration() {
 }
 
 function binaryPath() {
+  const file = process.platform === "win32" ? "cua-driver.exe" : "cua-driver";
   return app.isPackaged
-    ? path.join(process.resourcesPath, "cua-driver")
-    : path.join(app.getAppPath(), "vendor", "cua-driver", "cua-driver");
+    ? path.join(process.resourcesPath, file)
+    : path.join(app.getAppPath(), "vendor", "cua-driver", file);
+}
+
+/** What each desktop allows, and how a driver that fails to start on it is reported. */
+const DESKTOPS = {
+  x11: { session: "this X11 session", status: "available", message: "Computer use is ready for this X11 session." },
+  xwayland: { session: "this Wayland/XWayland session", status: "limited", message: "X11 and XWayland apps are available. Native Wayland apps depend on the compositor and may not be reachable." },
+  wayland: { session: "this Wayland compositor", status: "limited", message: "Native Wayland support is enabled, but its capabilities depend on the active compositor." },
+  windows: { session: "this Windows session", status: "available", message: "Computer use is ready. Apps that run as administrator may not respond to it." },
+} as const;
+
+function computerUseRuntime(): ComputerUseRuntime {
+  const capability = computerUseCapability();
+  if (capability.status === "unsupported") return { status: "unavailable", message: capability.message };
+  if (!existsSync(binaryPath())) return { status: "unavailable", message: "The bundled CUA Driver executable is missing." };
+  const { status, message } = DESKTOPS[capability.display as keyof typeof DESKTOPS];
+  return { status, message };
 }
 
 export async function computerUsePermissions(): Promise<ComputerUsePermissions> {
-  if (process.platform === "linux") {
-    const capability = computerUseCapability();
-    if (capability.status === "unsupported") {
-      return {
-        accessibility: false,
-        screenRecording: false,
-        linuxRuntime: {
-          status: "unavailable",
-          display: capability.display ?? "none",
-          message: capability.message,
-        },
-      };
-    }
-    const display = capability.display === "macos" ? "none" : capability.display;
-    if (!existsSync(binaryPath())) {
-      return {
-        accessibility: false,
-        screenRecording: false,
-        linuxRuntime: { status: "unavailable", display, message: "The bundled CUA Driver executable is missing." },
-      };
-    }
-    const limited = display === "xwayland" || display === "wayland";
-    const message = display === "x11"
-      ? "Computer use is ready for this X11 session."
-      : display === "xwayland"
-        ? "X11 and XWayland apps are available. Native Wayland apps depend on the compositor and may not be reachable."
-        : "Native Wayland support is enabled, but its capabilities depend on the active compositor.";
-    return {
-      accessibility: true,
-      screenRecording: true,
-      linuxRuntime: { status: limited ? "limited" : "available", display, message },
-    };
+  if (process.platform !== "darwin") {
+    const runtime = computerUseRuntime();
+    const ready = runtime.status !== "unavailable";
+    return { accessibility: ready, screenRecording: ready, runtime };
   }
-  if (process.platform !== "darwin") return { accessibility: false, screenRecording: false };
   const { currentMacOsPermissionStatus } = await cuaDriver();
   return currentMacOsPermissionStatus();
 }
 
 export async function requestComputerUsePermission(permission: ComputerUsePermission): Promise<ComputerUsePermissions> {
-  if (process.platform === "linux") return computerUsePermissions();
-  if (process.platform !== "darwin") return { accessibility: false, screenRecording: false };
+  if (process.platform !== "darwin") return computerUsePermissions();
   if (permission === "accessibility") {
     if (!systemPreferences.isTrustedAccessibilityClient(true)) await shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
     return computerUsePermissions();
@@ -131,12 +118,9 @@ export async function computerUseForRun(): Promise<ComputerUseRunConfig> {
     }
     return mcpConfig(host.connection() ?? await host.start());
   } catch (cause) {
-    if (process.platform !== "linux") throw cause;
+    if (process.platform === "darwin") throw cause;
     const detail = cause instanceof Error ? cause.message : String(cause);
-    const session = capability.display === "wayland"
-      ? "this Wayland compositor"
-      : capability.display === "xwayland" ? "this Wayland/XWayland session" : "this X11 session";
-    return { status: "unavailable", message: `CUA Driver could not start in ${session}: ${detail}` };
+    return { status: "unavailable", message: `CUA Driver could not start in ${DESKTOPS[capability.display as keyof typeof DESKTOPS].session}: ${detail}` };
   }
 }
 

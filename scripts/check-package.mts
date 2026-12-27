@@ -1,7 +1,8 @@
 /**
  * Starts a packaged app on an empty profile and uses it the way a person first would: adds a project,
- * works in a terminal, reads a change, and sends a first message from a new worktree. Pictures of each
- * step go in the output folder. Nothing it does reaches the profile of an app already installed.
+ * works in a terminal, reads a change, sends a first message from a new worktree, and has computer use
+ * fill in another app. Pictures of each step go in the output folder. Nothing it does reaches the
+ * profile of an app already installed.
  *
  *   node --experimental-strip-types scripts/check-package.mts <app executable> <output folder>
  */
@@ -11,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { homedir } from "node:os";
 import path from "node:path";
 import { _electron, type Page } from "playwright-core";
+import { checkComputerUse } from "./check-computer-use.mts";
 
 const [executable, output] = process.argv.slice(2);
 if (!executable || !output) throw new Error("Name the app's executable and a folder for the pictures.");
@@ -140,8 +142,16 @@ try {
       await pages.nth(index).click();
       const name = (await pages.nth(index).innerText()).trim();
       await picture(page, `6-settings-${name.toLowerCase().replaceAll(" ", "-")}`);
-      if (name === "Engines") console.log("engines:", (await page.locator("main").last().innerText()).replaceAll("\n", " | "));
+      if (name === "Engines" || name === "Computer use") console.log(`${name}:`, (await page.locator("main").last().innerText()).replaceAll("\n", " | "));
     }
+  });
+  await step("computer use fills in another app", async () => {
+    /** What the app gives a run, asked of the running app itself. */
+    const config = await app.evaluate(async ({ app: running }) => {
+      const load = (process as unknown as { mainModule: NodeJS.Module }).mainModule.require.bind(process.mainModule);
+      return (load(`${running.getAppPath()}/dist/main/main/computer-use-host.js`) as typeof import("../src/main/computer-use-host.ts")).computerUseForRun();
+    });
+    writeFileSync(path.join(output, "7-computer-use.png"), await checkComputerUse(config, root));
   });
 } finally {
   await app.close();

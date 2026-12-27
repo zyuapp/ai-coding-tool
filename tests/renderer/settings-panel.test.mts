@@ -131,9 +131,8 @@ test("Linux computer-use settings show runtime capability without macOS permissi
     computerUsePermissions: async () => ({
       accessibility: true,
       screenRecording: true,
-      linuxRuntime: {
+      runtime: {
         status: "limited",
-        display: "xwayland",
         message: "X11 and XWayland apps are available. Native Wayland apps depend on the compositor and may not be reachable.",
       },
     }),
@@ -141,7 +140,7 @@ test("Linux computer-use settings show runtime capability without macOS permissi
   const view = await mount(React.createElement(App));
   await openSettingsPage(view, "Computer use");
 
-  assert.match(view.container.textContent, /Linux runtime/);
+  assert.match(view.container.textContent, /Platform setup/);
   assert.match(view.container.textContent, /Compositor-dependent/);
   assert.doesNotMatch(view.container.textContent, /Enable Accessibility|Enable Screen Recording|macOS permissions/);
   await view.unmount();

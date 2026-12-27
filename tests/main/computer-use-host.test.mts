@@ -71,7 +71,7 @@ test("Linux computer use needs no macOS permission flow and starts the bundled h
   const ready = {
     accessibility: true,
     screenRecording: true,
-    linuxRuntime: { status: "available", display: "x11", message: "Computer use is ready for this X11 session." },
+    runtime: { status: "available", message: "Computer use is ready for this X11 session." },
   };
   assert.deepEqual(await computerUse.computerUsePermissions(), ready);
   assert.deepEqual(await computerUse.requestComputerUsePermission("accessibility"), ready);

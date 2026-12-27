@@ -25,6 +25,7 @@ const releases = {
     archiveSha256: "52e706ac4cc943f4b9cedd03f4818919c7005c4428d021cb7f343cc7d3ee6453",
     linuxX64ArchiveSha256: "07b49e93c1b05f9f4d60f50ed25e01f0a8ef93ecffb65f255970075c3277afff",
     linuxArm64ArchiveSha256: "70e048c6a0a0c5e07e9f9f04b3f004ade752c41d5a428b51b09603c8c6290281",
+    windowsX64ArchiveSha256: "f40bbc4763a54d5d490e80fd62fd775010c531621efe3be107e04d03a79a17cd",
     ubjsVersion: "0.31.0-3",
     ubjsCommit: "dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449",
     uniffiVersion: "0.31.0",

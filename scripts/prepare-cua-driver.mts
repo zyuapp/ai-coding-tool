@@ -30,18 +30,25 @@ const targets = {
     sdkPackage: "@trycua/cua-driver-linux-arm64-gnu",
     thin: false,
   },
+  "win32-x64": {
+    archiveName: `cua-driver-rs-${version}-windows-x86_64-binary.zip`,
+    archiveHash: CUA_RELEASE.windowsX64ArchiveSha256,
+    archiveEntry: "cua-driver.exe",
+    sdkPackage: "@trycua/cua-driver-win32-x64-msvc",
+    thin: false,
+  },
 } as const;
 
-/** macOS packaging remains Apple Silicon-only; Linux follows the build host's native architecture. */
+/** macOS packaging remains Apple Silicon-only and Windows x64-only; Linux follows the build host's native architecture. */
 const platformTarget = (process.platform === "darwin" ? "darwin-arm64" : `${process.platform}-${process.arch}`) as keyof typeof targets;
 const target = targets[platformTarget];
-/** Computer use ships with supported macOS and Linux builds; other hosts can still run the client. */
+/** Computer use ships with the builds above; other hosts can still run the client. */
 if (!target) process.exit(0);
 
 const { archiveName, archiveHash: expectedArchiveHash, archiveEntry, sdkPackage } = target;
 const marker = `${version}-${platformTarget}-v5`;
 const targetDir = path.resolve("vendor/cua-driver");
-const binaryPath = path.join(targetDir, "cua-driver");
+const binaryPath = path.join(targetDir, path.basename(archiveEntry));
 const markerPath = path.join(targetDir, "version");
 
 async function hash(data: NodeJS.ArrayBufferView) {
@@ -90,7 +97,9 @@ const archive = Buffer.from(await response.arrayBuffer());
 if (await hash(archive) !== expectedArchiveHash) throw new Error("Cua Driver archive checksum mismatch.");
 const archivePath = path.join(targetDir, archiveName);
 await writeFile(archivePath, archive);
-await run("tar", ["-xzf", archivePath, "-C", targetDir, `--strip-components=${archiveEntry.split("/").length - 1}`, archiveEntry]);
+/** Windows has its own tar, which opens zip files; one that Git puts ahead of it does not. */
+const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+await run(tar, ["-xf", archivePath, "-C", targetDir, `--strip-components=${archiveEntry.split("/").length - 1}`, archiveEntry]);
 await rm(archivePath, { force: true });
 if (target.thin) await thin(binaryPath);
 await chmod(binaryPath, 0o755);

@@ -1,7 +1,7 @@
 type LinuxDisplayServer = "x11" | "xwayland" | "wayland" | "none";
 
 type DesktopCapability =
-  | { status: "available"; display: "macos" | LinuxDisplayServer }
+  | { status: "available"; display: "macos" | "windows" | LinuxDisplayServer }
   | { status: "unsupported"; message: string; display?: LinuxDisplayServer };
 
 /** Manual update recovery follows each package shape without blurring the macOS instruction. */
@@ -95,6 +95,7 @@ export function computerUseCapability(
   environment: NodeJS.ProcessEnv = process.env,
 ): DesktopCapability {
   if (platform === "darwin") return { status: "available", display: "macos" };
+  if (platform === "win32") return { status: "available", display: "windows" };
   if (platform !== "linux") return { status: "unsupported", message: `Computer use is not supported on ${platformName(platform)} yet.` };
   const display = linuxDisplayServer(environment);
   if (display === "none") {

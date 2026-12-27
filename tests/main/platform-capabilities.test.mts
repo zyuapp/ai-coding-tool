@@ -19,6 +19,7 @@ test("computer use admits X11 and explicit native Wayland, and explains unavaila
   assert.equal(headless.status, "unsupported");
   if (headless.status === "unsupported") assert.match(headless.message, /DISPLAY.*WAYLAND_DISPLAY/);
   assert.deepEqual(computerUseCapability("darwin", {}), { status: "available", display: "macos" });
+  assert.deepEqual(computerUseCapability("win32", {}), { status: "available", display: "windows" });
 });
 
 test("global capture leaves unimplemented Wayland compositors unavailable", () => {

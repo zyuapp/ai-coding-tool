@@ -13,7 +13,7 @@ export function useComputerUseReads(access: ComputerUseAccessState, read: () => 
   const latest = useRef(read);
   latest.current = read;
   const ask = () => latest.current();
-  const polling = access.permissions?.linuxRuntime === undefined;
+  const polling = access.permissions?.runtime === undefined;
 
   useEffect(() => {
     ask();
