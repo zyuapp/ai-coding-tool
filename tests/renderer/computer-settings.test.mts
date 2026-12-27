@@ -194,3 +194,17 @@ test("Esc on an edited name restores it without also leaving settings", async ()
     await view.unmount();
   }
 });
+
+test("a connected computer offers a new thread there, which one that is away does not", async () => {
+  const started: string[] = [];
+  const link = (id: string, status: "connected" | "offline") => ({ id, name: id, host: id, status, error: null, pairedAt: 1 });
+  const view = await mount(settings({ links: [link("agent-1", "connected"), link("studio", "offline")], onNewThread: (id) => started.push(id) }));
+  try {
+    const buttons = [...view.container.querySelectorAll<HTMLButtonElement>("button")].filter((button) => button.textContent === "New thread");
+    assert.equal(buttons.length, 1);
+    await act(async () => { buttons[0]!.click(); });
+    assert.deepEqual(started, ["agent-1"]);
+  } finally {
+    await view.unmount();
+  }
+});

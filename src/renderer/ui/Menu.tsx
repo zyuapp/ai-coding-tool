@@ -252,6 +252,18 @@ const EDGE = 8;
 /** The gap between a row and a menu hung off it. */
 const ANCHOR_GAP = 4;
 
+/** `--menu-room` for a menu that hangs above its trigger: the height from there to the window's top edge. */
+export function useRoomAbove(menu: RefObject<HTMLElement | null>): CSSProperties | undefined {
+  const [room, setRoom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => { if (menu.current) setRoom(Math.max(0, menu.current.getBoundingClientRect().bottom - EDGE)); };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [menu]);
+  return room === null ? undefined : { "--menu-room": `${room}px` } as CSSProperties;
+}
+
 type MenuAnchorOptions = {
   /** Which of the anchor's edges the menu lines up with. */
   align?: "start" | "end";

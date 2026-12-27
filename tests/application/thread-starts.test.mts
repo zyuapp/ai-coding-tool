@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { BRIEF_REQUIRED, COORDINATOR_WORKTREE_START, newThreadSend, proposalSend, REMOTE_LED_HERE, threadProposal, type NewThreadSend, type NewThreadStart } from "../../src/application/thread-starts.ts";
+import { BRIEF_REQUIRED, COORDINATOR_WORKTREE_START, newThreadSend, NO_PROJECT_LED, proposalSend, REMOTE_LED_HERE, threadProposal, type NewThreadSend, type NewThreadStart } from "../../src/application/thread-starts.ts";
 import { WORKTREE_ELSEWHERE_ERROR, WORKTREE_MISSING_ERROR } from "../../src/application/workspace-reducer/errors.ts";
 import type { PairedComputer } from "../../src/application/state/computers.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
@@ -153,6 +153,7 @@ test("a thread asked for on a paired computer waits in the project there its sta
   assert.deepEqual(threadProposal(state, thread(state, "solo"), { title: "Mine", prompt: "Go" }, 5, linux), { error: "Only a coordinator and the threads under it ask for threads on another computer." });
   const unknown = threadProposal(state, thread(state, "lead"), { title: "GPU", prompt: "Go", brief: BRIEF, project: "nowhere" }, 5, linux);
   assert.ok("error" in unknown && /^On Linux: No project matches "nowhere"/.test(unknown.error));
+  assert.deepEqual(newThreadSend(state, thread(state, "lead"), { type: "task.send", text: "Go", brief: BRIEF }, linux, true), { error: NO_PROJECT_LED }, "the user allows a start there by its project");
 });
 
 test("a thread under a coordinator on another computer starts its threads under that coordinator, here", () => {

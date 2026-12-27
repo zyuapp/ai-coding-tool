@@ -13,7 +13,7 @@ import { settledZen, zenAllowed } from "./workspace-zen.js";
 import { settledUnlisted } from "./project-commands.js";
 import { settledArchivePrompt } from "./workspace-dialogs.js";
 import { rejected, settled } from "./workspace-reducer/shared.js";
-import { computerOfThread, leavesComputer, routeInput, type InputRoute } from "./computers.js";
+import { askedByThread, computerOfThread, leavesComputer, routeInput, type InputRoute } from "./computers.js";
 import { activeComputer, selectedComputer } from "./state/computers.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
 import { clampTitle } from "../domain/thread.js";
@@ -56,9 +56,10 @@ function reduceInput(state: WorkspaceState, input: WorkspaceInput): WorkspaceTra
     }, settled(state));
   }
   const route = routeInput(state, input);
-  if (route.kind === "refuse") return rejected(state, route.message);
-  if (route.kind === "computer" && !route.also) return forwarded(state, route);
-  const carried = route.kind === "computer" ? [forwardEffect(route)] : [];
+  const quiet = route.kind !== "local" && askedByThread(input);
+  if (route.kind === "refuse") return quiet ? settled(state, [], { ok: false, message: route.message }) : rejected(state, route.message);
+  if (route.kind === "computer" && !route.also) return forwarded(state, route, quiet);
+  const carried = route.kind === "computer" ? [forwardEffect(route, quiet)] : [];
   const left = leavingComputer(state, input);
   const applied = reconcileSimulators(left, reconcileAppUpdate(left, reconcileCoordination(left, reconcileIdleCompaction(left, reconcileLimitPauses(left, reconcileSnoozes(left, apply(left, input), input), input), input), input)));
   if (input.type === "preferences.loaded" && applied.state.memoryProtection !== state.memoryProtection) applied.effects.push({ type: "send-run-command", command: { type: "memory-protection", enabled: applied.state.memoryProtection } });
@@ -95,8 +96,8 @@ function confirmFork(state: WorkspaceState, typed: string): WorkspaceTransition 
   return reduce({ ...state, forkName: null }, named);
 }
 
-function forwardEffect(route: Extract<InputRoute, { kind: "computer" }>): WorkspaceEffect {
-  return { type: "computer.forward", id: route.computer.id, inputs: route.inputs, ...(route.draft ? { draft: route.draft } : {}) };
+function forwardEffect(route: Extract<InputRoute, { kind: "computer" }>, quiet: boolean): WorkspaceEffect {
+  return { type: "computer.forward", id: route.computer.id, inputs: route.inputs, ...(route.draft ? { draft: route.draft } : {}), ...(quiet ? { quiet: true as const } : {}) };
 }
 
 /**
@@ -122,7 +123,7 @@ function leftBehind(before: WorkspaceState, after: WorkspaceState): WorkspaceEff
  * A command on its way to the computer holding its thread. Selecting one of that computer's threads
  * puts that computer on screen; a send carries the draft typed here, which stays until it is taken.
  */
-function forwarded(state: WorkspaceState, route: Extract<InputRoute, { kind: "computer" }>): WorkspaceTransition {
+function forwarded(state: WorkspaceState, route: Extract<InputRoute, { kind: "computer" }>, quiet: boolean): WorkspaceTransition {
   let next = state;
   const attachments = route.draft?.attachments;
   if (attachments) {
@@ -131,7 +132,7 @@ function forwarded(state: WorkspaceState, route: Extract<InputRoute, { kind: "co
     next = { ...next, attachmentSends: { ...next.attachmentSends, [attachments.key]: { ...send, busy: true, error: null } } };
   }
   if (route.select) next = { ...next, computers: { ...next.computers, active: route.computer.id, dropped: null }, actionError: null };
-  return { state: next, effects: [...leftBehind(state, next), forwardEffect(route)], result: { ok: true } };
+  return { state: next, effects: [...leftBehind(state, next), forwardEffect(route, quiet)], result: { ok: true } };
 }
 
 /** Which channel a report arrived on: a run's own, or the thread's, which outlives every run. */

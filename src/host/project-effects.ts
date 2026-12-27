@@ -42,11 +42,13 @@ async function readWorktree(root: string, { dispatch, desktop }: EffectHost) {
 /** The project's folder, its checkouts, and what Git says about them. */
 export const projectEffects = {
   "add-project": async (effect, { dispatch, desktop }) => {
+    const asked = { ...(effect.request === undefined ? {} : { request: effect.request }), ...(effect.quiet ? { quiet: true as const } : {}) };
     try {
-      const workspace = await desktop.registerProject(effect.root);
-      await dispatch({ type: "project.added", workspace, ...(effect.request === undefined ? {} : { request: effect.request }), ...(effect.start ? { start: true as const } : {}) });
+      const { clone, create } = effect;
+      const workspace = await desktop.registerProject(effect.root, { ...(clone === undefined ? {} : { clone }), ...(create ? { create } : {}) });
+      await dispatch({ type: "project.added", workspace, ...asked, ...(effect.start ? { start: true as const } : {}) });
     } catch (error) {
-      await dispatch({ type: "project.add-finished", ...(effect.request === undefined ? {} : { request: effect.request }), error: errorMessage(error) });
+      await dispatch({ type: "project.add-finished", ...asked, error: errorMessage(error) });
     }
   },
 

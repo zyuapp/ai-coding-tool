@@ -59,7 +59,7 @@ function combineResults(initial: WorkspaceCommandResult, replies: WorkspaceComma
   let result = initial;
   for (const reply of replies) {
     if (!reply.ok) return reply;
-    if (reply.taskId !== undefined) result = reply;
+    if (reply.taskId !== undefined || reply.projectId !== undefined) result = reply;
   }
   return result;
 }

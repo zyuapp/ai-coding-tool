@@ -69,7 +69,7 @@ test("only a coordinator answers decisions, files threads away, keeps a memory a
 });
 
 test("a coordinator never waits on a thread, while every other run still can", () => {
-  const threads = { list: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async () => ({ thread: null }) };
+  const threads = { list: async () => [], projects: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async () => ({ thread: null }) };
   const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async () => ({ note: "" }) };
   const threadToolNames = (sources: Partial<Parameters<typeof runTools>[0]>) => runTools({ channel: "main", computerUse: { status: "unavailable" }, threads, emit: () => {}, ...sources } as Parameters<typeof runTools>[0])
     .find((set) => set.server === "aicodingtool-threads")!.tools.map((tool) => tool.name);
@@ -99,7 +99,7 @@ test("start_thread's model field takes any well-formed model and says what an om
 test("a coordinator's start_thread and propose_threads name a paired computer, which the user allows the thread on", async () => {
   const asked: Array<string | undefined> = [];
   const proposed: unknown[] = [];
-  const threads = { list: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async (_command: unknown, computer?: string) => { asked.push(computer); return { thread: null, notice: "Waiting for the user to allow it on Studio in /repo." }; } };
+  const threads = { list: async () => [], projects: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async (_command: unknown, computer?: string) => { asked.push(computer); return { thread: null, notice: "Waiting for the user to allow it on Studio in /repo." }; } };
   const coordination = { report: async () => ({ recorded: true, note: "" }), decide: async () => ({ recorded: true, note: "" }), answer: async () => ({ note: "" }), resolve: async () => ({ note: "" }), remember: async () => ({ note: "" }), propose: async (requests: unknown[]) => { proposed.push(...requests); return { note: "Suggested 1 thread." }; } };
   const sources: Partial<Parameters<typeof runTools>[0]> = { threads, coordination, coordinationRole: "coordinator" };
   const sets = runTools({ channel: "main", computerUse: { status: "unavailable" }, emit: () => {}, ...sources } as Parameters<typeof runTools>[0]);

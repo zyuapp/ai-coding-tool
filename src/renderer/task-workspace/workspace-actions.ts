@@ -57,10 +57,25 @@ function placementActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
   };
 }
 
+/** Where a new thread or project goes when the user names the computer, `this` being this one. */
+function computerStartActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
+  return {
+    newThreadOn: (computerId: string) => dispatch({ type: "task.new", computerId }),
+    /** Settings are drawn over the whole window, so they make way for the thread. */
+    newThreadFromSettings: async (computerId: string) => {
+      await dispatch({ type: "view.set-settings-open", open: false });
+      await dispatch({ type: "task.new", computerId });
+      await dispatch({ type: "view.focus-composer" });
+    },
+    openFolderOn: (computerId?: string) => dispatch({ type: "project.open", ...(computerId ? { computerId } : {}) }),
+  };
+}
+
 /** The named shorthands the UI reaches for, each one a single command through the same door. */
 export function workspaceActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
   return {
     newThread: (projectId?: string, worktreeId?: string) => dispatch({ type: "task.new", ...(projectId ? { projectId } : {}), ...(worktreeId ? { worktreeId } : {}) }),
+    ...computerStartActions(dispatch),
     openFolder: () => dispatch({ type: "project.open" }),
     selectThread: (threadId: string) => dispatch({ type: "task.select", taskId: threadId }),
     archiveThread: (threadId: string) => dispatch({ type: "view.archive-prompt", threadId }),

@@ -3,7 +3,11 @@ import type { WorkspaceState } from "../workspace-state.js";
 import { frontDock } from "../workspace-dock.js";
 
 /** A paired computer as this one holds it: the link, and the last state it published. */
-export type PairedComputer = ComputerLink & { state: WorkspaceState | null };
+export type PairedComputer = ComputerLink & {
+  state: WorkspaceState | null;
+  /** Set while its line is back but its state is not, when a new thread was being written for it on screen. */
+  redraft?: true;
+};
 
 export type ComputersState = {
   /** What this computer calls itself, which is how a paired computer tags this one's rows. */
@@ -64,11 +68,21 @@ export function pairedId(computers: Pick<ComputersState, "paired">, id: string |
   return id !== null && computers.paired.some((computer) => computer.id === id) ? id : null;
 }
 
-/** The selected host may stay on screen offline while its terminal waits to reconnect. */
+/**
+ * Whether a paired computer on screen stays there: while its line is up, and while it is down, when
+ * its terminal is in front, which waits to restore the same shell, or a new thread is being written
+ * for it, which must never turn into one for this computer.
+ */
+export function keepsScreen(computer: PairedComputer): boolean {
+  if (computer.status === "connected") return true;
+  if (!computer.state) return false;
+  if (computer.state.currentId === null) return true;
+  const { dock } = frontDock(computer.state);
+  return dock.open && dock.terminals.some((terminal) => terminal.id === dock.tab);
+}
+
+/** The computer whose thread or draft the window shows, which may be offline while {@link keepsScreen} holds. */
 export function selectedComputer(state: ComputersSliceState): PairedComputer | null {
   const computer = state.computers.paired.find((computer) => computer.id === state.computers.active);
-  if (!computer) return null;
-  if (computer.status === "connected") return computer;
-  const dock = computer.state ? frontDock(computer.state).dock : null;
-  return dock?.open && dock.terminals.some((terminal) => terminal.id === dock.tab) ? computer : null;
+  return computer && keepsScreen(computer) ? computer : null;
 }

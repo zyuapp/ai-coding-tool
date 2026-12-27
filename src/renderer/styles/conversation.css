@@ -100,7 +100,8 @@
   max-width: min(340px, calc(100vw - 64px));
 }
 /** Compact pickers hang over what is under them, and scroll past a few dozen rows. */
-.picker-popover { --menu-max-height: 280px; }
+/** Tall enough to reach the title bar, whose drag region would otherwise take its clicks. */
+.picker-popover { --menu-max-height: 280px; -webkit-app-region: no-drag; }
 .picker-popover:not([data-anchored]) { z-index: 20; }
 .thread-start-group-label { display: inline-flex; align-items: center; gap: 5px; }
 /** A long name gives way before what tells it apart from its namesakes. */

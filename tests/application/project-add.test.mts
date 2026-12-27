@@ -4,7 +4,7 @@ import { reduce, type WorkspaceInput } from "../../src/application/workspace-red
 import { emptyWorkspaceState, type WorkspaceState } from "../../src/application/workspace-state.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { routeInput } from "../../src/application/computers.ts";
-import { isWorkspaceViewInput } from "../../src/contracts/workspace-view-input.ts";
+import { isExternalCommand, isPhoneCommand, isWorkspaceViewInput } from "../../src/contracts/workspace-view-input.ts";
 import { executeWorkspaceInput } from "../../src/application/workspace-execution.ts";
 import { runWorkspaceEffect } from "../../src/host/workspace-effects.ts";
 import { projectEffects } from "../../src/host/project-effects.ts";
@@ -270,6 +270,30 @@ test("starting in a folder on a paired computer opens its draft there and puts t
   assert.equal(remote.currentId, null);
   assert.equal(remote.draftProjectId, remote.projects[0]?.id);
   assert.equal(remote.projects[0]?.unlisted, true);
+});
+
+test("a folder added on a paired computer takes a draft being written there, and leaves an open thread alone", async () => {
+  for (const currentId of [null, "open-thread"]) {
+    let state: WorkspaceState = { ...workspace(), threads: [task("open-thread")], currentId };
+    state.computers = { ...state.computers, active: null };
+    state = reduce(state, { type: "project.open", computerId: "linux" }).state;
+    assert.equal(state.projectAdd?.computerId, "linux");
+    state = reduce(state, { type: "view.add-project-path", root: "/app" }).state;
+    state = reduce(state, { type: "view.add-project-submit" }).state;
+    const finished = reduce(state, { type: "project.add-finished", request: state.projectAdd!.request, projectId: "added" });
+    assert.equal(finished.state.projectAdd, null);
+    assert.equal(finished.state.computers.active, currentId === null ? "linux" : null);
+    const carried = finished.effects.flatMap((effect) => effect.type === "computer.forward" ? effect.inputs : []);
+    assert.deepEqual(carried.filter((input) => input.type === "task.new"), currentId === null ? [{ type: "task.new", projectId: "added" }] : []);
+  }
+});
+
+test("a thread may ask for a clone, never for the window to follow it, and a phone may not ask for one", () => {
+  const add = { type: "project.add", root: "~/tools" };
+  assert.equal(isExternalCommand({ ...add, clone: "acme/tools" }), true);
+  for (const extra of [{ start: true }, { computerId: "linux" }]) assert.equal(isExternalCommand({ ...add, ...extra }), false);
+  assert.equal(isPhoneCommand(add), true);
+  for (const extra of [{ clone: "acme/tools" }, { create: true }, { quiet: true }]) assert.equal(isPhoneCommand({ ...add, ...extra }), false);
 });
 
 test("start options are validated at the view boundary", () => {

@@ -72,8 +72,9 @@ export const computerEffects = {
           : { type: "proposal.settled", taskId, proposalId, threadId: result.taskId });
         return;
       }
-      if (result.taskId !== undefined) await dispatch({ type: "computers.answered", taskId: result.taskId });
-      if (effect.projectAddRequest !== undefined) await dispatch({ type: "project.add-finished", request: effect.projectAddRequest });
+      const { taskId, projectId } = result;
+      if (taskId !== undefined || projectId !== undefined) await dispatch({ type: "computers.answered", ...(taskId === undefined ? {} : { taskId }), ...(projectId === undefined ? {} : { projectId }) });
+      if (effect.projectAddRequest !== undefined) await dispatch({ type: "project.add-finished", request: effect.projectAddRequest, ...(projectId === undefined ? {} : { projectId }) });
       if (effect.draft) await dispatch({ type: "computers.forwarded", draft: effect.draft });
     } catch (error) {
       /**
@@ -88,6 +89,10 @@ export const computerEffects = {
       }
       if (effect.projectAddRequest !== undefined) {
         await dispatch({ type: "project.add-finished", request: effect.projectAddRequest, error: errorMessage(error) });
+        return;
+      }
+      if (effect.quiet) {
+        await dispatch({ type: "computers.refused", message: errorMessage(error) });
         return;
       }
       const composer = effect.draft?.attachments?.key;

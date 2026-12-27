@@ -266,7 +266,7 @@ export const viewCommands = {
   "view.capture-shortcut": { fields: { action: nullableText }, at: "local" },
   "view.dismiss-computer-use-setup": { fields: {}, at: "local" },
   "view.refresh-environment": { fields: {}, at: "local" },
-  "view.dock-keys": { fields: { tab: nullableText }, at: "thread" },
+  "view.dock-keys": { fields: { tab: nullableText }, at: "own" },
   "view.find-open": { fields: { target: optional(isFindTarget) }, at: "local" },
   "view.find-query": { fields: { query: text }, at: "local" },
   "view.find-step": { fields: { delta: step }, at: "local" },

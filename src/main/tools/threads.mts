@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { MAX_ID_LENGTH, MAX_PROMPT_LENGTH, MAX_SEARCH_TEXT, MAX_THREAD_WAIT_MS } from "../../contracts/ipc.js";
-import type { ExternalCommand, ThreadCommandResult, ThreadListQuery, ThreadSummary, ThreadTranscript, ThreadWaitResult } from "../../contracts/threads.js";
+import type { ComputerProjects, ExternalCommand, ProjectSummary, ThreadCommandResult, ThreadListQuery, ThreadSummary, ThreadTranscript, ThreadWaitResult } from "../../contracts/threads.js";
 import type { RunOperation } from "../../contracts/ipc.js";
 import { AGENT_EFFORTS, AGENT_ENGINES, BUILT_IN_MODELS, isModelId, modelsFor, type AgentEngine, type AgentModel } from "../../domain/agent-engine.js";
 import type { AgentEffort } from "../../domain/run.js";
+import { awayStatus } from "../../domain/computers.js";
+import { MAX_PATH_LENGTH } from "../../contracts/phone-commands.js";
+import { parseRepository } from "../../domain/repository.js";
 import { THREAD_ROLES, type ThreadRole } from "../../domain/thread-role.js";
 import { DELIVERIES, MAX_BRIEF_FIELD, MAX_PROPOSAL_COMPUTER, MAX_PROPOSAL_PROJECT, MAX_PROPOSAL_TITLE, type CoordinationRole, type Delivery } from "../../domain/coordination.js";
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
@@ -15,9 +18,10 @@ export const THREAD_SERVER_NAME = "aicodingtool-threads";
 export type ThreadBridge = {
   list(query: ThreadListQuery): Promise<ThreadSummary[]>;
   read(threadId: string, limit?: number, computer?: string): Promise<ThreadTranscript>;
+  projects(computer?: string): Promise<ComputerProjects[]>;
   wait(threadId: string, timeoutMs: number): Promise<ThreadWaitResult>;
-  /** `computer` names the paired computer a new thread starts on; a named thread is acted on wherever it is. */
-  command(command: ExternalCommand, computer?: string): Promise<ThreadCommandResult>;
+  /** `computer` names the paired computer a new thread starts on or a folder is added on; a named thread is acted on wherever it is. */
+  command(command: ExternalCommand, computer?: string, noProject?: true): Promise<ThreadCommandResult>;
 };
 
 /** The workspace bridge with the clock idle times are measured against. */
@@ -79,7 +83,7 @@ const NEW_THREAD_INPUT = {
   /** A blank prompt is refused here, on its own field, since it would start nothing. */
   prompt: z.string().trim().min(1).max(MAX_PROMPT_LENGTH).describe("The first message of the new thread. It has none of this conversation's context, so say everything it needs."),
   title: z.string().trim().min(1).max(MAX_PROPOSAL_TITLE).optional().describe("A few words naming what the new thread does, shown wherever it is listed. Omit to have it named from its prompt."),
-  project: z.string().trim().max(MAX_PROPOSAL_PROJECT).optional().describe("Which project to start it in: its folder name, its path, or its id. Defaults to this thread's project, or on a paired computer the project there at the same path or with the same folder name."),
+  project: z.string().trim().max(MAX_PROPOSAL_PROJECT).optional().describe("Which project to start it in: its folder name, its path, or its id. Defaults to this thread's project, or on a paired computer the project there at the same path or with the same folder name. list_projects lists them, and add_project adds one."),
   worktree: z.boolean().optional().describe("Run the new thread in its own new git worktree, detached at whatever the project has checked out, so its edits never touch this thread's checkout. Name files in its prompt relative to the project, never by this checkout's absolute path, which would send it back here."),
   worktreeId: z.string().trim().max(MAX_ID_LENGTH).optional().describe("Start the thread in another worktree that already exists, as list_threads reports it, on the computer it starts on. Omit both worktree fields to share this thread's checkout. Takes precedence over worktree."),
   model: modelField,
@@ -91,7 +95,9 @@ const NEW_THREAD_INPUT = {
   delivers: z.enum(DELIVERIES.map((delivery) => delivery.id) as [Delivery, ...Delivery[]]).optional().describe("Part of the brief a coordinator must give: pull-request, commit, or report (knowledge only, no code changes)."),
 };
 
-const START_INPUT = { ...NEW_THREAD_INPUT, computer: computerField };
+const noProjectField = z.boolean().optional().describe("Start the thread with no project, in the app's own scratch folder on the computer it runs on. Only this does: a start on a paired computer where no project matches is refused, never started without one. Leave out project, worktree and worktreeId with it.");
+
+const START_INPUT = { ...NEW_THREAD_INPUT, computer: computerField, noProject: noProjectField };
 
 /** What a start for a thread that will work under a coordinator takes: it runs, unless it names otherwise, on what the coordinator's threads run on. */
 function ledStartInput(whose: string) {
@@ -169,6 +175,17 @@ function transcriptText(transcript: ThreadTranscript, at: number) {
   return lines.join("\n");
 }
 
+function describeProject({ id, name, root }: ProjectSummary) {
+  return `${name} · ${root} [${id}]`;
+}
+
+function describeComputer({ id, name, status, projects }: ComputerProjects) {
+  const heading = `${name} ${id === undefined ? "(this computer)" : `[${id}]`} · ${status === "connected" ? "online" : `${awayStatus(status)}${projects ? ", as last seen" : ""}`}`;
+  if (!projects) return `${heading} · projects not known yet`;
+  if (!projects.length) return `${heading} · no projects`;
+  return [heading, ...projects.map((project) => `- ${describeProject(project)}`)].join("\n");
+}
+
 async function report(work: () => Promise<string>) {
   try {
     return { content: [{ type: "text" as const, text: await work() }] };
@@ -206,6 +223,36 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
     }),
   }),
   defineTool({
+    name: "list_projects",
+    description: "List this computer and every paired one, whether each is online, and the projects each holds, including a computer with none. Use it to choose a computer or project for start_thread, or before add_project.",
+    input: {
+      computer: z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe('"all" (the default), "this", or a paired computer named by its name or ID.'),
+    },
+    readOnly: true,
+    run: ({ bridge }, args) => report(async () => (await bridge.projects(args.computer || undefined)).map(describeComputer).join("\n\n")),
+  }),
+  defineTool({
+    name: "add_project",
+    description: "Add a project to this computer or a paired one: a folder already there, or a Git repository cloned there first. Returns what start_thread takes to start a thread in it. Nothing the user has on screen changes. A clone uses that computer's own Git sign-in, never goes into a folder that holds anything, and can take minutes; if its answer is lost, check list_projects before trying again. Pairing a computer is the user's to do, in Settings.",
+    input: {
+      computer: z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe('The computer to add it on: "this" (the default), or a paired computer named by its name or ID.'),
+      folder: z.string().trim().max(MAX_PATH_LENGTH).optional().describe("The folder's full path on that computer, or one starting with ~/. With repository, where to clone it, which must be a new or empty folder; omit it to clone into ~/ under the repository's name."),
+      repository: z.string().trim().max(MAX_PATH_LENGTH).optional().describe("A Git repository to clone: owner/name on GitHub, or its https:// or ssh address, with no password or token in it."),
+      create: z.boolean().optional().describe("Make the folder when it does not exist. Without it a missing folder is refused. A clone always makes its own."),
+    },
+    readOnly: false,
+    run: ({ bridge }, args) => report(async () => {
+      const repository = args.repository ? parseRepository(args.repository) : null;
+      if (repository && "error" in repository) throw new Error(repository.error);
+      const root = args.folder || (repository ? `~/${repository.name}` : "");
+      if (!root) throw new Error("Name a folder to add, or a repository to clone.");
+      const computer = args.computer || undefined;
+      const { project, notice } = await bridge.command({ type: "project.add", root, ...(repository ? { clone: repository.url } : args.create ? { create: true } : {}) }, computer);
+      if (!project) return notice ?? "The project was not added.";
+      return `Added ${describeProject(project)}. To start a thread in it, call start_thread with project "${project.root}"${computer && computer !== "this" ? ` and computer "${computer}"` : ""}.`;
+    }),
+  }),
+  defineTool({
     name: "read_thread",
     description: "Read another thread's transcript, including threads on paired computers. Use a known ID directly, including one supplied in app context or an aicodingtool://thread/<id> link. The app resolves its computer automatically. Use list_threads first only when the target is unknown.",
     input: {
@@ -237,7 +284,7 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
     input: START_INPUT,
     readOnly: false,
     run: ({ bridge, now }, args) => report(async () => {
-      const { thread, notice } = await bridge.command({ type: "task.send", text: args.prompt, ...newThreadFields(args) }, args.computer || undefined);
+      const { thread, notice } = await bridge.command({ type: "task.send", text: args.prompt, ...newThreadFields(args) }, args.computer || undefined, args.noProject || undefined);
       return thread ? `Started ${describe(thread, now())}` : notice ?? "The thread did not start.";
     }),
   }),
@@ -362,7 +409,7 @@ export function threadTools(bridge: ThreadBridge, now: () => number = Date.now, 
   return bindTools({ bridge, now }, role === "coordinator" ? COORDINATOR_THREAD_TOOLS : role === "member" ? MEMBER_THREAD_TOOLS : THREAD_TOOLS);
 }
 
-const threadInstructions = (dialect: BriefDialect) => `Use the AICodingTool thread tools, such as start_thread, list_threads and read_thread, when the user's request requires creating, fetching or acting on another AICodingTool thread. App task IDs identify AICodingTool threads, not ${dialect.nativeWork}. Conversation history and app-supplied thread context are already available evidence; answering from them does not require a tool call.`;
+const threadInstructions = (dialect: BriefDialect) => `Use the AICodingTool thread tools, such as start_thread, list_threads and read_thread, when the user's request requires creating, fetching or acting on another AICodingTool thread, or list_projects and add_project for the projects on this computer and paired ones. App task IDs identify AICodingTool threads, not ${dialect.nativeWork}. Conversation history and app-supplied thread context are already available evidence; answering from them does not require a tool call.`;
 const worktreeInstructions = (dialect: BriefDialect, moves: boolean) => `When the user asks for work in a worktree, use the AICodingTool worktree tools so the app knows where each thread works. ${moves ? `To do the work in this thread, call move_to_worktree with "new" and the rest of the request as then; this thread moves into a new worktree when this turn ends and its next turn starts there on its own with then, so end the turn right after the call. Start a thread with start_thread and worktree only when the user wants the work in a separate thread.` : `Start a thread with start_thread and worktree to do it.`} Never make one yourself for that with git worktree${dialect.nativeWorktree ? ` or ${dialect.nativeWorktree}` : ""}.`;
 
 export const THREAD_SERVER: ToolServer<{ threads?: ThreadBridge; operation?: RunOperation; coordinationRole?: CoordinationRole }> = {

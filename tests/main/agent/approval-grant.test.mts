@@ -110,6 +110,7 @@ test("of every app tool, only these run without asking", () => {
     "mcp__aicodingtool-automation__notify",
     "mcp__aicodingtool-automation__nothing_to_report",
     "mcp__aicodingtool-threads__list_threads",
+    "mcp__aicodingtool-threads__list_projects",
     "mcp__aicodingtool-threads__read_thread",
     "mcp__aicodingtool-threads__wait_for_thread",
     "mcp__aicodingtool-coordination__report_status",

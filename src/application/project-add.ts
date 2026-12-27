@@ -1,11 +1,13 @@
 import type { AppCommand } from "../contracts/commands.js";
+import type { FolderToAdd } from "../contracts/project-port.js";
 import { sameRoot } from "../domain/project.js";
 import type { WorkspaceRecord } from "../domain/workspace.js";
 import { computersOf, routeInput, shownComputers, shownIn, showsThisComputer } from "./computers.js";
-import type { PairedComputer } from "./state/computers.js";
+import { selectedComputer, type PairedComputer } from "./state/computers.js";
 import { openedIn, projectOpened, projectsOf } from "./project-commands.js";
 import { andThen, type SliceTransition, type Step } from "./workspace-reducer/slice.js";
 import { newThread } from "./workspace-reducer/thread-commands.js";
+import type { WorkspaceEffect } from "./workspace-reducer/types.js";
 import { folderOpenedIn, navigationOf } from "./workspace-reducer/thread-select.js";
 import type { WorkspaceState } from "./workspace-state.js";
 
@@ -25,12 +27,13 @@ export type ProjectAddWorkspaceState = { projectAdd: ProjectAddState | null; pro
 export const NO_PROJECT_ADD: ProjectAddWorkspaceState = { projectAdd: null, projectAddSequence: 0 };
 
 export type ProjectAddEvent =
-  | { type: "project.added"; workspace: WorkspaceRecord; request?: number; start?: true }
-  | { type: "project.add-finished"; request?: number; error?: string }
+  | { type: "project.added"; workspace: WorkspaceRecord; request?: number; start?: true; quiet?: true }
+  /** `projectId` names the project a paired computer says it added. */
+  | { type: "project.add-finished"; request?: number; error?: string; projectId?: string; quiet?: true }
   | { type: "project.directories"; request: number; directories: string[]; error?: string }
   | { type: "project.path-picked"; request: number; root?: string; error?: string };
 export type ProjectAddEffect =
-  | { type: "add-project"; root: string; request?: number; start?: true }
+  | ({ type: "add-project"; root: string; request?: number; start?: true; quiet?: true } & FolderToAdd)
   | { type: "project-add.directories"; prefix: string; computerId: string; request: number }
   | { type: "project-add.pick"; request: number };
 export const PROJECT_ADD_INPUTS = [
@@ -71,13 +74,23 @@ function startIn(state: WorkspaceState, workspace: WorkspaceRecord): Step {
   return andThen(state, projectOpened(state, workspace, true), (opened) => newThread(opened, opened.draftProjectId ?? undefined));
 }
 
-/** A paired computer that opened a folder to start in is put on screen, where its draft now waits. */
-function showComputer(state: WorkspaceState, id: string): Step {
+/** A paired computer put on screen once it has taken `inputs`, which leave its draft where the user asked for it. */
+function showComputer(state: WorkspaceState, id: string, inputs: AppCommand[] = []): Step {
   const left = state.computers.active;
-  return {
-    edits: [shownIn(computersOf(state), id)],
-    ...(left && left !== id ? { effects: [{ type: "computer.forward", id: left, inputs: [{ type: "view.set-focused", focused: false }] }] } : {}),
-  };
+  const effects: WorkspaceEffect[] = [
+    ...(left && left !== id ? [{ type: "computer.forward" as const, id: left, inputs: [{ type: "view.set-focused" as const, focused: false }] }] : []),
+    ...(inputs.length ? [{ type: "computer.forward" as const, id, inputs }] : []),
+  ];
+  return { edits: [shownIn(computersOf(state), id)], ...(effects.length ? { effects } : {}) };
+}
+
+/** What a folder the dialog added on a paired computer leaves on screen: a draft there, where one was being written. */
+function addedElsewhere(state: WorkspaceState, add: ProjectAddState, projectId: string | undefined): Step {
+  if (add.computerId === "this") return {};
+  if (add.start) return showComputer(state, add.computerId);
+  const drafting = (selectedComputer(state)?.state ?? state).currentId === null;
+  if (!drafting || projectId === undefined) return {};
+  return showComputer(state, add.computerId, [{ type: "view.set-focused", focused: state.focused }, { type: "task.new", projectId }]);
 }
 
 export function reduceProjectAdd(state: WorkspaceState, input: Input): SliceTransition<Own> {
@@ -86,13 +99,17 @@ export function reduceProjectAdd(state: WorkspaceState, input: Input): SliceTran
     case "project.open": {
       const connected = (computer: PairedComputer) => computer.status === "connected";
       const here = showsThisComputer(state.computers);
-      if (!input.start && here && !state.computers.paired.some(connected)) return { effects: [{ type: "pick-project" }] };
+      if (!input.start && (here || input.computerId === "this") && !state.computers.paired.some(connected)) return { effects: [{ type: "pick-project" }] };
       const listed = here ? [] : shownComputers(state.computers);
-      const computerId = (listed.find(connected) ?? listed[0])?.id ?? "this";
+      const named = input.computerId === "this" || state.computers.paired.some((computer) => computer.id === input.computerId) ? input.computerId : undefined;
+      const computerId = named ?? (listed.find(connected) ?? listed[0])?.id ?? "this";
       return changed(state, { request: 0, computerId, root: "", suggestions: [], selected: -1, saving: false, error: null, start: Boolean(input.start) }, false);
     }
     case "project.add":
-      return { effects: [{ type: "add-project", root: input.root, ...(input.start ? { start: true as const } : {}) }] };
+      return { effects: [{
+        type: "add-project", root: input.root, ...(input.start ? { start: true as const } : {}), ...(input.quiet ? { quiet: true as const } : {}),
+        ...(input.clone === undefined ? {} : { clone: input.clone }), ...(input.create ? { create: true as const } : {}),
+      }] };
     case "project.added": {
       if (input.start) {
         if (input.request === undefined) return startIn(state, input.workspace);
@@ -102,13 +119,16 @@ export function reduceProjectAdd(state: WorkspaceState, input: Input): SliceTran
       if (input.request !== undefined && add?.request === input.request) return { patch: { projectAdd: null }, ...projectOpened(state, input.workspace) };
       /** Registering a folder on a served host must not move its own window away from a thread. */
       const opened = openedIn(projectsOf(state), input.workspace);
-      return { edits: [opened.projects, folderOpenedIn(navigationOf(state), input.workspace.root)], clearsError: true };
+      const result = { ok: true as const, projectId: opened.id };
+      if (input.quiet) return { edits: [opened.projects], result };
+      return { edits: [opened.projects, folderOpenedIn(navigationOf(state), input.workspace.root)], clearsError: true, result };
     }
     case "project.add-finished": {
+      if (input.quiet) return { result: input.error ? { ok: false, message: input.error } : { ok: true } };
       if (input.request === undefined) return input.error ? { refusal: input.error } : {};
       if (add?.request !== input.request) return { result: input.error ? { ok: false, message: input.error } : { ok: true } };
       if (input.error) return { patch: { projectAdd: { ...add, saving: false, error: input.error } }, result: { ok: false, message: input.error } };
-      return { patch: { projectAdd: null }, ...(add.start && add.computerId !== "this" ? showComputer(state, add.computerId) : {}), result: { ok: true } };
+      return { patch: { projectAdd: null }, ...addedElsewhere(state, add, input.projectId), result: { ok: true } };
     }
     case "view.add-project-close":
       return { patch: { projectAdd: null } };

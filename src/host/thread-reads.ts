@@ -2,10 +2,10 @@ import type { PairedComputer } from "../application/state/computers.js";
 import { resolveScope, threadMatches, threadSummaries, threadSummary, threadTranscript } from "../application/thread-projection.js";
 import type { WorkspaceState } from "../application/workspace-state.js";
 import { isThreadSummary, isThreadTranscript } from "../contracts/thread-results.js";
-import type { ThreadListQuery, ThreadRequest, ThreadSummary, ThreadTranscript } from "../contracts/threads.js";
+import type { ComputerProjects, ProjectSummary, ThreadListQuery, ThreadRequest, ThreadSummary, ThreadTranscript } from "../contracts/threads.js";
 import { isComputerQuery, type ComputerThreadQuery } from "../contracts/computers.js";
 import type { ComputerDesktop } from "./runtime-desktop.js";
-import { matchingProjects } from "../domain/project.js";
+import { matchingProjects, projectName, type Project } from "../domain/project.js";
 import { awayStatus } from "../domain/computers.js";
 import type { Thread } from "../domain/thread.js";
 
@@ -55,10 +55,24 @@ function computers(state: WorkspaceState, selected: string): { local: boolean; p
   return { local: false, paired: found };
 }
 
-/** The paired computer a caller names, or null for this one. A thread starts on one computer, so "all" names none. */
-export function namedComputer(state: WorkspaceState, selected: string): PairedComputer | null {
-  if (selected === "all") throw new Error('A thread runs on one computer. Use "this", or a paired computer\'s name or ID.');
+/** The paired computer a caller names, or null for this one. `doing` happens on one computer, so "all" names none. */
+export function namedComputer(state: WorkspaceState, selected: string, doing = "A thread runs"): PairedComputer | null {
+  if (selected === "all") throw new Error(`${doing} on one computer. Use "this", or a paired computer's name or ID.`);
   return computers(state, selected).paired[0] ?? null;
+}
+
+/** What each computer holds, from the state it last sent. A folder opened only for a draft is left out, as the sidebar leaves it out. */
+export function computerProjects(state: WorkspaceState, selected: string): ComputerProjects[] {
+  const held = ({ projects }: WorkspaceState) => projects.filter((project) => !project.unlisted).map(projectSummary);
+  const scope = computers(state, selected);
+  return [
+    ...(scope.local ? [{ name: state.computers.name || "This computer", status: "connected" as const, projects: held(state) }] : []),
+    ...scope.paired.map((computer) => ({ id: computer.id, name: computer.name, status: computer.status, projects: computer.state ? held(computer.state) : null })),
+  ];
+}
+
+export function projectSummary(project: Project): ProjectSummary {
+  return { id: project.id, name: projectName(project), root: project.root };
 }
 
 export function tag(computer: PairedComputer) {

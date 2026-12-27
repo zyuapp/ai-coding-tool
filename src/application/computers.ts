@@ -256,7 +256,7 @@ export function projectOnComputer(computer: PairedComputer, named: string | unde
   const atRoot = matchingProjects(projects, own.root);
   const matches = atRoot.length ? atRoot : matchingProjects(projects, folderName(own.root));
   if (matches.length === 1) return { project: matches[0]! };
-  return { error: `${matches.length ? "More than one" : "No"} project on ${computer.name} matches ${projectName(own)}. Name the project to start the thread in.` };
+  return { error: `${matches.length ? "More than one" : "No"} project on ${computer.name} matches ${projectName(own)}. Name the project to start the thread in${matches.length ? "" : ", or add one there with add_project"}.` };
 }
 
 /**
@@ -277,10 +277,10 @@ export function ledStartRefusal(computer: PairedComputer | undefined): string | 
  * A new thread's name is only a name: a paired computer whose build cannot take one names the
  * thread itself, as its own starts are named, rather than refusing the start over it. One that
  * cannot take the engine a model runs on reads it from the model, as it always has, and one that
- * cannot tell a typed message sends it without its skills.
+ * cannot tell a typed message sends it without its skills. Which computer it is for is said to none.
  */
 export function sendFor(computer: PairedComputer, send: Extract<AppCommand, { type: "task.send" }>): Extract<AppCommand, { type: "task.send" }> {
-  const { title, engine, typed, ...rest } = send;
+  const { title, engine, typed, computerId: _here, ...rest } = send;
   const takes = (field: Partial<typeof send>) => supportsComputerCommand(computer.capabilities, { type: "task.send", ...field });
   return { ...rest, ...(title !== undefined && takes({ title }) ? { title } : {}), ...(engine !== undefined && takes({ engine }) ? { engine } : {}), ...(typed && takes({ typed }) ? { typed } : {}) };
 }
@@ -334,6 +334,8 @@ const OWN: { [Type in Exclude<PlacedCommand<"own">["type"], "project.add">]: Rou
   "side-chat.close": (state, input) => toward(computerOfThread(state, input.chatId), (holder) => forwarded(holder, [input])),
   /** Whether the user is looking is this window's to know and the other computer's to act on. */
   "view.set-focused": (_state, input, active) => active?.status === "connected" ? forwarded(active, [input], { also: true }) : LOCAL,
+  /** Sent whenever focus moves, so a computer that is away is not told, and that is no error. */
+  "view.dock-keys": (_state, input, active) => active?.status === "connected" ? forwarded(active, [input]) : LOCAL,
   /** A file or folder is opened on the machine that has it, which is not this one. */
   "file.open": (state, input, active) => threadHolder(state, input, active) ? { kind: "refuse", message: FILES_ELSEWHERE } : LOCAL,
   "app.open-folder": (_state, _input, active) => active ? { kind: "refuse", message: FILES_ELSEWHERE } : LOCAL,
@@ -377,20 +379,48 @@ function towardNamed(state: WorkspaceState, computerId: string | undefined, rout
 }
 
 /** Commands that name their computer, which must be refused rather than run here once it is no longer paired. */
-function namesComputer(input: WorkspaceInput): input is Extract<AppCommand, { type: "project.add" | "app.update" | "app.cancel-update" | "engine.update" }> {
+function namesComputer(input: WorkspaceInput): input is Extract<AppCommand, { type: "project.add" | "app.update" | "app.cancel-update" | "engine.update" | "task.new" | "task.send" }> {
+  if (input.type === "task.new" || input.type === "task.send") return input.computerId !== undefined;
   return input.type === "project.add" || input.type === "app.update" || input.type === "app.cancel-update" || input.type === "engine.update";
 }
 
-/** A folder is added on the computer the dialog names, whether or not any other is on screen. */
+function towardItsComputer(state: WorkspaceState, input: Extract<AppCommand, { computerId?: string }>): InputRoute {
+  if (input.type === "project.add") return addingProject(state, input);
+  if (input.type === "task.send") return towardNamed(state, input.computerId, (holder) => forwardedSend(state, holder, input));
+  if (input.type === "task.new") {
+    const { computerId: _named, ...start } = input;
+    return towardNamed(state, input.computerId, (holder) => selecting(state, holder, [start]));
+  }
+  return namedComputer(state, input);
+}
+
+/** What a build must say it takes to be asked to clone or make a folder. One that names no capabilities would only try to open it. */
+const FETCHED_FOLDER = ["command:project.add:clone", "command:project.add:create", "command:project.add:quiet"];
+
+/**
+ * A folder is added on the computer named, whether or not any other is on screen. An older build is
+ * asked only to add one that is there, and never told that a thread asked, which it cannot hear.
+ */
 function addingProject(state: WorkspaceState, input: Extract<AppCommand, { type: "project.add" }>): InputRoute {
-  return towardNamed(state, input.computerId, (holder) => input.start
-    ? selecting(state, holder, [{ type: "project.add", root: input.root, start: true }])
-    : forwarded(holder, [{ type: "project.add", root: input.root }]));
+  const { computerId: _named, quiet, ...add } = input;
+  return towardNamed(state, input.computerId, (holder) => {
+    const current = FETCHED_FOLDER.every((name) => holder.capabilities?.includes(name));
+    if (!current && (add.clone !== undefined || add.create)) return { kind: "refuse", message: `Update AI Coding Tool on ${holder.name} to clone or create a folder there.` };
+    return add.start ? selecting(state, holder, [add]) : forwarded(holder, [quiet && current ? { ...add, quiet } : add]);
+  });
+}
+
+/**
+ * Whether a thread asked for this rather than the user, so what comes of it, a refusal and a lost line
+ * included, answers that thread and puts nothing in front of the user.
+ */
+export function askedByThread(input: WorkspaceInput): boolean {
+  return input.type === "project.add" ? input.quiet === true : input.type === "task.send" && (input.from !== undefined || input.sender !== undefined);
 }
 
 /** Where a command goes, by the placement it declares. Events, and everything once no computer is paired, stay here. */
 export function routeInput(state: WorkspaceState, input: WorkspaceInput): InputRoute {
-  if (namesComputer(input)) return input.type === "project.add" ? addingProject(state, input) : namedComputer(state, input);
+  if (namesComputer(input)) return towardItsComputer(state, input);
   if (!state.computers.paired.length || !isAppCommandType(input.type)) return LOCAL;
   const command = input as AppCommand;
   const at = commandPlacement(command.type);

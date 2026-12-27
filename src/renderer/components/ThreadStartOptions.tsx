@@ -1,5 +1,5 @@
 import { LuCircleAlert as CircleAlert, LuClock as Clock, LuFolderGit2 as FolderGit2, LuFolderSymlink as FolderSymlink, LuGitBranch as GitBranch, LuMessageCircle as MessageCircle, LuPlus as Plus, LuWaypoints as Waypoints, LuX as X } from "react-icons/lu";
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { DraftBranch } from "../../application/workspace-state";
 import type { ThreadHost } from "../../application/computers";
 import type { MobileWorktreeChoice } from "../../contracts/mobile";
@@ -8,7 +8,7 @@ import { BranchMenu } from "./BranchMenu";
 import { useBranches } from "../use-branches";
 import { folderName, projectName, type Project } from "../../domain/project";
 import { useDismissibleLayer } from "../focus";
-import { MenuEdgeAction, MenuGroup, MenuItem, MenuNote, MenuScroll, MenuSearch, MenuSeparator, MenuSurface, MenuTrigger, useListKeys } from "../ui/Menu";
+import { MenuEdgeAction, MenuGroup, MenuItem, MenuNote, MenuScroll, MenuSearch, MenuSeparator, MenuSurface, MenuTrigger, useListKeys, useRoomAbove } from "../ui/Menu";
 import { Button, IconButton, ToggleButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import "../ui/glass.css";
@@ -61,10 +61,17 @@ function groupProjects(projects: Project[], projectHosts?: ReadonlyMap<string, T
   });
 }
 
+/** This computer, where the picker names it beside paired ones. */
+const THIS_COMPUTER = "this";
+
 type ThreadStartOptionsProps = {
   projects: Project[];
   projectHosts?: ReadonlyMap<string, ThreadHost>;
   projectId: string | null;
+  /** The paired computers a thread can start on, each listed whether or not it has a project. */
+  computers?: readonly ThreadHost[];
+  /** The paired computer the draft starts on. Null for this one. */
+  computerId?: string | null;
   projectsOpen: boolean;
   /** Each new value opens the project list afresh, with an empty search holding the keys. */
   projectsToken?: number;
@@ -78,8 +85,9 @@ type ThreadStartOptionsProps = {
   /** Names the checkout the thread starts in when the user picked one the project already has. */
   startsInWorktree?: string;
   /** No project starts the thread as a chat, in a scratch workspace of its own. Every pick is reported, the current one included. */
-  onSelectProject: (projectId?: string) => void;
-  onAddProject: () => void;
+  onSelectProject: (projectId?: string, computerId?: string) => void;
+  /** `computerId`, here and above, is the computer picked under, `this` for this one. Absent while none is paired. */
+  onAddProject: (computerId?: string) => void;
   /** `create` names a branch the repository does not have yet, made when the thread starts. */
   onSelectBranch: (branch: string | null, create?: boolean) => void;
   onSetWorktree: (worktree: boolean) => void;
@@ -134,19 +142,46 @@ function CoordinatorToggle({ coordinator, onSetCoordinator }: Pick<ThreadStartOp
 }
 
 type ProjectPickerProps = Pick<ThreadStartOptionsProps, "projects" | "projectHosts" | "projectId" | "onAddProject"> & {
+  computers: readonly ThreadHost[];
+  computerId: string | null;
   recentProjectIds: readonly string[];
-  onPick: (projectId?: string) => void;
+  onPick: (projectId?: string, computerId?: string) => void;
 };
 
+/** A computer with its own way to start without a project and to add one. One that is away only says so. */
+function ComputerGroup({ host, noProject, onPick, onAddProject, children }: { host?: ThreadHost; noProject: boolean; onPick: ProjectPickerProps["onPick"]; onAddProject: ProjectPickerProps["onAddProject"]; children: ReactNode }) {
+  const id = host?.id ?? THIS_COMPUTER;
+  const name = host?.name ?? "This computer";
+  return (
+    <MenuGroup label={<HostMark name={name} offline={host?.offline} reconnecting={host?.reconnecting} />}>
+      {host?.offline ? <MenuNote>{host.reconnecting ? "Reconnecting…" : "Offline"}</MenuNote> : <>
+        <MenuItem role="option" aria-label={`No project on ${name}`} checked={noProject} onClick={() => onPick(undefined, id)}>No project</MenuItem>
+        {children}
+        <MenuItem role="option" aria-label={`Add project on ${name}`} checked={false} mark={<Plus size={14} />} onClick={() => onAddProject(id)}>Add project…</MenuItem>
+      </>}
+    </MenuGroup>
+  );
+}
+
 /** The project list, whose search starts empty each time it opens. */
-function ProjectPicker({ projects, projectHosts, projectId, recentProjectIds, onPick, onAddProject }: ProjectPickerProps) {
+function ProjectPicker({ projects: listed, projectHosts, projectId, computers, computerId, recentProjectIds, onPick, onAddProject }: ProjectPickerProps) {
   const [query, setQuery] = useState("");
+  const projects = listed.filter((item) => !projectHosts?.get(item.id)?.offline);
   const matched = matchProjects(projects, query, projectHosts);
-  const showComputers = projects.some((item) => projectHosts?.has(item.id));
+  const showComputers = computers.length > 0;
+  const needle = query.trim().toLowerCase();
+  const grouped = groupProjects(matched, projectHosts);
+  /** Every computer while nothing is searched for, then only those a search finds, by name or by what they hold. */
+  const groups = [undefined, ...[...computers].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))].flatMap((host) => {
+    const rows = grouped.find((group) => group.host?.id === host?.id)?.projects ?? [];
+    return !needle || rows.length || (host?.name ?? "This computer").toLowerCase().includes(needle) ? [{ host, rows }] : [];
+  });
   const recent = query.trim() ? [] : recentProjects(projects, recentProjectIds);
   const hostName = (item: Project) => projectHosts?.get(item.id)?.name ?? "This computer";
   const sharedNames = namesakes(projects, projectHosts);
   const listKeys = useListKeys();
+  const surface = useRef<HTMLDivElement>(null);
+  const room = useRoomAbove(surface);
   /** Recent rows sit under no computer heading, so they name their computer themselves. */
   const option = (item: Project, showsHost = false) => {
     const itemHost = projectHosts?.get(item.id);
@@ -166,11 +201,11 @@ function ProjectPicker({ projects, projectHosts, projectId, recentProjectIds, on
     );
   };
   return (
-    <MenuSurface checkable scroll className="picker-popover thread-start-popover" data-keeps-keys onKeyDown={listKeys}>
+    <MenuSurface ref={surface} style={room} checkable scroll className="picker-popover thread-start-popover" data-keeps-keys onKeyDown={listKeys}>
       <MenuSearch label="Search projects" value={query} onChange={setQuery} autoFocus />
       <MenuScroll role="listbox" aria-label="Projects">
         {/** Leaving the project behind is how a chat is started, so it leads the list, set apart from the projects. */}
-        {!query.trim() && <>
+        {!showComputers && !needle && <>
           <MenuItem role="option" checked={!projectId} onClick={() => onPick(undefined)}>No project</MenuItem>
           <MenuSeparator />
         </>}
@@ -179,26 +214,28 @@ function ProjectPicker({ projects, projectHosts, projectId, recentProjectIds, on
             {recent.map((item) => option(item, true))}
           </MenuGroup>
         )}
-        {matched.length === 0 && <MenuNote className="thread-start-empty">No project matches</MenuNote>}
+        {(showComputers ? groups.length : matched.length) === 0 && <MenuNote className="thread-start-empty">No project matches</MenuNote>}
         {/** Below Recent, an unlabelled list would read as more of it, so it is named when no computer names it. */}
-        {groupProjects(matched, projectHosts).map(({ host, projects: grouped }) => {
-          const key = host ? `remote:${host.id}` : "local";
-          if (showComputers) return <MenuGroup key={key} label={<HostMark name={host?.name ?? "This computer"} offline={host?.offline} reconnecting={host?.reconnecting} />}>{grouped.map((item) => option(item))}</MenuGroup>;
-          if (recent.length) return <MenuGroup key={key} label="All projects">{grouped.map((item) => option(item))}</MenuGroup>;
-          return <Fragment key={key}>{grouped.map((item) => option(item))}</Fragment>;
-        })}
+        {showComputers ? groups.map(({ host, rows }) => (
+          <ComputerGroup key={host?.id ?? THIS_COMPUTER} host={host} noProject={!projectId && computerId === (host?.id ?? null)} onPick={onPick} onAddProject={onAddProject}>
+            {rows.map((item) => option(item))}
+          </ComputerGroup>
+        )) : recent.length > 0 ? <MenuGroup label="All projects">{grouped.flatMap((group) => group.projects).map((item) => option(item))}</MenuGroup>
+          : grouped.flatMap((group) => group.projects).map((item) => option(item))}
       </MenuScroll>
-      <MenuEdgeAction className="thread-start-add-project" mark={<Plus size={14} />} onClick={onAddProject}>Add project…</MenuEdgeAction>
+      {!showComputers && <MenuEdgeAction className="thread-start-add-project" mark={<Plus size={14} />} onClick={() => onAddProject()}>Add project…</MenuEdgeAction>}
     </MenuSurface>
   );
 }
 
+const NO_COMPUTERS: readonly ThreadHost[] = [];
+
 /**
- * What the user is about to start still needs to know: which project, if any, which branch it starts
+ * What the user is about to start still needs to know: on which computer, in which project, if any, which branch it starts
  * from, and whether it gets a checkout of its own. No project makes it a chat. Nothing here touches
  * disk — the first message does that.
  */
-export function ThreadStartOptions({ projects, projectHosts, projectId, projectsOpen, projectsToken, onSetProjectsOpen, recentProjectIds = [], workspaceId, branch, worktree, startsInWorktree, onSelectProject, onAddProject, onSelectBranch, onSetWorktree, worktreeChoices = NO_CHOICES, onStartInWorktree, coordinator, onSetCoordinator }: ThreadStartOptionsProps) {
+export function ThreadStartOptions({ projects, projectHosts, projectId, computers = NO_COMPUTERS, computerId = null, projectsOpen, projectsToken, onSetProjectsOpen, recentProjectIds = [], workspaceId, branch, worktree, startsInWorktree, onSelectProject, onAddProject, onSelectBranch, onSetWorktree, worktreeChoices = NO_CHOICES, onStartInWorktree, coordinator, onSetCoordinator }: ThreadStartOptionsProps) {
   const [branchesOpen, setBranchesOpen] = useState(false);
   const projectRef = useRef<HTMLDivElement>(null);
   const projectTrigger = useRef<HTMLButtonElement>(null);
@@ -217,27 +254,27 @@ export function ThreadStartOptions({ projects, projectHosts, projectId, projects
   const branchLabel = selected ?? (unreadable ? "Branches unavailable" : "Current branch");
 
   /** With nowhere to work a thread can only be a chat, so all it has left to answer is whether it coordinates. */
-  if (!projects.length) {
+  if (!projects.length && !computers.length) {
     return (
       <div className="thread-start glass-pane" aria-label="How this thread starts">
         <div className="thread-start-git">
-          <Button variant="ghost" icon={<Plus size={14} />} onClick={onAddProject}>Add project</Button>
+          <Button variant="ghost" icon={<Plus size={14} />} onClick={() => onAddProject()}>Add project</Button>
           <CoordinatorToggle coordinator={coordinator} onSetCoordinator={onSetCoordinator} />
         </div>
       </div>
     );
   }
-  const host = project && projectHosts?.get(project.id);
-  const showComputers = projects.some((item) => projectHosts?.has(item.id));
+  const host = computers.find((item) => item.id === computerId);
+  const showComputers = computers.length > 0;
   const label = project ? projectName(project) : "No project";
 
   return (
     <div className="thread-start glass-pane" aria-label="How this thread starts">
       <div className="thread-start-field thread-start-project" ref={projectRef}>
-        <MenuTrigger ref={projectTrigger} variant="field" icon={project ? <FolderGit2 size={14} /> : <MessageCircle size={14} />} aria-label={`Project: ${label}${showComputers && project ? ` on ${host?.name ?? "This computer"}` : ""}`} aria-haspopup="listbox" aria-expanded={projectsOpen} onClick={() => onSetProjectsOpen(!projectsOpen)}>
+        <MenuTrigger ref={projectTrigger} variant="field" icon={project ? <FolderGit2 size={14} /> : <MessageCircle size={14} />} aria-label={`Project: ${label}${showComputers ? ` on ${host?.name ?? "This computer"}` : ""}`} aria-haspopup="listbox" aria-expanded={projectsOpen} onClick={() => onSetProjectsOpen(!projectsOpen)}>
           <span className="thread-start-project-label">
             <span>{label}</span>
-            {showComputers && project && <HostMark name={host?.name ?? "This computer"} offline={host?.offline} reconnecting={host?.reconnecting} />}
+            {showComputers && <HostMark name={host?.name ?? "This computer"} offline={host?.offline} reconnecting={host?.reconnecting} />}
           </span>
         </MenuTrigger>
         {projectsOpen && <ProjectPicker
@@ -245,9 +282,11 @@ export function ThreadStartOptions({ projects, projectHosts, projectId, projects
           projects={projects}
           projectHosts={projectHosts}
           projectId={project?.id ?? null}
+          computers={computers}
+          computerId={computerId}
           recentProjectIds={recentProjectIds}
-          onPick={(id) => { onSetProjectsOpen(false); onSelectProject(id); }}
-          onAddProject={() => { onSetProjectsOpen(false); onAddProject(); }}
+          onPick={(id, computer) => { onSetProjectsOpen(false); onSelectProject(id, computer); }}
+          onAddProject={(computer) => { onSetProjectsOpen(false); onAddProject(computer); }}
         />}
       </div>
 

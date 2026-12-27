@@ -439,6 +439,7 @@ test("a draft may start in any computer's project whatever the sidebar filter sh
     const view = deriveView({ ...state, computers: { ...state.computers, picked: filter === "all" ? [] : [filter] } });
     assert.deepEqual(view.startProjects.map((project) => project.id), ["local-a", "local-b", "remote-project"], `filter ${filter}`);
     assert.equal(view.startProjects.find((project) => project.id === view.currentProject?.id)?.id, "local-a", "the drafted project is always offered");
+    assert.equal(view.startHosts.get("remote-project")?.id, "linux", "and each is offered under the computer holding it");
   }
   const remoteOnly = deriveView({ ...state, projects: [], draftProjectId: null, computers: { ...state.computers, picked: ["this"] } });
   assert.deepEqual(remoteOnly.startProjects.map((project) => project.id), ["remote-project"], "with nothing here, work can still start elsewhere");

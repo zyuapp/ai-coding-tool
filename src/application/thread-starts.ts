@@ -25,6 +25,11 @@ export type NewThreadStart =
   | { error: string; elsewhere?: undefined }
   | { elsewhere: PairedComputer; command: NewThreadSend; lead?: Thread };
 
+export const NO_PROJECT_PLACED = "noProject starts a thread with no project, so leave out project, worktree and worktreeId.";
+
+/** A coordinator's user allows a start elsewhere by the project it lands in, so it needs one. */
+export const NO_PROJECT_LED = "A thread under a coordinator starts on another computer only in a project there. Name one, or add one with add_project.";
+
 /** A thread under a coordinator on another computer cannot ask that coordinator's user to allow a start, so it starts threads only here. */
 export const REMOTE_LED_HERE = "This thread works under a coordinator on another computer, so the threads it starts run on this computer.";
 
@@ -39,9 +44,11 @@ export const BRIEF_REQUIRED = "A coordinator hands every thread it starts a brie
  * on a model they may not; any other inherits the caller's own model and effort. A thread under a
  * coordinator on another computer starts its threads under that coordinator too, on its own model,
  * since what the coordinator's threads run on is that computer's to know. `asked` is the computer the
- * request named: null for this one, absent when it named none.
+ * request named: null for this one, absent when it named none. Only `noProject` leaves the caller's own
+ * project behind.
  */
-export function newThreadSend(state: WorkspaceState, caller: Thread, command: NewThreadSend, asked?: PairedComputer | null): NewThreadStart {
+export function newThreadSend(state: WorkspaceState, caller: Thread, command: NewThreadSend, asked?: PairedComputer | null, noProject = false): NewThreadStart {
+  if (noProject && (command.project !== undefined || command.worktree || command.worktreeId !== undefined)) return { error: NO_PROJECT_PLACED };
   const lead = isCoordinator(caller) ? caller : coordinatorOf(state.threads, caller);
   const remote = lead ? undefined : remoteLeadOf(caller);
   const catalog = catalogOf(state);
@@ -77,11 +84,12 @@ export function newThreadSend(state: WorkspaceState, caller: Thread, command: Ne
   }
   const elsewhere = asked ?? placedOn;
   if (elsewhere && remote) return { error: REMOTE_LED_HERE };
+  if (elsewhere && lead && noProject) return { error: NO_PROJECT_LED };
   if (elsewhere) return { elsewhere, command: chosen, ...(lead ? { lead } : {}) };
 
   /** With no place named it starts where the caller lives: its project, and its worktree when it has one, unless it is a coordinator. */
-  const project = chosen.project === undefined && caller.projectId ? { project: caller.projectId } : {};
-  const worktree = !role && chosen.worktree === undefined && chosen.worktreeId === undefined && caller.worktreeId ? { worktreeId: caller.worktreeId } : {};
+  const project = !noProject && chosen.project === undefined && caller.projectId ? { project: caller.projectId } : {};
+  const worktree = !noProject && !role && chosen.worktree === undefined && chosen.worktreeId === undefined && caller.worktreeId ? { worktreeId: caller.worktreeId } : {};
   /** It works under the lead, and its first message names the thread that sent it. The suggestion the caller was is the caller's alone. */
   const under = lead ? { coordinatorId: lead.id } : remote ? { lead: { threadId: remote.threadId, title: remote.title, computer: remote.computer } } : {};
   return { command: { ...chosen, ...project, ...worktree, ...under, from: caller.id } };

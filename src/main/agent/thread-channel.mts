@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { REMOTE_THREAD_READ_TIMEOUT_MS } from "../../contracts/threads.js";
-import type { BrowserRead, BrowserReadResult, BrowserWrite, SimulatorRead, SimulatorReadResult, SimulatorWrite, ExternalCommand, FindingReport, FindingResult, TerminalRead, TerminalReadResult, ThreadCommandResult, ThreadListQuery, ThreadRequest, ThreadResponse, ThreadSummary, ThreadTranscript, ThreadWaitResult } from "../../contracts/threads.js";
+import type { BrowserRead, BrowserReadResult, BrowserWrite, SimulatorRead, SimulatorReadResult, SimulatorWrite, ComputerProjects, ExternalCommand, FindingReport, FindingResult, TerminalRead, TerminalReadResult, ThreadCommandResult, ThreadListQuery, ThreadRequest, ThreadResponse, ThreadSummary, ThreadTranscript, ThreadWaitResult } from "../../contracts/threads.js";
+import { CLONE_ANSWER_MS } from "../../contracts/project-port.js";
 import type { FindingBridge } from "../tools/automation.mjs";
 import type { BrowserBridge } from "../tools/browser.mjs";
 import type { CoordinationBridge } from "../tools/coordination.mjs";
@@ -25,6 +26,8 @@ type Pending = {
 const REQUEST_TIMEOUT = 10_000;
 /** Deleting a worktree commits its loose work and removes the folder, which a large checkout drags out. */
 const WORKTREE_DELETE_TIMEOUT = 10 * 60_000;
+/** The window gives up on a clone first, so its reason is what the tool hears. */
+const CLONE_TOOL_MS = CLONE_ANSWER_MS + 60_000;
 /** Typing a long string or reading a busy screen takes the device a while. */
 const SIMULATOR_COMMAND_TIMEOUT = 120_000;
 /** A wait is answered by the window when the thread settles, so it outlasts an ordinary request. */
@@ -44,10 +47,11 @@ export class ThreadChannel {
     return {
       list: (query: ThreadListQuery) => this.request({ taskId, op: "list", ...query }, query.computer && query.computer !== "this" ? this.remoteTimeout : this.timeout) as Promise<ThreadSummary[]>,
       read: (threadId: string, limit?: number, computer?: string) => this.request({ taskId, op: "read", threadId, ...(limit === undefined ? {} : { limit }), ...(computer === undefined ? {} : { computer }) }, computer === "this" ? this.timeout : this.remoteTimeout) as Promise<ThreadTranscript>,
+      projects: (computer?: string) => this.request({ taskId, op: "projects", ...(computer === undefined ? {} : { computer }) }) as Promise<ComputerProjects[]>,
       wait: (threadId: string, timeoutMs: number) => this.request({ taskId, op: "wait", threadId, timeoutMs }, timeoutMs + WAIT_SLACK) as Promise<ThreadWaitResult>,
-      command: (command: ExternalCommand, computer?: string) => this.request(
-        { taskId, op: "command", command, ...(computer === undefined ? {} : { computer }) },
-        command.type === "worktree.delete" ? WORKTREE_DELETE_TIMEOUT : command.type.startsWith("browser.") ? this.timeout : this.remoteTimeout,
+      command: (command: ExternalCommand, computer?: string, noProject?: true) => this.request(
+        { taskId, op: "command", command, ...(computer === undefined ? {} : { computer }), ...(noProject ? { noProject } : {}) },
+        command.type === "project.add" && command.clone !== undefined ? CLONE_TOOL_MS : command.type === "worktree.delete" ? WORKTREE_DELETE_TIMEOUT : command.type.startsWith("browser.") ? this.timeout : this.remoteTimeout,
       ) as Promise<ThreadCommandResult>,
     };
   }

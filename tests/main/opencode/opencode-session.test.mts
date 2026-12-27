@@ -90,7 +90,7 @@ function setup() {
   return { provider, servers, server: () => servers.at(-1)! };
 }
 
-const threads = { list: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async () => ({ thread: null }) };
+const threads = { list: async () => [], projects: async () => [], read: async () => { throw new Error("unused"); }, wait: async () => { throw new Error("unused"); }, command: async () => ({ thread: null }) };
 
 function input(overrides: Partial<ProviderRunInput> = {}) {
   const events: ProviderEvent[] = [];

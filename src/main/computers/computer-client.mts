@@ -11,7 +11,8 @@ import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js
 import type { WorkspaceState } from "../../application/workspace-state.js";
 import type { ThreadNotice } from "../../contracts/ipc.js";
 import { COMPUTER_PROTOCOL_VERSION, COMPUTER_TRANSFER_TIMEOUT_MS, COMPUTER_SEND_TOO_LARGE, MAX_COMPUTER_MESSAGE_BYTES, isComputerServerMessage, type ComputerQuery, type ComputerServerMessage } from "../../contracts/computers.js";
-import { isComputerTransfer, type ComputerClientMessage } from "../../application/computer-requests.js";
+import { CLONE_ANSWER_MS } from "../../contracts/project-port.js";
+import { isClone, isComputerTransfer, type ComputerClientMessage } from "../../application/computer-requests.js";
 import { MOBILE_PING_INTERVAL_MS } from "../../domain/mobile.js";
 import type { ComputerStatus } from "../../domain/computers.js";
 import { WORKSPACE_SOCKET_PATH } from "../mobile/mobile-server.mjs";
@@ -153,7 +154,7 @@ function createOwed(line: { live: () => boolean; deliver: (waiting: Waiting<unkn
         held.delete(message.requestId);
         reject(new Error(line.live() ? "That computer did not answer in time." : COMPUTER_OFFLINE));
       };
-      const timer = setTimeout(expire, transferring ? COMPUTER_TRANSFER_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+      const timer = setTimeout(expire, transferring ? COMPUTER_TRANSFER_TIMEOUT_MS : isClone(message) ? CLONE_ANSWER_MS : REQUEST_TIMEOUT_MS);
       timer.unref?.();
       const waiting: Waiting<T> = { resolve, reject, timer, requestId: message.requestId, payload, transferring, ...line.current() };
       held.set(message.requestId, waiting);

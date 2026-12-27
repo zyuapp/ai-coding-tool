@@ -89,6 +89,7 @@ async function trial(number: number, scenario: Check[]) {
       assert.equal(id, parentId);
       return { thread: summary, omitted: 0, messages: [{ kind: "assistant", text: "New findings: the sorter compares numeric values in ascending order. All 17 tests passed. The investigation is still running.", at: Date.now() }] };
     },
+    async projects() { throw new Error("This check never asks for projects"); },
     async wait() { throw new Error("This check never asks to wait for another task"); },
     async command() { throw new Error("This check never authorizes changing another task"); },
   };

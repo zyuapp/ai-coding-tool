@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { isAgentSettingsReloadEvent, isAutomationRequest, isBackgroundEvent, isGoalEvent, isRunCommand, isRunEvent, isSubagentEvent, isWorkflowEvent, unreadableRequest, type AgentEvent, type AutomationFire, type AutomationRequest, type AutomationResponse, type BackgroundEvent, type RunCommand, type RunEvent, type StartRunCommand, type SubagentEvent, type ThreadRoleCommand } from "../contracts/ipc.js";
 import { isThreadRequest } from "../contracts/thread-requests.js";
 import type { ThreadRequest, ThreadResponse } from "../contracts/threads.js";
+import { CLONE_ANSWER_MS } from "../contracts/project-port.js";
 import { REMOTE_THREAD_READ_TIMEOUT_MS } from "../contracts/threads.js";
 import type { Automation, AutomationRunStatus, TickKind } from "../domain/automation.js";
 import type { AutomationScheduler } from "./automation/automation-scheduler.mjs" with { "resolution-mode": "import" };
@@ -218,6 +219,8 @@ class AgentRunHost {
   private relayThread(request: ThreadRequest) {
     const patience = request.op === "wait"
       ? request.timeoutMs + THREAD_WAIT_SLACK
+      : request.op === "command" && request.command.type === "project.add" && request.command.clone !== undefined
+        ? CLONE_ANSWER_MS + THREAD_WAIT_SLACK
       : request.op === "browser" && (request.read.op === "snapshot" || request.read.op === "screenshot" || request.read.op === "wait")
         ? request.read.timeoutMs + THREAD_WAIT_SLACK
         : (request.op === "read" && request.computer !== "this") || (request.op === "list" && request.computer && request.computer !== "this")

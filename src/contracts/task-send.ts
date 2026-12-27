@@ -15,6 +15,7 @@ type SendReach = "anyone" | "starting" | "window";
 const SEND_REACH: { readonly [Field in keyof Omit<TaskSend, "type">]-?: SendReach } = {
   taskId: "anyone",
   project: "anyone",
+  computerId: "window",
   text: "anyone",
   steer: "anyone",
   worktree: "anyone",

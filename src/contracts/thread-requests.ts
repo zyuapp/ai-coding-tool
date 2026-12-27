@@ -21,7 +21,8 @@ export function isThreadRequest(value: unknown): value is ThreadRequest {
   }
   if (request.op === "read") return isString(request.threadId) && (request.limit === undefined || isCount(request.limit));
   if (request.op === "wait") return isString(request.threadId) && isCount(request.timeoutMs) && request.timeoutMs <= MAX_THREAD_WAIT_MS;
-  if (request.op === "command") return isExternalCommand(request.command);
+  if (request.op === "projects") return true;
+  if (request.op === "command") return isExternalCommand(request.command) && (request.noProject === undefined || request.noProject === true);
   if (request.op === "browser") return isBrowserRead(request.read);
   if (request.op === "terminal") return isTerminalRead(request.read);
   if (request.op === "simulator") return isSimulatorRead(request.read);

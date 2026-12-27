@@ -296,34 +296,35 @@ test("the project picker labels and groups duplicate repository names by compute
     { id: "studio-two", root: "/repo/second" },
     { id: "local-two", root: "/repo/another" },
   ];
-  const studio = { id: "studio", name: "Studio Mac", offline: true };
+  const studio = { id: "studio", name: "Studio Mac", offline: false };
   const air = { id: "air", name: "Air", offline: false };
   const projectHosts = new Map([["studio-one", studio], ["studio-two", studio], ["air-one", air]]);
   const chosen: Array<string | undefined> = [];
   const options = (projectId: string) => React.createElement(ThreadStartOptions, {
-    projects, projectHosts, projectId, branch: null, worktree: false,
+    projects, projectHosts, projectId, computers: [studio, air], computerId: projectHosts.get(projectId)?.id ?? null, branch: null, worktree: false,
     onSelectProject: (id) => { chosen.push(id); },
     onAddProject() {},
     onSelectBranch() {}, onSetWorktree() {}, coordinator: false, onSetCoordinator() {},
   });
   const view = await mount(options("studio-one"));
   const trigger = query<HTMLButtonElement>(view.container, 'button[aria-label="Project: shared on Studio Mac"]');
-  assert.equal(query(trigger, ".host-mark.offline").textContent, "Studio Mac");
+  assert.equal(query(trigger, ".host-mark").textContent, "Studio Mac");
   await act(async () => { trigger.click(); });
   const groups = () => [...view.container.querySelectorAll('[role="group"]')];
   const rows = () => [...view.container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
   assert.deepEqual(groups().map(groupName), ["This computer", "Air", "Studio Mac"]);
   assert.deepEqual([...view.container.querySelectorAll(".thread-start-popover .menu-group-label .host-mark")].map((heading) => heading.textContent), ["This computer", "Air", "Studio Mac"]);
   assert.deepEqual(rows().map((row) => row.getAttribute("aria-label")), [
-    null, "another on This computer", "shared on This computer", "shared on Air", "second on Studio Mac", "shared on Studio Mac",
+    "No project on This computer", "another on This computer", "shared on This computer", "Add project on This computer",
+    "No project on Air", "shared on Air", "Add project on Air",
+    "No project on Studio Mac", "second on Studio Mac", "shared on Studio Mac", "Add project on Studio Mac",
   ], "groups sort each computer's projects by name despite interleaving in the input");
-  assert.deepEqual(rows().map((row) => row.textContent), ["No project", "another", "shared", "shared", "second", "shared"], "headings identify the computer once for each group");
   assert.equal(rows().filter((row) => row.getAttribute("aria-selected") === "true")[0]?.getAttribute("aria-label"), "shared on Studio Mac");
   await act(async () => {
-    item(rows()[2]).focus();
-    item(rows()[2]).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }));
+    item(rows()[3]).focus();
+    item(rows()[3]).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }));
   });
-  assert.equal(document.activeElement, rows()[3], "keyboard navigation crosses computer headings");
+  assert.equal(document.activeElement, rows()[4], "keyboard navigation crosses computer headings");
 
   const search = query<HTMLInputElement>(view.container, 'input[aria-label="Search projects"]');
   const type = async (text: string) => {
@@ -334,22 +335,59 @@ test("the project picker labels and groups duplicate repository names by compute
   };
   await type("STUDIO");
   assert.deepEqual(groups().map(groupName), ["Studio Mac"]);
-  assert.equal(rows().length, 2, "a host search includes every repository on that computer");
+  assert.deepEqual(rows().map((row) => row.textContent), ["No project", "second", "shared", "Add project…"], "a host search includes everything on that computer");
   await type("missing");
   assert.equal(query(view.container, ".thread-start-empty").textContent, "No project matches");
   await type("air");
-  await act(async () => { item(rows()[0]).click(); });
+  await act(async () => { item(rows()[1]).click(); });
   assert.deepEqual(chosen, ["air-one"], "the duplicate repository name still selects the correct project id");
   assert.equal(trigger.getAttribute("aria-expanded"), "false");
   await view.render(options("air-one"));
   assert.equal(query(view.container, 'button[aria-label="Project: shared on Air"] .host-mark').textContent, "Air");
   await view.render(options("local-one"));
   assert.equal(query(view.container, 'button[aria-label="Project: shared on This computer"] .host-mark').textContent, "This computer");
-  await view.render(React.cloneElement(options("local-one"), { projects: projects.filter((project) => !projectHosts.has(project.id)) }));
+  await view.render(React.cloneElement(options("local-one"), { computers: [], projects: projects.filter((project) => !projectHosts.has(project.id)) }));
   const localTrigger = query<HTMLButtonElement>(view.container, 'button[aria-label^="Project: "]');
-  assert.equal(localTrigger.textContent, "shared", "hosts outside the picker leave its local-only presentation plain");
+  assert.equal(localTrigger.textContent, "shared", "with no computer paired the picker names none");
   await act(async () => { localTrigger.click(); });
   assert.equal(query(view.container, '[role="listbox"]').textContent, "No projectanothershared");
+  await view.unmount();
+});
+
+test("a paired computer with no projects is one to start on, and one that is away takes nothing", async () => {
+  const ThreadStartOptions = await heldStartOptions();
+  window.desktop = fakeDesktop();
+  const picked: Array<[string | undefined, string | undefined]> = [];
+  const added: Array<string | undefined> = [];
+  const agent = { id: "agent", name: "agent-1", offline: false };
+  const options = (computerId: string | null, away = false) => React.createElement(ThreadStartOptions, {
+    projects: [], projectId: null, computers: [{ id: "studio", name: "Studio Mac", offline: true }, { ...agent, offline: away }], computerId, branch: null, worktree: false,
+    onSelectProject: (id, computer) => { picked.push([id, computer]); },
+    onAddProject: (computer) => { added.push(computer); },
+    onSelectBranch() {}, onSetWorktree() {}, coordinator: false, onSetCoordinator() {},
+  });
+  const view = await mount(options(null));
+  const trigger = () => query<HTMLButtonElement>(view.container, 'button[aria-label^="Project: "]');
+  const row = (name: string) => query<HTMLButtonElement>(view.container, `[role="option"][aria-label="${name}"]`);
+  const names = () => [...view.container.querySelectorAll('[role="option"]')].map((option) => option.getAttribute("aria-label"));
+  assert.equal(trigger().getAttribute("aria-label"), "Project: No project on This computer");
+  await act(async () => { trigger().click(); });
+  assert.deepEqual(names(), ["No project on This computer", "Add project on This computer", "No project on agent-1", "Add project on agent-1"]);
+  assert.match(query(view.container, '[role="listbox"]').textContent, /Studio MacOffline/);
+  await act(async () => { row("No project on agent-1").click(); });
+  await act(async () => { trigger().click(); });
+  await act(async () => { row("Add project on agent-1").click(); });
+  assert.deepEqual(picked, [[undefined, "agent"]]);
+  assert.deepEqual(added, ["agent"]);
+
+  await view.render(options("agent"));
+  assert.equal(trigger().getAttribute("aria-label"), "Project: No project on agent-1");
+  await act(async () => { trigger().click(); });
+  assert.equal(row("No project on agent-1").getAttribute("aria-selected"), "true");
+  assert.equal(row("No project on This computer").getAttribute("aria-selected"), "false");
+
+  await view.render(options("agent", true));
+  assert.equal(query(trigger(), ".host-mark.offline").textContent, "agent-1", "a draft for a computer that went away still names it");
   await view.unmount();
 });
 
@@ -466,12 +504,12 @@ test("the project picker leads with recent projects until a search starts", asyn
   assert.equal(query(view.container, '[role="listbox"]').textContent, "No projectalphabetagamma");
 
   const studio = { id: "studio", name: "Studio Mac", offline: false };
-  await view.render(options(["beta"], { projectHosts: new Map([["beta", studio]]) }));
+  await view.render(options(["beta"], { projectHosts: new Map([["beta", studio]]), computers: [studio] }));
   await act(async () => { trigger.click(); });
   await act(async () => { trigger.click(); });
   assert.deepEqual(groups(), ["Recent", "This computer", "Studio Mac"], "computer headings follow Recent");
-  assert.equal(rows()[1]?.getAttribute("aria-label"), "beta on Studio Mac", "a recent row names its computer");
-  assert.equal(query(rows()[1]!, ".host-mark").textContent, "Studio Mac", "a recent row shows its computer, which no heading names");
+  assert.equal(rows()[0]?.getAttribute("aria-label"), "beta on Studio Mac", "a recent row names its computer");
+  assert.equal(query(rows()[0]!, ".host-mark").textContent, "Studio Mac", "a recent row shows its computer, which no heading names");
   assert.equal(rows()[2]?.querySelector(".host-mark"), null, "rows under a computer heading leave the computer to it");
 
   await view.render(options(["alpha", "twin"], { projects: [...projects, { id: "twin", root: "/other/alpha" }] }));

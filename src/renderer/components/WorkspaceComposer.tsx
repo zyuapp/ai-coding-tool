@@ -6,6 +6,7 @@ import { THREAD_START_PROJECT_MENU } from "../../application/state/dialogs";
 import { attachDroppedFiles, imageSources } from "../dropped-files";
 import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
 import { sentPrompts } from "../../domain/conversation";
+import { threadHostOf } from "../../application/computers";
 import { attachmentSendFor } from "../../application/composer-attachments";
 import { useCommandControls } from "./CommandControl";
 import { usePlanUsageReads } from "../task-workspace/plan-usage-reads";
@@ -82,7 +83,9 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
       startOptions={!thread && workspace.restored && (
         <ThreadStartOptions
           projects={workspace.startProjects}
-          projectHosts={workspace.projectHosts}
+          projectHosts={workspace.startHosts}
+          computers={workspace.computerLinks.map(threadHostOf)}
+          computerId={workspace.activeComputer?.id ?? null}
           projectId={workspace.currentProject?.id ?? null}
           projectsOpen={workspace.openMenu === THREAD_START_PROJECT_MENU}
           projectsToken={workspace.composerFocus}
@@ -92,13 +95,14 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
           branch={workspace.draftBranch}
           worktree={workspace.draftWorktree}
           {...(workspace.draftWorktreeName ? { startsInWorktree: workspace.draftWorktreeName } : {})}
-          onSelectProject={(projectId) => {
+          onSelectProject={(projectId, computerId) => {
             if (projectId) void workspace.dispatch({ type: "view.remember-project", projectId });
-            if ((projectId ?? null) !== (workspace.currentProject?.id ?? null)) void workspace.actions.newThread(projectId);
+            const moved = (projectId ?? null) !== (workspace.currentProject?.id ?? null) || (!projectId && computerId !== undefined && computerId !== (workspace.activeComputer?.id ?? "this"));
+            if (moved) void (projectId || !computerId ? workspace.actions.newThread(projectId) : workspace.actions.newThreadOn(computerId));
             /** A thread started on another computer moves no caret here, so the composer is asked for either way. */
             void workspace.dispatch({ type: "view.focus-composer" });
           }}
-          onAddProject={workspace.actions.openFolder}
+          onAddProject={workspace.actions.openFolderOn}
           onSelectBranch={workspace.actions.setBranch}
           onSetWorktree={workspace.actions.setWorktree}
           worktreeChoices={workspace.draftWorktreeChoices}

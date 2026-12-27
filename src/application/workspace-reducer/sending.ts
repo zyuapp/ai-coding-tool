@@ -218,11 +218,11 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   }
   /** Which checkout a thread yet to exist starts in: one the caller named, else the one the draft is pointed at. */
   const named = namedPlace(state, { project: input.project, worktreeId: thread ? undefined : (input.worktreeId ?? (draftKey === undefined ? undefined : state.draftWorktreeId ?? undefined)) });
-  if ("error" in named) return { refusal: named.error };
+  if ("error" in named) return refuse(named.error);
   const namedWorktree = named.worktree;
   const projectId = thread?.projectId ?? namedWorktree?.projectId ?? named.project?.id ?? (draftKey === undefined ? null : state.draftProjectId);
   const project = projectId ? state.projects.find((item) => item.id === projectId) : undefined;
-  if (projectId && !project) return { refusal: MISSING_PROJECT_ERROR };
+  if (projectId && !project) return refuse(MISSING_PROJECT_ERROR);
   /** The composer's own send takes the role the draft was given; a caller's `role` outranks it. */
   const role = thread ? undefined : input.role ?? (draftKey === undefined ? undefined : state.draftRole ?? undefined);
   const pending: PendingRun = {
@@ -260,7 +260,7 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   const branch = thread ? null : input.branch ?? (draftKey === undefined ? null : state.draftBranch);
   /** Starting from a branch without a checkout of its own moves the project, so nothing may be running in it. */
   if (branch && !wantsWorktree && project && runsInWorkspace(state, project.workspaceId)) {
-    return { refusal: CHECKOUT_RUNNING_ERROR };
+    return refuse(CHECKOUT_RUNNING_ERROR);
   }
   const resolving = resolveWorkspaceEffect(pending.id, thread, project, namedWorktree ?? worktreeFor(state, thread), wantsWorktree, branch);
   const pended = pendingStep(state, { ...pending, ...(resolving.createWorktree ? { creatingWorktree: true } : {}) });

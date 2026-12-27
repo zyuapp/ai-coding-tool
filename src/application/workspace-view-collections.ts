@@ -1,7 +1,7 @@
 import type { AutomationView } from "../domain/automation.js";
 import type { Thread } from "../domain/thread.js";
 import type { Worktree } from "../domain/worktree.js";
-import { remoteCollections, showsThisComputer } from "./computers.js";
+import { remoteCollections, showsThisComputer, threadHostOf, type ThreadHost } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import type { Project } from "../domain/project.js";
 import { orderProjects } from "./project-order.js";
@@ -66,6 +66,40 @@ function sameWorktrees(before: ReadonlyMap<string, Worktree>, next: ReadonlyMap<
     if (!held || (held !== worktree && !sameFields(held, worktree))) return false;
   }
   return true;
+}
+
+function sameHosts(before: ReadonlyMap<string, ThreadHost>, next: ReadonlyMap<string, ThreadHost>) {
+  if (before.size !== next.size) return false;
+  for (const [id, host] of next) {
+    const held = before.get(id);
+    if (!held || !sameFields(held, host)) return false;
+  }
+  return true;
+}
+
+/**
+ * Every computer's projects, this one's first, for a draft to start in. The sidebar's filter narrows
+ * what is listed, never where a thread may begin, so the draft's own project is always among these.
+ * A computer whose line is down takes no thread, so its projects wait with it, but for the one a
+ * draft still on screen names.
+ */
+function projectsToStartIn(state: WorkspaceState): Project[] {
+  const own = orderProjects(state.projects);
+  const others: Project[] = [];
+  for (const { id, status, state: shown } of state.computers.paired) {
+    if (!shown) continue;
+    if (status === "connected") others.push(...orderProjects(shown.projects.filter((project) => !project.unlisted || project.id === shown.draftProjectId)));
+    else if (id === state.computers.active) others.push(...shown.projects.filter((project) => project.id === shown.draftProjectId));
+  }
+  return others.length ? [...own, ...others] : own;
+}
+
+/** Which paired computer each of those projects is on, whatever the sidebar is narrowed to. */
+function hostsToStartOn(paired: readonly PairedComputer[]): Map<string, ThreadHost> {
+  return new Map(paired.flatMap((computer) => {
+    const host = threadHostOf(computer);
+    return (computer.state?.projects ?? []).map((project) => [project.id, host] as const);
+  }));
 }
 
 function union(own: Set<string>, others: Set<string>) {
@@ -168,23 +202,8 @@ function createViewCollections() {
     },
   );
 
-  /**
-   * Every computer's projects, this one's first, for a draft to start in. The sidebar's filter narrows
-   * what is listed, never where a thread may begin, so the draft's own project is always among these.
-   * A computer whose line is down takes no thread, so its projects wait with it.
-   */
-  const startProjects = selector(
-    (state) => [state.projects, state.computers.paired],
-    (state) => {
-      const own = orderProjects(state.projects);
-      const others: Project[] = [];
-      for (const computer of state.computers.paired) {
-        const shown = computer.state;
-        if (shown && computer.status === "connected") others.push(...orderProjects(shown.projects.filter((project) => !project.unlisted || project.id === shown.draftProjectId)));
-      }
-      return others.length ? [...own, ...others] : own;
-    },
-  );
+  const startProjects = selector((state) => [state.projects, state.computers.paired, state.computers.active], projectsToStartIn);
+  const startHosts = selector((state) => [state.computers.paired], (state) => hostsToStartOn(state.computers.paired), sameHosts);
 
   /** The Projects page lists every computer's projects, whatever the sidebar is narrowed to. */
   const projectSettings = selector((state) => [state.projects, state.threads, state.computers.paired], projectSettingsRows);
@@ -243,6 +262,7 @@ function createViewCollections() {
       unreadCount: lists.unreadCount + remote(state).unreadCount,
       lists: sidebar(state),
       startProjects: startProjects(state),
+      startHosts: startHosts(state),
       projectSettings: projectSettings(state),
       busy: busy(state),
       blocked: blocked(state),

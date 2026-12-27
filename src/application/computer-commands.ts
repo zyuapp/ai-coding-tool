@@ -3,13 +3,12 @@ import type { ThreadNotice } from "../contracts/ipc.js";
 import { MAX_COMPUTER_NAME, type ComputerLink, type DiscoveredComputer } from "../domain/computers.js";
 import { isCoordinator, remoteLeadOf } from "../domain/coordination.js";
 import type { SentDraft } from "./computers.js";
-import { settledFilter, type ComputersSliceState, type PairedComputer } from "./state/computers.js";
+import { keepsScreen, settledFilter, type ComputersSliceState, type PairedComputer } from "./state/computers.js";
 import { composerOf, sentElsewhereIn } from "./composer-drafts.js";
 import type { SliceTransition } from "./workspace-reducer/slice.js";
 import { announcedNotice } from "./notices.js";
 import type { WorkspaceEffect, WorkspaceInput } from "./workspace-reducer.js";
 import type { WorkspaceState } from "./workspace-state.js";
-import { frontDock } from "./workspace-dock.js";
 
 /** What the host process says about the paired computers: who is paired, and what each one's workspace now is. */
 export type ComputerEvent =
@@ -23,8 +22,10 @@ export type ComputerEvent =
   | { type: "computer.notice"; id: string; notice: ThreadNotice }
   /** A paired computer took the draft a send carried, so this window lets go of it. */
   | { type: "computers.forwarded"; draft: SentDraft }
-  /** The thread a paired computer says a carried command acted on, such as one it just started, for whoever asked. */
-  | { type: "computers.answered"; taskId: string };
+  /** The thread or project a paired computer says a carried command acted on, such as one it just started, for whoever asked. */
+  | { type: "computers.answered"; taskId?: string; projectId?: string }
+  /** Why what a thread asked of a paired computer was not done, which answers that thread alone. */
+  | { type: "computers.refused"; message: string };
 
 /** The host process holds the lines and the tokens, so every command here is described and never done. */
 export type ComputerEffect =
@@ -39,9 +40,9 @@ export type ComputerEffect =
   /**
    * Inputs on their way to the computer that holds the thread they are about, with the draft a send
    * carries, or the thread a coordinator here asked for there. A `silent` one is housekeeping, whose
-   * failure is no error.
+   * failure is no error; a `quiet` one was asked by a thread, which alone hears that it failed.
    */
-  | { type: "computer.forward"; id: string; inputs: WorkspaceInput[]; projectAddRequest?: number; draft?: SentDraft; proposal?: { taskId: string; proposalId: string }; silent?: true };
+  | { type: "computer.forward"; id: string; inputs: WorkspaceInput[]; projectAddRequest?: number; draft?: SentDraft; proposal?: { taskId: string; proposalId: string }; silent?: true; quiet?: true };
 
 export type ComputerInput = ComputerCommand | ComputerEvent;
 
@@ -61,21 +62,20 @@ function linked(state: WorkspaceState, links: ComputerLink[]): PairedComputer[] 
   return links.map((link) => {
     const known = held.get(link.id);
     if (known && known.status === link.status && known.error === link.error && known.name === link.name && known.host === link.host && known.capabilities === link.capabilities) return known;
-    return { ...link, state: known?.state ?? null };
+    const back = known && known.status !== "connected" && link.status === "connected" && known.id === state.computers.active && known.state?.currentId === null;
+    return { ...link, state: known?.state ?? null, ...(back || known?.redraft ? { redraft: true as const } : {}) };
   });
 }
 
 /**
  * Which paired computer the conversation shows as the lines move. One whose line drops leaves the
- * screen, except while its terminal is in front, which waits to restore the same shell; it comes
- * back on screen when its line does, unless the window has moved on in the meantime.
+ * screen unless {@link keepsScreen} holds; it comes back on screen when its line does, unless the
+ * window has moved on in the meantime.
  */
 function onScreen(computers: WorkspaceState["computers"], paired: PairedComputer[]): Pick<WorkspaceState["computers"], "active" | "dropped"> {
   const selected = paired.find((computer) => computer.id === computers.active);
   if (selected) {
-    const dock = selected.state ? frontDock(selected.state).dock : null;
-    const terminalVisible = dock?.open && dock.terminals.some((terminal) => terminal.id === dock.tab);
-    return selected.status === "connected" || terminalVisible ? { active: selected.id, dropped: null } : { active: null, dropped: selected.id };
+    return keepsScreen(selected) ? { active: selected.id, dropped: null } : { active: null, dropped: selected.id };
   }
   if (computers.active !== null) return { active: null, dropped: null };
   const returning = paired.find((computer) => computer.id === computers.dropped);
@@ -138,7 +138,9 @@ export function reduceComputers(state: WorkspaceState, input: ComputerInput): Co
     case "computers.forwarded":
       return { edits: [sentElsewhereIn(composerOf(state), input.draft)] };
     case "computers.answered":
-      return { result: { ok: true, taskId: input.taskId } };
+      return { result: { ok: true, ...(input.taskId === undefined ? {} : { taskId: input.taskId }), ...(input.projectId === undefined ? {} : { projectId: input.projectId }) } };
+    case "computers.refused":
+      return { result: { ok: false, message: input.message } };
     case "computers.changed": {
       const paired = linked(state, input.links);
       /** A pairing that now shows up as a link is done; one that went away, or whose line dropped, takes the screen with it. */
@@ -150,7 +152,11 @@ export function reduceComputers(state: WorkspaceState, input: ComputerInput): Co
     case "computer.state": {
       const computer = computers.paired.find((item) => item.id === input.id);
       if (!computer) return {};
-      return withComputers(state, { paired: computers.paired.map((item) => item === computer ? { ...item, state: input.state } : item) });
+      const { redraft, ...held } = computer;
+      /** One that restarted opens on a thread of its own, so it is asked for the new thread being written there again. */
+      const lost = redraft && computers.active === computer.id && input.state.currentId !== null;
+      const again: WorkspaceEffect[] = lost ? [{ type: "computer.forward", id: computer.id, inputs: [{ type: "task.new", projectId: computer.state?.draftProjectId ?? undefined }] }] : [];
+      return withComputers(state, { paired: computers.paired.map((item) => item === computer ? { ...held, state: input.state } : item) }, again);
     }
     /**
      * A thread there working under a coordinator here is announced here, under that coordinator's

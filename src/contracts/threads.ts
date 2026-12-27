@@ -2,6 +2,7 @@ import type { SimulatorDevice, SimulatorShot, SimulatorSnapshot } from "../domai
 import type { AppCommand } from "./commands.js";
 import type { AgentCommandType } from "./workspace-view-input.js";
 import type { BrowserInspection, BrowserInspectionResult, BrowserShot, BrowserSnapshot, BrowserTab } from "../domain/browser.js";
+import type { ComputerStatus } from "../domain/computers.js";
 import type { ConversationMessageKind } from "../domain/conversation.js";
 import type { TerminalSession, TerminalSnapshot } from "../domain/terminal.js";
 import type { ThreadRole } from "../domain/thread-role.js";
@@ -88,7 +89,8 @@ export type ThreadTranscript = {
  * The commands anything outside the window may dispatch. Starting a thread (in the project checkout,
  * in a worktree of its own, or in one the project already has), continuing, archiving and stopping
  * one is allowed, as is moving one into a worktree the project already has or back to the project,
- * deleting a worktree by its id, giving a thread its role and driving the browser panel; moving the
+ * deleting a worktree by its id, giving a thread its role, adding a project without showing it and
+ * driving the browser panel; moving the
  * user around the app, changing how much a thread is allowed to do, removing projects, clearing the
  * browser session, and answering approvals — the browser's own included — are not.
  */
@@ -150,8 +152,9 @@ export type ThreadRequest = {
   | ({ op: "list" } & ThreadListQuery)
   | { op: "read"; threadId: string; limit?: number; computer?: string }
   | { op: "wait"; threadId: string; timeoutMs: number }
-  /** `computer` names the paired computer a new thread starts on. */
-  | { op: "command"; command: ExternalCommand; computer?: string }
+  | { op: "projects"; computer?: string }
+  /** `computer` names the paired computer a new thread starts on or a folder is added on. `noProject` starts the thread with none. */
+  | { op: "command"; command: ExternalCommand; computer?: string; noProject?: true }
   | { op: "browser"; read: BrowserRead }
   | { op: "terminal"; read: TerminalRead }
   | { op: "simulator"; read: SimulatorRead }
@@ -196,9 +199,23 @@ export type ThreadWaitResult = {
   reply: string | null;
 };
 
+/** A project as a caller may name it to start a thread there. */
+export type ProjectSummary = { id: string; name: string; root: string };
+
+/** One computer and the projects it holds. `projects` is null for one that has yet to say, never for one with none. */
+export type ComputerProjects = {
+  /** Absent for this computer. */
+  id?: string;
+  name: string;
+  status: ComputerStatus;
+  projects: ProjectSummary[] | null;
+};
+
 /** What a dispatched command did, so the caller can name the thread it just acted on. */
 export type ThreadCommandResult = {
   thread: ThreadSummary | null;
+  /** The project a folder was added as. */
+  project?: ProjectSummary;
   /** What a deleted worktree left behind, such as the commit its loose work went into. */
   notice?: string;
 };

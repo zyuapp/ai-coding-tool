@@ -4,7 +4,7 @@ import type { MoveAfterRun } from "../domain/worktree.js";
 import { browserTarget, dockFor, dockOwner, terminalTarget, type WorkspaceState } from "../application/workspace-state.js";
 import { threadSummary, threadWaitResult } from "../application/thread-projection.js";
 import { isWorking, threadActivity } from "../application/thread-activity.js";
-import { listAcrossComputers, namedComputer, online, readAcrossComputers, remoteSummary, resolveThreadRead, tag, type PreparedThreadRequest } from "./thread-reads.js";
+import { computerProjects, listAcrossComputers, namedComputer, online, projectSummary, readAcrossComputers, remoteSummary, resolveThreadRead, tag, type PreparedThreadRequest } from "./thread-reads.js";
 import { projectOnComputer } from "../application/computers.js";
 import { coordinationMembers, memberActivity } from "../application/coordination.js";
 import { canResolve, coordinatedThreadStatus } from "../application/coordinated-thread-status.js";
@@ -18,6 +18,8 @@ import { scheduledRun } from "../application/run-testimony.js";
 import type { WorkspaceInput } from "../application/workspace-reducer.js";
 import type { WorkspaceExecution } from "../application/workspace-execution.js";
 import type { ExternalCommand, FindingReport, FindingResult, SimulatorRead, SimulatorReadResult, ThreadCommandResult, ThreadRequest, ThreadResponse, ThreadTranscript } from "../contracts/threads.js";
+import { offlineMessage } from "../domain/computers.js";
+import { normalizeProjectRoot, sameRoot, type Project } from "../domain/project.js";
 import { REMOTE_UNSUPPORTED } from "../contracts/computer-capabilities.js";
 import { terminalLineLimit } from "../domain/terminal.js";
 import { isCoordinator, MAX_PROPOSALS, openDecisions, type CoordinationState, type DecisionRequest, type MemoryChange, type ProposalRequest, type ThreadProposal } from "../domain/coordination.js";
@@ -149,8 +151,10 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
     if (request.op === "resolve") return ok(await resolveThread(host, request.taskId, request.threadId));
     if (request.op === "memory") return ok(await rememberFor(host, request.taskId, request.change));
     if (request.op === "propose") return ok(await proposeThreads(host, request.taskId, request.proposals));
+    if (request.op === "projects") return ok(computerProjects(host.state(), request.computer ?? "all"));
     const { command } = request;
     const before = host.state();
+    if (command.type === "project.add") return ok(await addProject(host, command, request.computer === undefined ? null : namedComputer(before, request.computer, "A project is added")));
     /** A browser or simulator command acts on a panel rather than a thread, so it answers with the panel's own error. */
     if (command.type.startsWith("browser.") || command.type.startsWith("simulator.")) {
       const result = await host.execute(command).completed;
@@ -185,12 +189,12 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
     if (refusal) return failed(refusal);
     /** A new thread starts by the rules every start shares; a command for an existing thread goes where that thread is. */
     const start = named.type === "task.send" && named.taskId === undefined && caller
-      ? newThreadSend(before, caller, named, request.computer === undefined ? undefined : namedComputer(before, request.computer))
+      ? newThreadSend(before, caller, named, request.computer === undefined ? undefined : namedComputer(before, request.computer), request.noProject)
       : null;
     if (start && "error" in start) return failed(start.error);
     if (start?.elsewhere) {
       if (start.lead) return ok(await proposeElsewhere(host, caller!, start.lead, start.elsewhere, named as NewThreadSend));
-      return ok(await commandElsewhere(host, start.elsewhere, start.command, caller));
+      return ok(await commandElsewhere(host, start.elsewhere, start.command, caller, request.noProject));
     }
     if (target?.computer) return ok(await commandElsewhere(host, target.computer, named, caller));
     /** A message a thread sends names the thread it came from, even one to itself, so it is never taken for the user's. */
@@ -286,9 +290,9 @@ const ARRIVAL_MS = 5_000;
  * A command for a paired computer's thread, or for a new thread there, goes through the reducer,
  * which carries it to that computer. The message says which thread sent it, since that computer
  * may not hold this one's threads, and a new thread starts in the project there that this one's
- * own project matches unless another is named.
+ * own project matches unless another is named, or in none when `noProject` says so.
  */
-async function commandElsewhere(host: ThreadRequestHost, computer: PairedComputer, command: ExternalCommand, caller: Thread | undefined): Promise<ThreadCommandResult> {
+async function commandElsewhere(host: ThreadRequestHost, computer: PairedComputer, command: Exclude<ExternalCommand, { type: "project.add" }>, caller: Thread | undefined, noProject = false): Promise<ThreadCommandResult> {
   online(computer, "reached");
   if (!computer.state) throw new Error(`${computer.name} has not sent its threads yet. Try again once it is connected.`);
   const state = host.state();
@@ -297,10 +301,9 @@ async function commandElsewhere(host: ThreadRequestHost, computer: PairedCompute
   if (command.type === "task.send" && sender && !computer.capabilities?.includes(SIGNED_SEND)) throw new Error(REMOTE_UNSUPPORTED);
   if (command.type === "task.send" && command.taskId === undefined) {
     const own = state.projects.find((project) => project.id === caller?.projectId);
-    const found = projectOnComputer(computer, command.project, own);
-    if ("error" in found) throw new Error(found.error);
-    const { project } = found;
-    const result = await host.execute({ ...command, project: project.id, ...(sender ? { sender } : {}) }).completed;
+    const found = noProject ? null : projectOnComputer(computer, command.project, own);
+    if (found && "error" in found) throw new Error(command.project === undefined ? `${found.error} Pass noProject to start it there without one.` : found.error);
+    const result = await host.execute({ ...command, computerId: computer.id, ...(found ? { project: found.project.id } : {}), ...(sender ? { sender } : {}) }).completed;
     if (!result.ok) throw new Error(result.message);
     const taskId = result.taskId;
     if (taskId === undefined) throw new Error(`${computer.name} did not say which thread it started.`);
@@ -316,6 +319,32 @@ async function commandElsewhere(host: ThreadRequestHost, computer: PairedCompute
   const result = await host.execute(signed).completed;
   if (!result.ok) throw new Error(result.message);
   return { thread: command.taskId === undefined ? null : remoteSummary(host.state(), computer.id, command.taskId) };
+}
+
+/**
+ * Adds a folder as a project, here or on `computer`, and names it as a start takes it. It changes
+ * nothing on screen: the outcome, good or bad, is this answer alone.
+ */
+async function addProject(host: ThreadRequestHost, command: Extract<ExternalCommand, { type: "project.add" }>, computer: PairedComputer | null): Promise<ThreadCommandResult> {
+  if (computer) {
+    if (computer.status !== "connected") throw new Error(offlineMessage(computer));
+    if (!computer.state) throw new Error(`${computer.name} has not sent its projects yet. Try again once it is connected.`);
+  }
+  const result = await host.execute({ ...command, ...(computer ? { computerId: computer.id } : {}), quiet: true }).completed;
+  if (!result.ok) throw new Error(computer ? `On ${computer.name}: ${result.message}` : result.message);
+  const { projectId } = result;
+  /** An older build says only that it added the folder, which its path then finds. */
+  const added = (project: Project) => projectId === undefined ? endsAt(project.root, command.root) : project.id === projectId;
+  const find = (state: WorkspaceState) => (computer ? state.computers.paired.find((item) => item.id === computer.id)?.state : state)?.projects.find(added);
+  const { state } = await waitFor(host, (state) => !find(state), ARRIVAL_MS);
+  const project = find(state);
+  const where = computer ? ` on ${computer.name}` : "";
+  return project ? { thread: null, project: projectSummary(project) } : { thread: null, notice: `Added ${command.root}${where}. list_projects shows it once that computer has sent it.` };
+}
+
+/** Whether `root` is the folder a caller named, whose `~` only the computer holding it can read. */
+function endsAt(root: string, named: string): boolean {
+  return named.startsWith("~/") ? normalizeProjectRoot(root).endsWith(normalizeProjectRoot(named.slice(1))) : sameRoot(root, named);
 }
 
 /**

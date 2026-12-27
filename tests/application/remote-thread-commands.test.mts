@@ -6,9 +6,10 @@ import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import type { PairedComputer } from "../../src/application/state/computers.ts";
 import { answerThreadRequest, releaseThreadWaiters, type ThreadRequestHost } from "../../src/host/thread-requests.ts";
 import { computerEffects } from "../../src/host/computer-effects.ts";
+import { projectEffects } from "../../src/host/project-effects.ts";
 import type { EffectHost } from "../../src/host/effect-host.ts";
 import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED } from "../../src/contracts/computer-capabilities.ts";
-import type { ExternalCommand, ThreadCommandResult, ThreadRequest, ThreadWaitResult } from "../../src/contracts/threads.ts";
+import type { ComputerProjects, ExternalCommand, ThreadCommandResult, ThreadRequest, ThreadWaitResult } from "../../src/contracts/threads.ts";
 import type { StartRunCommand } from "../../src/contracts/ipc.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import type { ComputerThreadQuery } from "../../src/contracts/computers.ts";
@@ -18,7 +19,7 @@ import { PROJECT, activeRun, task, workspace } from "./workspace-reducer-fixture
 const REMOTE_PROJECT = { id: "remote-project", root: PROJECT.root, workspaceId: "remote-workspace" };
 
 /** A computer's own workspace, which resolves the checkout a send asks for the way the desktop would. */
-function computer(initial: WorkspaceState) {
+function computer(initial: WorkspaceState, desktop: Partial<EffectHost["desktop"]> = {}) {
   let state = initial;
   const inputs: WorkspaceInput[] = [];
   const runs: StartRunCommand[] = [];
@@ -28,10 +29,17 @@ function computer(initial: WorkspaceState) {
     perform: async (effect, dispatch) => {
       if (effect.type === "resolve-run-workspace") await dispatch({ type: "run.resolved", pendingId: effect.pendingId, workspace: { id: "scratch", kind: "projectless", root: "/scratch" } });
       if (effect.type === "start-run") runs.push(effect.command);
+      if (effect.type === "add-project") await projectEffects["add-project"](effect, { dispatch, desktop } as unknown as EffectHost);
     },
   };
   return { state: () => state, set: (next: WorkspaceState) => { state = next; }, inputs, runs, execute: (input: WorkspaceInput) => { inputs.push(input); return executeWorkspaceInput(input, execution); } };
 }
+
+/** Opens the folder a computer is asked to add, whose `~` it reads as its own home. A folder named broken is one it cannot. */
+const registerProject: EffectHost["desktop"]["registerProject"] = async (root) => {
+  if (root.endsWith("broken")) throw new Error(`There is no folder at ${root}.`);
+  return { id: `ws:${root}`, kind: "project", root: root.replace(/^~/, "/home/me") };
+};
 
 /**
  * This computer, paired with "Linux". A command carried there runs in Linux's own workspace, and
@@ -40,8 +48,9 @@ function computer(initial: WorkspaceState) {
 function pair(overrides: Partial<PairedComputer> = {}) {
   const linux = computer(workspace({
     projects: [REMOTE_PROJECT],
+    lastFolder: REMOTE_PROJECT.root,
     threads: [task("remote-id", { projectId: REMOTE_PROJECT.id, title: "Remote work", messages: [{ id: "reply", kind: "assistant", text: "Tests pass", at: 5 }] })],
-  }));
+  }), { registerProject });
   const initial = workspace({ projects: [PROJECT], threads: [task("caller", { projectId: PROJECT.id, title: "Planner", model: "opus" })] });
   initial.computers = { ...initial.computers, name: "Mac", paired: [{ id: "linux", name: "Linux", host: "linux.test", pairedAt: 1, status: "connected", error: null, state: linux.state(), capabilities: COMPUTER_CAPABILITIES, ...overrides }] };
   let state = initial;
@@ -53,6 +62,7 @@ function pair(overrides: Partial<PairedComputer> = {}) {
     commit: (next) => { state = next; releaseThreadWaiters(waiters, next); },
     perform: async (effect, dispatch) => {
       if (effect.type === "resolve-run-workspace") await dispatch({ type: "run.resolved", pendingId: effect.pendingId, workspace: { id: "local", kind: "projectless", root: "/local" } });
+      if (effect.type === "add-project") await projectEffects["add-project"](effect, { dispatch, desktop: { registerProject } } as unknown as EffectHost);
       if (effect.type !== "computer.forward") return;
       const host = { dispatch, desktop: { sendToComputer: async (_id: string, inputs: WorkspaceInput[]) => {
         let result = { ok: true as const } as Awaited<ReturnType<typeof linux.execute>["completed"]>;
@@ -488,4 +498,71 @@ test("a wait ends with an error when the paired computer drops", async () => {
   const response = await waiting;
   assert.equal(response.ok, false);
   if (!response.ok) assert.match(response.message, /Linux is offline/);
+});
+
+/** What the user has in front of them in a window, none of which a thread's own tools may touch. */
+function shown({ currentId, draftProjectId, prompts, projectAdd, openMenu, actionError, lastFolder, computers }: WorkspaceState) {
+  return { currentId, draftProjectId, prompts, projectAdd, openMenu, actionError, lastFolder, active: computers.active };
+}
+
+test("every computer's projects are listed, one with none and one that is away included", async () => {
+  const { host, linux, mirror } = pair({ status: "offline" });
+  linux.set({ ...linux.state(), projects: [] });
+  await mirror();
+  const list = (computer?: string) => answer<ComputerProjects[]>(host, { type: "thread.request", requestId: "p", taskId: "caller", op: "projects", ...(computer ? { computer } : {}) });
+  assert.deepEqual((await list()).map(({ id, name, status, projects }) => [id, name, status, projects?.map((project) => project.root)]), [[undefined, "Mac", "connected", [PROJECT.root]], ["linux", "Linux", "offline", []]]);
+  assert.deepEqual((await list("Linux")).map(({ name }) => name), ["Linux"]);
+});
+
+test("a repository is cloned onto a paired computer as a project a start can name, with neither window moved", async () => {
+  const { host, linux } = pair();
+  host.state().prompts.caller = "half a thought";
+  const before = [shown(host.state()), shown(linux.state())];
+  const { project } = await answer<ThreadCommandResult>(host, command({ type: "project.add", root: "~/tools", clone: "https://github.com/acme/tools" }, "Linux"));
+  assert.equal(project?.root, "/home/me/tools");
+  assert.deepEqual(linux.inputs, [{ type: "project.add", root: "~/tools", clone: "https://github.com/acme/tools", quiet: true }]);
+  assert.deepEqual([shown(host.state()), shown(linux.state())], before);
+  await answer(host, command({ type: "task.send", text: "Go", project: project.root }, "Linux"));
+  assert.equal(linux.state().threads.find((thread) => thread.id !== "remote-id")?.projectId, project.id);
+});
+
+test("a folder that cannot be added answers the thread alone, wherever it was asked for", async () => {
+  const { host, linux, line } = pair();
+  const before = [shown(host.state()), shown(linux.state())];
+  const add: ExternalCommand = { type: "project.add", root: "/work/broken" };
+  assert.equal(await refusal(host, command(add)), "There is no folder at /work/broken.");
+  assert.equal(await refusal(host, command(add, "Linux")), "On Linux: There is no folder at /work/broken.");
+  line.answers = false;
+  assert.equal(await refusal(host, command({ type: "project.add", root: "/work/app" }, "Linux")), "On Linux: That computer cannot be reached right now.");
+  assert.equal(await refusal(host, command({ type: "task.send", text: "Go" }, "Linux")), "That computer cannot be reached right now.");
+  assert.deepEqual([shown(host.state()), shown(linux.state())], before);
+  assert.match(await refusal(pair({ status: "offline" }).host, command(add, "Linux")), /^Linux is offline/);
+});
+
+test("an older computer adds a folder that is there, and is never asked to clone or make one", async () => {
+  for (const capabilities of [undefined, COMPUTER_CAPABILITIES.filter((name) => !/^command:project\.add:(clone|create|quiet)$/.test(name))]) {
+    const { host, linux } = pair({ capabilities });
+    for (const asked of [{ clone: "https://github.com/acme/tools" }, { create: true as const }]) {
+      assert.match(await refusal(host, command({ type: "project.add", root: "~/tools", ...asked }, "Linux")), /Update AI Coding Tool on Linux/);
+    }
+    assert.deepEqual(linux.inputs, []);
+    const { project } = await answer<ThreadCommandResult>(host, command({ type: "project.add", root: "~/tools" }, "Linux"));
+    assert.equal(project?.root, "/home/me/tools");
+    assert.deepEqual(linux.inputs, [{ type: "project.add", root: "~/tools" }]);
+  }
+});
+
+test("a thread starts with no project only when asked to, here or on a paired computer", async () => {
+  const { host, linux, mirror } = pair();
+  const start = (extra: Partial<Extract<ExternalCommand, { type: "task.send" }>> = {}, computer?: string) => ({ ...command({ type: "task.send", text: "Say your hostname", ...extra }, computer), noProject: true } as ThreadRequest);
+  linux.set({ ...linux.state(), projects: [] });
+  await mirror();
+  assert.match(await refusal(host, command({ type: "task.send", text: "Go" }, "Linux")), /No project on Linux matches .*add_project.*noProject/);
+  assert.match(await refusal(host, start({ project: "repo" }, "Linux")), /leave out project/);
+  assert.equal(linux.inputs.length, 0);
+  const { thread } = await answer<ThreadCommandResult>(host, start({}, "Linux"));
+  assert.equal(thread?.computer?.id, "linux");
+  assert.equal(linux.state().threads.find((item) => item.id === thread?.id)?.projectId, undefined);
+  const { thread: here } = await answer<ThreadCommandResult>(host, start());
+  assert.equal(host.state().threads.find((item) => item.id === here?.id)?.projectId, undefined);
 });

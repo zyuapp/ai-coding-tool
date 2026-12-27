@@ -57,9 +57,9 @@ function workspaceDesktop(host: ServiceDesktopHost) {
   }
   return {
     directories: (prefix, computerId) => host.reads.read({ kind: "directories", prefix }, { computer: computerId }),
-    registerProject: async (root) => {
+    registerProject: async (root, add) => {
       const { projectFolder } = await import("./project-folder.mjs");
-      return (await host.workspaces().registerProject(await projectFolder(root, host.worktreesRoots()))).workspace;
+      return (await host.workspaces().registerProject(await projectFolder(root, host.worktreesRoots(), add))).workspace;
     },
     onOpenProject: (listener) => events.on("workspace:open-project", listener),
     projectlessWorkspace: async () => (await host.workspaces().getProjectless()).workspace,

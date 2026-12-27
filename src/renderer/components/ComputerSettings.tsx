@@ -32,6 +32,8 @@ export type ComputerSettingsProps = {
   onLabel: (id: string, name: string) => void;
   /** Each paired computer's status line and the step that moves it on. Absent where a test has none. */
   upkeep?: readonly ComputerUpkeep[];
+  /** Leaves Settings for a new thread on that computer. */
+  onNewThread?: (id: string) => void;
   /** Runs the step a row offers, such as updating that computer. */
   onCommand?: (command: AppCommand) => void;
 };
@@ -187,7 +189,7 @@ function NameEntry({ name, onRename }: { name: string; onRename: (name: string) 
  * Other computers running this app on the tailnet, and the ones this computer already pairs with.
  * Pairing takes the code the other computer shows; from then on its threads sit in the sidebar.
  */
-export function ComputerSettings({ found, searching, searchError, name, links, pairing, onDiscover, onPair, onCancelPairing, onForget, onReconnect, onRename, onLabel, upkeep = NO_UPKEEP, onCommand }: ComputerSettingsProps) {
+export function ComputerSettings({ found, searching, searchError, name, links, pairing, onDiscover, onPair, onCancelPairing, onForget, onReconnect, onNewThread, onRename, onLabel, upkeep = NO_UPKEEP, onCommand }: ComputerSettingsProps) {
   useEffect(() => { onDiscover(); }, []);
   const labels = useRenaming(onLabel);
   const paired = new Set(links.map((link) => link.host));
@@ -217,6 +219,7 @@ export function ComputerSettings({ found, searching, searchError, name, links, p
                 </span>}
             description={<StatusLine parts={upkept?.status ?? linkParts(link)} />}
             footer={<Software items={upkept?.items ?? []} onCommand={onCommand} />}>
+            {link.status === "connected" && onNewThread && <Button onClick={() => onNewThread(link.id)}>New thread</Button>}
             {link.status !== "connected" && !upkept && <Button onClick={() => onReconnect(link.id)}>Reconnect</Button>}
             {upkept?.action && onCommand && <Button onClick={() => onCommand(upkept.action!.command)}>{upkept.action.label}</Button>}
             <Button className="computer-rename-trigger" icon={<Pencil size={16} aria-hidden="true" />} aria-label={`Rename ${link.name}`} data-tip="Rename" disabled={labels.editing === link.id} onClick={(event) => labels.start(link.id, event.currentTarget.closest(".setting-row"))} />

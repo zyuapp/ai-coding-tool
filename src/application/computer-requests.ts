@@ -13,6 +13,11 @@ export function isComputerTransfer(message: ComputerClientMessage): boolean {
     : message.kind === "query" && (message.query.kind === "attachment" || message.query.kind === "message-image");
 }
 
+/** A request that waits on a clone there, which outlasts any other. */
+export function isClone(message: ComputerClientMessage): boolean {
+  return message.kind === "input" && message.inputs.some((input) => input.type === "project.add" && input.clone !== undefined);
+}
+
 export function isComputerClientMessage(value: unknown): value is ComputerClientMessage {
   return isComputerClientRequest(value);
 }

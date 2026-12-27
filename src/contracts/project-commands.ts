@@ -2,9 +2,16 @@ import { deviceId, literals, nullableText, number, optional, optionalText, pathT
 import * as phone from "./phone-commands.js";
 
 export type ProjectCommand =
-  /** `start` asks for a folder by path to start a thread in, rather than one to add to the sidebar. */
-  | { type: "project.open"; start?: true }
-  | { type: "project.add"; root: string; computerId?: string; start?: true }
+  /**
+   * `start` asks for a folder by path to start a thread in, rather than one to add to the sidebar.
+   * `computerId` asks for one on that computer, `this` for this one, rather than on whichever is shown.
+   */
+  | { type: "project.open"; start?: true; computerId?: string }
+  /**
+   * `clone` fetches a Git repository into `root` first, and `create` makes the folder when it is not
+   * there. `quiet` is a thread asking: the outcome answers it alone, and the window stays as it was.
+   */
+  | { type: "project.add"; root: string; computerId?: string; start?: true; clone?: string; create?: true; quiet?: true }
   | { type: "view.add-project-close" }
   | { type: "view.add-project-device"; computerId: string }
   | { type: "view.add-project-path"; root: string }
@@ -21,9 +28,16 @@ export type ProjectCommand =
   | { type: "project.edit"; projectId: string; name?: string | null; root?: string }
   | { type: "project.remove"; projectId: string };
 
+/** An address is checked in full by the computer that clones it. */
+const repositoryText = (value: unknown): value is string => pathText(value) && value.trim().length > 0;
+
 /** A folder on this computer opened as a project, never one on another computer the desktop is linked to. */
 const addsProject: phone.PhoneRule = (command) => phone.isString(command.root, phone.MAX_PATH_LENGTH) && command.root.trim().length > 0
-  && command.computerId === undefined && (command.start === undefined || command.start === true);
+  && command.computerId === undefined && (command.start === undefined || command.start === true)
+  && command.clone === undefined && command.create === undefined && command.quiet === undefined;
+
+/** A thread adds a folder and leaves the window alone. Its request, not the command, names another computer. */
+const addsQuietly = (command: Extract<ProjectCommand, { type: "project.add" }>) => command.computerId === undefined && command.start === undefined;
 
 const editsProject: phone.PhoneRule = (command) => phone.isString(command.projectId, phone.MAX_PATH_LENGTH)
   && (command.name === undefined || phone.isBlankable(command.name, 200))
@@ -32,8 +46,8 @@ const editsProject: phone.PhoneRule = (command) => phone.isString(command.projec
 const removesProject: phone.PhoneRule = (command) => phone.isString(command.projectId, phone.MAX_PATH_LENGTH);
 
 export const projectCommands = {
-  "project.open": { fields: { start: optional(literals(true)) }, at: "local" },
-  "project.add": { fields: { root: (value): value is string => pathText(value) && value.trim().length > 0, computerId: optional(deviceId), start: optional(literals(true)) }, at: "own", phone: addsProject },
+  "project.open": { fields: { start: optional(literals(true)), computerId: optional(deviceId) }, at: "local" },
+  "project.add": { fields: { root: (value): value is string => pathText(value) && value.trim().length > 0, computerId: optional(deviceId), start: optional(literals(true)), clone: optional(repositoryText), create: optional(literals(true)), quiet: optional(literals(true)) }, at: "own", agent: addsQuietly, phone: addsProject },
   "view.add-project-close": { fields: {}, at: "local" },
   "view.add-project-device": { fields: { computerId: deviceId }, at: "local" },
   "view.add-project-path": { fields: { root: pathText }, at: "local" },

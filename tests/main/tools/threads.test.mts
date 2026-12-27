@@ -43,6 +43,7 @@ function fakeBridge(overrides: Partial<ThreadBridge> = {}): FakeThreadBridge {
       calls.push(["read", threadId, limit]);
       return { thread: summary({ id: threadId }), messages: [{ kind: "user", text: "how do we do it", at: NOW }], omitted: 4 };
     },
+    projects: async () => [],
     wait: async (threadId, timeoutMs) => { calls.push(["wait", threadId, timeoutMs]); return { thread: summary({ id: threadId }), timedOut: false, reply: "on branch main" }; },
     command: async (command) => {
       calls.push(["command", command]);
@@ -113,6 +114,46 @@ test("thread tools carry computer selectors through the channel and label remote
   channel.settle({ type: "thread.response", requestId: posted[1].requestId, ok: true, result: { thread: remote, messages: [{ kind: "user", text: "Stop the stack", origin: "From Monday · lead", at: 1 }], omitted: 0 } });
   assert.match(textOf(await reading), /computer Linux/);
   assert.match(textOf(await reading), /\[user · From Monday · lead\] Stop the stack/);
+});
+
+test("projects are listed by computer, with one that has none and one that is away", async () => {
+  const project = { id: "p1", name: "app", root: "/code/app" };
+  const bridge = fakeBridge({ projects: async () => [
+    { name: "Mac", status: "connected", projects: [project] },
+    { id: "box", name: "Box", status: "connected", projects: [] },
+    { id: "old", name: "Old", status: "offline", projects: [project] },
+    { id: "new", name: "New", status: "offline", projects: null },
+  ] });
+  const listed = textOf(await toolNamed(bridge, "list_projects").handler({}, {})).split("\n\n");
+  assert.equal(listed[0], "Mac (this computer) · online\n- app · /code/app [p1]");
+  assert.equal(listed[1], "Box [box] · online · no projects");
+  assert.match(listed[2]!, /^Old \[old\] · offline, as last seen\n- app/);
+  assert.match(listed[3]!, /^New \[new\] · offline · projects not known yet$/);
+});
+
+test("a project is added or cloned on the computer named, and a bad request never leaves the tool", async () => {
+  const asked: unknown[] = [];
+  const bridge = fakeBridge({ command: async (...args) => { asked.push(args); return { thread: null, project: { id: "p1", name: "tools", root: "/home/me/tools" } }; } });
+  const add = (args: Record<string, unknown>) => toolNamed(bridge, "add_project").handler(args, {});
+  const added = textOf(await add({ repository: "acme/tools", computer: "Box" }));
+  assert.deepEqual(asked.pop(), [{ type: "project.add", root: "~/tools", clone: "https://github.com/acme/tools" }, "Box"]);
+  assert.match(added, /project "\/home\/me\/tools" and computer "Box"/);
+  await add({ folder: "~/fresh", create: true });
+  assert.deepEqual(asked.pop(), [{ type: "project.add", root: "~/fresh", create: true }, undefined]);
+  for (const args of [{}, { repository: "https://me:hunter2@github.com/acme/tools" }, { repository: "--upload-pack=x", folder: "~/x" }]) {
+    const refused = await add(args);
+    assert.equal(refused.isError, true);
+    assert.doesNotMatch(textOf(refused), /hunter2/);
+  }
+  assert.deepEqual(asked, []);
+});
+
+test("a start leaves its project out only when asked to in so many words", async () => {
+  const asked: unknown[] = [];
+  const bridge = fakeBridge({ command: async (...args) => { asked.push(args[2]); return { thread: summary() }; } });
+  await toolNamed(bridge, "start_thread").handler({ prompt: "Go", computer: "Box", noProject: true }, {});
+  await toolNamed(bridge, "start_thread").handler({ prompt: "Go", computer: "Box" }, {});
+  assert.deepEqual(asked, [true, undefined]);
 });
 
 test("starting, messaging, archiving and stopping go through the command surface", async () => {

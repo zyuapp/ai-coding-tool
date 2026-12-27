@@ -95,6 +95,8 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   list_threads: { family: "thread", label: "List threads", argument: text("search") },
   read_thread: { family: "thread", label: "Read thread", thread: true },
   wait_for_thread: { family: "thread", label: "Wait for thread", thread: true },
+  list_projects: { family: "thread", label: "List projects", argument: text("computer") },
+  add_project: { family: "thread", label: "Add project", argument: (input) => text("repository")(input) ?? text("folder")(input) },
   start_thread: { family: "thread", label: "Start thread", argument: (input) => text("title")(input) ?? text("prompt")(input) },
   message_thread: { family: "thread", label: "Message thread", thread: true, argument: text("text") },
   set_thread_role: { family: "thread", label: "Set role", thread: true, argument: (input) => text("role")(input) ?? "No role" },
