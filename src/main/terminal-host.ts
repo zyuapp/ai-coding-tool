@@ -143,8 +143,10 @@ export function startTerminal(terminalId: string, cwd: string) {
   const wiped = () => { session.wipedAt = session.sequence; return false; };
   screen.parser.registerCsiHandler({ final: "J" }, (params) => params[0] === WIPE_HISTORY && wiped());
   screen.parser.registerEscHandler({ final: "c" }, wiped);
-  screen.onTitleChange((title) => publishUpdate({ terminalId, title: title || terminalTitle(cwd) }));
   const { file, args } = shellCommand();
+  /** Windows titles a console with its program's path, behind "Administrator: " in an elevated one. */
+  const saysNothing = (title: string) => !title || (process.platform === "win32" && title.toLowerCase().endsWith(file.toLowerCase()));
+  screen.onTitleChange((title) => publishUpdate({ terminalId, title: saysNothing(title) ? terminalTitle(cwd) : title }));
   try {
     session.pty = loaded.pty.spawn(file, args, {
       name: "xterm-256color",

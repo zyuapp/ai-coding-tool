@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { _electron, type Page } from "playwright-core";
@@ -105,13 +105,14 @@ try {
   await step("a terminal runs a command in the project", async () => {
     await page.getByRole("button", { name: "Hide right panel" }).first().click();
     await page.getByRole("button", { name: "Terminal", exact: true }).first().click();
-    const lines = page.locator(".xterm-rows");
-    await lines.waitFor({ timeout: WAIT_MS });
-    await until("a prompt", async () => /[$#>%]/.test(await lines.innerText()));
-    await page.locator(".xterm-helper-textarea").first().focus();
-    await page.keyboard.type("git log --format=found-%s");
+    const input = page.locator(".xterm-helper-textarea").first();
+    await input.waitFor({ state: "attached", timeout: WAIT_MS });
+    await input.focus();
+    /** The answer is read from a file, since a terminal drawn on the graphics card has no text in the page. */
+    const answer = path.join(root, "answer.txt");
+    await page.keyboard.type("git log --format=found-%s --output=../answer.txt; git log --format=found-%s");
     await page.keyboard.press("Enter");
-    await until("the command's answer", async () => (await lines.innerText()).includes("found-First"));
+    await until("the command's answer", () => existsSync(answer) && readFileSync(answer, "utf8").includes("found-First"));
     await picture(page, "4-terminal");
   });
   for (const engine of ["claude", "codex"]) {
