@@ -17,10 +17,13 @@ const { codexBinary } = await built("codex/codex-binary.mjs") as typeof import("
 const root = mkdtempSync(path.join(homedir(), "codex-sandbox-"));
 const project = path.join(root, "project");
 mkdirSync(project);
+/** A Codex home of its own, so this reads and changes nothing of the user's. */
+const home = path.join(root, "codex");
+mkdirSync(home);
 writeFileSync(path.join(root, "outside.txt"), "outside");
 
 async function probe(flags: string[]) {
-  const child = spawn(engineBinaryPath(codexBinary)!, ["app-server", "--listen", "stdio://", ...flags], { stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(engineBinaryPath(codexBinary)!, ["app-server", "--listen", "stdio://", ...flags], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, CODEX_HOME: home } });
   const waiting = new Map<number, (message: unknown) => void>();
   createInterface({ input: child.stdout }).on("line", (line) => {
     const message = JSON.parse(line) as { id?: number };

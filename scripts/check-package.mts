@@ -34,8 +34,9 @@ git("add", ".");
 git("commit", "-m", "First");
 writeFileSync(path.join(project, "hello.txt"), "second\n");
 
-/** This script may itself run inside the app, whose own settings must not reach the one under test. */
-const inherited = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => value !== undefined && name !== "ELECTRON_RUN_AS_NODE")) as Record<string, string>;
+/** This script may itself run inside the app, whose own data, package and mode must not reach the one under test. */
+const FROM_APP = /^(?:AICODINGTOOL_.*|ELECTRON_RUN_AS_NODE|APPIMAGE|APPDIR|CODEX_HOME|CLAUDE_CONFIG_DIR|XDG_(?:DATA|STATE|CACHE)_HOME)$/;
+const inherited = Object.fromEntries(Object.entries(process.env).filter(([name, value]) => value !== undefined && !FROM_APP.test(name))) as Record<string, string>;
 const app = await _electron.launch({
   executablePath: path.resolve(executable),
   env: { ...inherited, HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: path.join(root, ".config"), APPDATA: path.join(root, "AppData", "Roaming"), LOCALAPPDATA: path.join(root, "AppData", "Local") },

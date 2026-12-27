@@ -125,7 +125,7 @@ const WINDOWS_MANAGED = /\/(?:winget|scoop|chocolatey)\//i;
 /** The Windows half of `updaterFor`: npm's launchers sit in the folder that holds its `node_modules`. */
 function windowsUpdaterFor({ command, packageName }: EngineCommand, { file, launcher }: FoundEngine): EngineUpdater | null {
   if (!launcher) return WINDOWS_MANAGED.test(file.replaceAll("\\", "/")) ? null : { command: `${command} update`, file, args: ["update"] };
-  if (!file.startsWith(path.join(path.dirname(launcher), "node_modules", packageName) + path.sep)) return null;
+  if (!launcherTarget(launcher)?.startsWith(path.join(path.dirname(launcher), "node_modules", packageName) + path.sep)) return null;
   const typed = `npm install -g ${packageName}@latest`;
   /** npm is itself a batch file. Nothing in this line comes from outside the app. */
   return { command: typed, file: process.env.ComSpec || windowsSystemProgram("cmd.exe"), args: ["/d", "/s", "/c", `${typed} --allow-scripts=${packageName}`] };
