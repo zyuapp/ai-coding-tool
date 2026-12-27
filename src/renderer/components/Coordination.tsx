@@ -714,7 +714,7 @@ export function CoordinationBar({ lead, remoteLead, brief, asking, onSelect }: P
 }
 
 /** What a coordinator handed a thread, folded under its name until asked for. */
-export function BriefDetails({ brief }: { brief: ThreadBrief }) {
+function BriefDetails({ brief }: { brief: ThreadBrief }) {
   return (
     <details className="coordination-brief">
       <summary>Brief</summary>

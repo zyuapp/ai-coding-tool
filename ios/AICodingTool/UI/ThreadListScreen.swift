@@ -53,6 +53,7 @@ struct ThreadListScreen: View {
     var body: some View {
         let activity = shown
         List {
+            if let home = model.view.home, !searching { HomeRow(home: home) { model.openHome() } }
             if bare {
                 Group {
                     if model.state.sessionId == nil { ProgressView("Loading threads").frame(maxWidth: .infinity, minHeight: 280) } else { EmptyList { model.newThread(projectId: nil, project: nil) } }

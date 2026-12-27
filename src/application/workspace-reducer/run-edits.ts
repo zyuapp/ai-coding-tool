@@ -4,7 +4,7 @@
  * what it means, or not at all.
  */
 import type { PendingQuestion } from "../../domain/agent-question.js";
-import type { PendingRun, QueuedMessage, RunsState } from "../state/runs.js";
+import type { ElsewhereStart, PendingRun, QueuedMessage, RunsState } from "../state/runs.js";
 import { withoutMatchingValues, withoutThreadKeys } from "../removals.js";
 import { applyThreadEvent, withActiveRun, withApprovalAnswered, withBackgroundProcesses, withRunStatus, withSubagents, withWorkflows, type FinishedVerdict, type ThreadRunStatus } from "../thread-run-state.js";
 import type { ThreadEvent } from "../../contracts/ipc.js";
@@ -22,11 +22,11 @@ export type RunsEdit = RunsChange;
 export function runsOf(state: RunsState): RunsEdit {
   const {
     activeRuns, runStatuses, approvals, streamingTails, backgroundProcesses, workflows, subagents, goals,
-    pendingRuns, startingProposals, quietStops, quietSessions, queuedMessages, lastRunIds,
+    pendingRuns, startingProposals, elsewhereStarts, quietStops, quietSessions, queuedMessages, lastRunIds,
   } = state;
   return new RunsChange({
     activeRuns, runStatuses, approvals, streamingTails, backgroundProcesses, workflows, subagents, goals,
-    pendingRuns, startingProposals, quietStops, quietSessions, queuedMessages, lastRunIds,
+    pendingRuns, startingProposals, elsewhereStarts, quietStops, quietSessions, queuedMessages, lastRunIds,
   });
 }
 
@@ -68,10 +68,16 @@ export function proposalStartingIn(edit: RunsEdit, proposalId: string): RunsEdit
   return new RunsChange({ ...edit.view, startingProposals: [...edit.view.startingProposals, proposalId] });
 }
 
-/** A suggestion no longer starting, whether it started, failed, or was stopped. */
-export function proposalSettledIn(edit: RunsEdit, proposalId: string): RunsEdit {
-  if (!edit.view.startingProposals.includes(proposalId)) return edit;
-  return new RunsChange({ ...edit.view, startingProposals: edit.view.startingProposals.filter((id) => id !== proposalId) });
+/** A start under a coordinator on its way to a paired computer. */
+export function elsewhereStartingIn(edit: RunsEdit, start: ElsewhereStart): RunsEdit {
+  return new RunsChange({ ...edit.view, elsewhereStarts: [...edit.view.elsewhereStarts, start] });
+}
+
+/** A suggestion or a start elsewhere no longer starting, whether it started, failed, or was stopped. */
+export function proposalSettledIn(edit: RunsEdit, id: string): RunsEdit {
+  const { startingProposals, elsewhereStarts } = edit.view;
+  if (!startingProposals.includes(id) && !elsewhereStarts.some((start) => start.id === id)) return edit;
+  return new RunsChange({ ...edit.view, startingProposals: startingProposals.filter((held) => held !== id), elsewhereStarts: elsewhereStarts.filter((start) => start.id !== id) });
 }
 
 /** How a thread reads while no run of its own is live: idle, which is dropped, or stopped. */

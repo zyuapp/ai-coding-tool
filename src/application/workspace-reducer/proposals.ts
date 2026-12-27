@@ -1,23 +1,24 @@
-/** A coordinator's suggestions, and the threads it asked for on other computers: filed, started or allowed, turned down, and settled. */
+/** A coordinator's suggestions, filed, started, turned down and settled, and the threads it and those under it start on other computers. */
 import { reduceSending } from "./sending.js";
-import { proposalSettledIn, proposalStartingIn, runsOf } from "./run-edits.js";
+import { elsewhereStartingIn, proposalSettledIn, proposalStartingIn, runsOf } from "./run-edits.js";
 import { now } from "./shared.js";
 import { afterward, andThen, applied, failed, type SliceTransition, type Step } from "./slice.js";
 import { editThread, threadsOf } from "./thread-edits.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
-import { coordinationNote, memoryPrompt, requestHeadline } from "../coordination-messages.js";
-import { announced } from "../notices.js";
+import { coordinationNote, memoryPrompt } from "../coordination-messages.js";
 import { caughtStartComputer, catchesStart, withoutCaughtStart, withStartLanded } from "../outstanding-stops.js";
-import { newThreadSend, proposalSend } from "../thread-starts.js";
+import { elsewherePlace, newThreadSend, proposalSend, type NewThreadSend } from "../thread-starts.js";
 import { ledStartRefusal, sendFor } from "../computers.js";
 import type { PairedComputer } from "../state/computers.js";
+import { remotelyLedThreads } from "../state/threads.js";
 import type { WorkspaceState } from "../workspace-state.js";
 import { supportsComputerCommand } from "../../contracts/computer-capabilities.js";
 import type { AppCommand } from "../../contracts/commands.js";
+import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
 import { coordinatorOf, isCoordinator, withCoordinationNote, withoutProposals, withProposalCarried, withProposalError, withProposals, type CoordinationThread, type ThreadProposal } from "../../domain/coordination.js";
 import type { Thread } from "../../domain/thread.js";
 
-export const PROPOSAL_INPUTS = ["coordination.proposed", "proposal.dismiss", "proposal.start", "proposal.settled"] as const;
+export const PROPOSAL_INPUTS = ["coordination.proposed", "coordination.start-elsewhere", "proposal.dismiss", "proposal.start", "proposal.settled"] as const;
 type ProposalInput = Extract<WorkspaceInput, { type: (typeof PROPOSAL_INPUTS)[number] }>;
 
 /** What a suggestion changes: coordination's own thread fields, and which suggestions the runs have starting. */
@@ -28,43 +29,29 @@ const ASKER_GONE = "The thread that asked for this no longer works under this co
 export function reduceProposals(state: WorkspaceState, input: ProposalInput): SliceTransition<Record<never, never>, CoordinationThread> {
   if (input.type === "proposal.start" || input.type === "proposal.settled") return proposalStarts(state, input);
   switch (input.type) {
-    /**
-     * Suggestions wait for the user, as many as there is room for. Nothing starts until the user starts
-     * it. A thread under the coordinator asking to start one on another computer is put to the user at
-     * once, as its decisions are, since no reply of the coordinator's says so; what the coordinator
-     * asks for itself, its reply says.
-     */
+    /** Suggestions wait for the user, as many as there is room for. Nothing starts until the user starts it. */
     case "coordination.proposed": {
       const lead = state.threads.find((item) => item.id === input.taskId);
       if (!lead || !isCoordinator(lead)) return {};
       const proposed = withProposals(lead, input.proposals);
       if (proposed === lead) return {};
-      const filed = editThread(threadsOf<CoordinationThread>(state), lead.id, () => ({ proposals: proposed.proposals }));
-      const held = new Set(lead.proposals?.map((proposal) => proposal.id));
-      const asked = proposed.proposals!.filter((proposal) => !held.has(proposal.id) && proposal.from !== undefined);
-      const after = afterward(state, { edits: [filed] });
-      return { edits: [filed], effects: asked.flatMap((proposal) => proposal.place.computer ? announced(after, lead, requestHeadline(proposal, proposal.place.computer), "request") : []) };
+      return { edits: [editThread(threadsOf<CoordinationThread>(state), lead.id, () => ({ proposals: proposed.proposals }))] };
     }
+
+    case "coordination.start-elsewhere":
+      return startElsewhere(state, input);
 
     /**
      * What the user turned down is gone, and its coordinator hears so with its next wake. One already
-     * starting is past turning down; dismissing them all means the suggestions here, each thread asked
-     * for on another computer being allowed or denied on its own. One elsewhere that was allowed and
-     * carried there may have started with its answer lost, so it is given up on rather than denied;
-     * one refused here before it ever went is denied, as it never left.
+     * starting is past turning down. One carried to another computer may have started there with its
+     * answer lost, so it is given up on rather than declined.
      */
     case "proposal.dismiss": {
       const lead = state.threads.find((item) => item.id === input.taskId);
       if (!lead || !isCoordinator(lead)) return {};
       const declined = targetedProposals(state, lead, input);
       if (!declined.length) return {};
-      const titles = declined.map((proposal) => `"${proposal.title}"`);
-      const { place, carried } = declined[0]!;
-      const denied = place.computer;
-      const text = denied ? carried ? `The user gave up on starting ${titles[0]} on ${denied.name}. If it started there after all, you will hear from it.`
-        : `The user did not allow ${titles[0]} to run on ${denied.name}.`
-        : titles.length === 1 ? `The user declined the suggested thread ${titles[0]}.` : `The user declined the suggested threads ${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}.`;
-      const note = coordinationNote(lead.id, text, now(), { quiet: true });
+      const note = coordinationNote(lead.id, declinedText(declined), now(), { quiet: true });
       return { edits: [editThread(threadsOf<CoordinationThread>(state), lead.id, (item) => {
         const told = withCoordinationNote(withoutProposals(item, new Set(declined.map((proposal) => proposal.id))), note);
         return { proposals: told.proposals, coordinationNotes: told.coordinationNotes };
@@ -73,12 +60,21 @@ export function reduceProposals(state: WorkspaceState, input: ProposalInput): Sl
   }
 }
 
+function declinedText(declined: readonly ThreadProposal[]): string {
+  const titles = declined.flatMap((proposal) => proposal.carried ? [] : [`"${proposal.title}"`]);
+  const givenUp = declined.flatMap(({ carried, title, place }) => carried && place.computer ? [`The user gave up on starting "${title}" on ${place.computer.name}. If it started there after all, you will hear from it.`] : []);
+  const said = titles.length === 0 ? []
+    : titles.length === 1 ? [`The user declined the suggested thread ${titles[0]}.`]
+    : [`The user declined the suggested threads ${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}.`];
+  return [...said, ...givenUp].join("\n");
+}
+
 function proposalStarts(state: WorkspaceState, input: Extract<ProposalInput, { type: "proposal.start" | "proposal.settled" }>): ProposalStep {
   switch (input.type) {
     /**
      * The user starts a suggestion, or every one here not already starting, as its coordinator would
-     * have started it then, or allows one on another computer in the place they picked. One that
-     * cannot start keeps its row and says why.
+     * have started it then, on the computer it is for. One that cannot start keeps its row and says
+     * why. `place` is where an older phone's user picked to start one on another computer.
      */
     case "proposal.start": {
       const lead = state.threads.find((item) => item.id === input.taskId);
@@ -88,7 +84,7 @@ function proposalStarts(state: WorkspaceState, input: Extract<ProposalInput, { t
       let step: ProposalStep = {};
       for (const proposal of waiting) {
         let started: ProposalStep = {};
-        const { result: _joined, ...joined } = andThen(state, step, (next) => (started = proposal.place.computer ? startElsewhere(next, lead.id, proposal.id, input.place) : startProposal(next, lead.id, proposal.id)));
+        const { result: _joined, ...joined } = andThen(state, step, (next) => (started = proposal.place.computer ? startProposalElsewhere(next, lead.id, proposal.id, input.place) : startProposal(next, lead.id, proposal.id)));
         const result = started.result?.ok === false ? started.result : step.result;
         step = result ? { ...joined, result } : joined;
       }
@@ -101,27 +97,41 @@ function proposalStarts(state: WorkspaceState, input: Extract<ProposalInput, { t
 }
 
 /**
- * A thread a coordinator here allowed on another computer starting there, or failing to, which is a
- * thread on that computer now that tells the coordinator so itself once it shows up there. A start
- * whose answer was lost settles all the same once its thread shows up there; one Stop all caught on
- * its way has nothing left to say, and is let go only once that computer said it started nothing,
- * since one whose answer was lost may still land, and is stopped then. Any other waits to be allowed again.
+ * A start under a coordinator here landing on another computer, or failing to, which is a thread on
+ * that computer now that tells the coordinator so itself once it shows up there. A start whose answer
+ * was lost settles all the same once its thread shows up there; one Stop all caught on its way is let
+ * go only once that computer said it started nothing, since one whose answer was lost may still land,
+ * and is stopped then. A suggestion's failure is said on its row, to start again; any other start's
+ * is answered to the thread that asked for it.
  */
 function proposalSettled(state: WorkspaceState, input: Extract<ProposalInput, { type: "proposal.settled" }>): ProposalStep {
   const lead = state.threads.find((item) => item.id === input.taskId);
   if (input.threadId !== undefined) {
     const proposal = lead?.proposals?.find((item) => item.id === input.proposalId);
     const place = proposal?.place.computer?.id ?? caughtStartComputer(lead, input.proposalId);
-    return landedStep(state, input.taskId, input.proposalId, { id: input.threadId }, state.computers.paired.find((item) => item.id === place));
+    return { ...landedStep(state, input.taskId, input.proposalId, { id: input.threadId }, state.computers.paired.find((item) => item.id === place)), result: { ok: true, taskId: input.threadId } };
   }
-  if (!lead || !catchesStart(lead, input.proposalId)) return proposalFailure(state, input.taskId, input.proposalId, input.message ?? "The thread did not start.");
+  const message = input.message ?? "The thread did not start.";
+  const carded = lead?.proposals?.some((item) => item.id === input.proposalId);
+  const answer: Pick<ProposalStep, "result"> = carded ? {} : { result: startAnswer(state, input, message) };
+  if (!lead || !catchesStart(lead, input.proposalId)) return { ...proposalFailure(state, input.taskId, input.proposalId, message), ...answer };
   const refused = input.refused ? [editThread(threadsOf<CoordinationThread>(state), lead.id, (item) => ({ caughtStarts: withoutCaughtStart(item, input.proposalId).caughtStarts }))] : [];
-  return { edits: [...refused, proposalSettledIn(runsOf(state), input.proposalId)] };
+  return { edits: [...refused, proposalSettledIn(runsOf(state), input.proposalId)], ...answer };
+}
+
+/** What the thread that asked for a start hears when it failed, or its answer was lost: the thread, if it has shown up there all the same. */
+function startAnswer(state: WorkspaceState, { taskId, proposalId, refused }: Extract<ProposalInput, { type: "proposal.settled" }>, message: string): WorkspaceCommandResult {
+  if (refused) return { ok: false, message };
+  for (const { state: holder } of state.computers.paired) {
+    const landed = holder && remotelyLedThreads(holder.threads).find((thread) => thread.remoteLead!.threadId === taskId && thread.remoteLead!.proposalId === proposalId);
+    if (landed) return { ok: true, taskId: landed.id };
+  }
+  return { ok: false, message: `${message} The thread may have started there all the same, so look for it with list_threads before starting it again.` };
 }
 
 /**
- * A thread a coordinator here allowed on `computer` having landed there, as that computer answered
- * or as the thread itself shows up there, whichever is first heard: its card is gone, and a start
+ * A start under a coordinator here having landed on `computer`, as that computer answered
+ * or as the thread itself shows up there, whichever is first heard: its suggestion is gone, and a start
  * Stop all caught on its way is stopped as it lands. Its run is the thread's first, so one first
  * seen past a turn of its own is past stopping: a run going there now is someone's since, and is
  * left alone. Hearing it again changes nothing.
@@ -135,7 +145,7 @@ function landedStep(state: WorkspaceState, leadId: string, proposalId: string, l
   const lead = state.threads.find((item) => item.id === leadId);
   const carded = lead?.proposals?.some((item) => item.id === proposalId) === true;
   const caught = catchesStart(lead, proposalId);
-  if (!carded && !caught && !state.startingProposals.includes(proposalId)) return {};
+  if (!carded && !caught && !state.elsewhereStarts.some((start) => start.id === proposalId)) return {};
   const uncarded = carded ? editThread(threadsOf<CoordinationThread>(state), leadId, (item) => ({ proposals: withoutProposals(item, new Set([proposalId])).proposals })) : threadsOf<CoordinationThread>(state);
   const started = proposalSettledIn(runsOf(state), proposalId);
   if (!caught) return { edits: [uncarded, started] };
@@ -174,18 +184,36 @@ function startProposal(state: WorkspaceState, leadId: string, proposalId: string
 }
 
 /**
- * A thread asked for on a paired computer, allowed by the user in the project there they picked:
- * the start is carried to that computer as the coordinator would have started it here, with its
- * name, brief, the coordinator's memory as it stands, and the coordinator and suggestion it works
- * under, signed by the thread that asked. It is allowed once: nothing here lets the next one through,
- * and that computer starts a suggestion only once however often it is asked. A computer whose
- * line is down, or whose build cannot take it, is refused, as is a project it no longer holds.
+ * A thread a coordinator, or one under it, starts on a paired computer, in the project there it names
+ * or the one matching its own. The thread that asked hears how it went, and nothing is left to show.
  */
-function startElsewhere(state: WorkspaceState, leadId: string, proposalId: string, chosen: { project: string; worktree: boolean } | undefined): ProposalStep {
-  return andThen(state, proposalFailure(state, leadId, proposalId, undefined), (retried) => allowedElsewhere(retried, leadId, proposalId, chosen));
+function startElsewhere(state: WorkspaceState, { taskId, startId, computer: computerId, command }: Extract<ProposalInput, { type: "coordination.start-elsewhere" }>): ProposalStep {
+  const refused = (message: string): ProposalStep => ({ result: { ok: false, message } });
+  const caller = state.threads.find((item) => item.id === taskId);
+  const lead = caller && (isCoordinator(caller) ? caller : coordinatorOf(state.threads, caller));
+  if (!caller || !lead) return refused("This thread no longer works under a coordinator.");
+  const computer = state.computers.paired.find((item) => item.id === computerId);
+  const refusal = ledStartRefusal(computer);
+  if (refusal || !computer) return refused(refusal ?? "That computer is no longer paired.");
+  if (!computer.state) return refused(`${computer.name} has not sent its projects yet. Try again once it is connected.`);
+  const start = newThreadSend(state, caller, command, computer);
+  if ("error" in start) return refused(start.error);
+  const placed = elsewherePlace(state, caller, computer, start.command);
+  if ("error" in placed) return refused(placed.error);
+  const send = ledSend(state, { lead, caller, computer, command: { ...start.command, ...placed.place }, startId });
+  return "error" in send ? refused(send.error) : carriedStart(state, lead.id, computer, send, startId);
 }
 
-function allowedElsewhere(retried: WorkspaceState, leadId: string, proposalId: string, chosen: { project: string; worktree: boolean } | undefined): ProposalStep {
+/**
+ * A suggestion for a paired computer starting there, in the project it was suggested for. That
+ * computer starts it only once however often it is asked. A computer whose line is down, or whose
+ * build cannot take it, is refused, as is a project it no longer holds.
+ */
+function startProposalElsewhere(state: WorkspaceState, leadId: string, proposalId: string, chosen: { project: string; worktree: boolean } | undefined): ProposalStep {
+  return andThen(state, proposalFailure(state, leadId, proposalId, undefined), (retried) => carriedProposal(retried, leadId, proposalId, chosen));
+}
+
+function carriedProposal(retried: WorkspaceState, leadId: string, proposalId: string, chosen: { project: string; worktree: boolean } | undefined): ProposalStep {
   const lead = retried.threads.find((item) => item.id === leadId)!;
   const proposal = lead.proposals!.find((item) => item.id === proposalId)!;
   const refused = (message: string): ProposalStep => ({ ...proposalFailure(retried, leadId, proposalId, message), result: { ok: false, message } });
@@ -194,22 +222,35 @@ function allowedElsewhere(retried: WorkspaceState, leadId: string, proposalId: s
   if (refusal || !computer) return refused(refusal ?? "That computer is no longer paired.");
   const project = chosen?.project ?? proposal.place.project;
   if (!project || !computer.state?.projects.some((item) => item.id === project)) return refused(`That folder is no longer on ${computer.name}.`);
-  const place = { ...proposal.place, project, worktree: chosen?.worktree ?? proposal.place.worktree === true };
-  /** A thread under the coordinator that asked starts it as itself, so it runs as that thread's own start would have. */
-  const asker = proposal.from ? retried.threads.find((item) => item.id === proposal.from && coordinatorOf(retried.threads, item) === lead) : undefined;
-  if (proposal.from && !asker) return refused(ASKER_GONE);
-  const caller = asker ?? lead;
-  const asked = proposalSend({ ...proposal, place });
+  /** One an earlier build held for a thread under the coordinator starts as that thread's own. */
+  const caller = proposal.from === undefined ? lead : retried.threads.find((item) => item.id === proposal.from && coordinatorOf(retried.threads, item) === lead);
+  if (!caller) return refused(ASKER_GONE);
+  const asked = proposalSend({ ...proposal, place: { ...proposal.place, project, worktree: chosen?.worktree ?? proposal.place.worktree === true } });
   const start = "error" in asked ? asked : newThreadSend(retried, caller, asked, computer);
   if ("error" in start) return refused(start.error);
-  const { command } = start;
-  const name = retried.computers.name || "another computer";
+  const send = ledSend(retried, { lead, caller, computer, command: start.command, startId: proposalId });
+  if ("error" in send) return refused(send.error);
+  /** Started again, it is the user's to start, whatever an earlier Stop all caught of it. */
+  const carried: ProposalStep = { edits: [editThread(threadsOf<CoordinationThread>(retried), leadId, (item) => {
+    const started = withProposalCarried(withoutCaughtStart(item, proposalId), proposalId);
+    return { proposals: started.proposals, caughtStarts: started.caughtStarts };
+  }), proposalStartingIn(runsOf(retried), proposalId)] };
+  return andThen(retried, carried, (next) => carriedStart(next, leadId, computer, send, proposalId));
+}
+
+/**
+ * The send that starts `command` on a paired computer as the coordinator would have started it here:
+ * with its name, brief, the coordinator's memory as it stands, and the coordinator it works under,
+ * signed by the thread that asked. A computer whose build cannot take it is refused.
+ */
+function ledSend(state: WorkspaceState, { lead, caller, computer, command, startId }: { lead: Thread; caller: Thread; computer: PairedComputer; command: NewThreadSend; startId: string }): NewThreadSend | { error: string } {
+  const name = state.computers.name || "another computer";
   const memory = memoryPrompt(lead.memory);
   const send = sendFor(computer, {
     type: "task.send",
-    text: proposal.prompt,
-    project,
-    worktree: place.worktree,
+    text: command.text ?? "",
+    ...(command.project === undefined ? {} : { project: command.project }),
+    worktree: command.worktree === true,
     ...(command.model ? { model: command.model } : {}),
     ...(command.engine ? { engine: command.engine } : {}),
     ...(command.effort ? { effort: command.effort } : {}),
@@ -217,18 +258,17 @@ function allowedElsewhere(retried: WorkspaceState, leadId: string, proposalId: s
     ...(command.brief ? { brief: command.brief } : {}),
     ...(command.title ? { title: command.title } : {}),
     ...(memory ? { memory } : {}),
-    lead: { threadId: lead.id, title: lead.title, computer: name, proposalId },
+    lead: { threadId: lead.id, title: lead.title, computer: name, proposalId: startId },
     sender: { threadId: caller.id, title: caller.title, computer: name },
   });
-  if (!supportsComputerCommand(computer.capabilities, send)) return refused(`Update AI Coding Tool on ${computer.name} to run threads there.`);
-  /** Allowed again, it is the user's to start, whatever an earlier Stop all caught of it. */
-  const carried = editThread(threadsOf<CoordinationThread>(retried), leadId, (item) => {
-    const allowed = withProposalCarried(withoutCaughtStart(item, proposalId), proposalId);
-    return { proposals: allowed.proposals, caughtStarts: allowed.caughtStarts };
-  });
+  return supportsComputerCommand(computer.capabilities, send) ? send : { error: `Update AI Coding Tool on ${computer.name} to run threads there.` };
+}
+
+/** A start under a coordinator on its way to `computer`, which Stop all catches until it lands. */
+function carriedStart(state: WorkspaceState, leadId: string, computer: PairedComputer, send: NewThreadSend, id: string): ProposalStep {
   return {
-    edits: [carried, proposalStartingIn(runsOf(retried), proposalId)],
-    effects: [{ type: "computer.forward", id: computer.id, inputs: [send], proposal: { taskId: leadId, proposalId } }],
+    edits: [elsewhereStartingIn(runsOf(state), { id, leadId, computerId: computer.id })],
+    effects: [{ type: "computer.forward", id: computer.id, inputs: [send], proposal: { taskId: leadId, proposalId: id } }],
   };
 }
 
@@ -249,12 +289,10 @@ export function withoutStarting(state: WorkspaceState, proposalId: string): Work
 }
 
 /**
- * The suggestions a start or a dismissal is for: the one named, else those of `proposalIds` here, as
- * Start all and Dismiss all name the ones on screen, else every one here, as each thread asked for on
- * another computer is allowed or denied on its own. One already starting is past either.
+ * The suggestions a start or a dismissal is for: the one named, else those of `proposalIds`, as Start
+ * all and Dismiss all name the ones on screen, else every one. One already starting is past either.
  */
 function targetedProposals(state: WorkspaceState, lead: Thread, { proposalId, proposalIds }: { proposalId?: string; proposalIds?: string[] }): ThreadProposal[] {
   const named = proposalIds && new Set(proposalIds);
-  return (lead.proposals ?? []).filter((proposal) => (proposalId !== undefined ? proposal.id === proposalId : !proposal.place.computer && (!named || named.has(proposal.id))) && !state.startingProposals.includes(proposal.id));
+  return (lead.proposals ?? []).filter((proposal) => (proposalId !== undefined ? proposal.id === proposalId : !named || named.has(proposal.id)) && !state.startingProposals.includes(proposal.id));
 }
-

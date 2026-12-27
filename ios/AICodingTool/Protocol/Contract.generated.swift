@@ -166,6 +166,8 @@ struct MobileMember: Codable, Equatable, Identifiable, Sendable {
     var group: String?
     /// How it stands, and what it last said of itself.
     var line: String?
+    /// When its coordinator started it, which is where its card stands in Home's conversation. Absent once that conversation was put away.
+    var startedAt: Double?
     /// Whether that is a fault or a stop the user has to see to.
     var stuck: Bool?
     var engine: String?
@@ -610,6 +612,8 @@ struct MobileMessage: Codable, Equatable, Sendable {
     var quotes: [MobileQuote]?
     var pastes: [String]?
     var skills: [String]?
+    /// Set on a coordinator's news of the threads under it. Absent from older desktops.
+    var update: Bool?
 }
 
 /// A file or folder a message named, by where it is on the computer.
@@ -697,19 +701,9 @@ struct MobileMemoryStop: Codable, Equatable, Sendable {
     var cleanup: String
 }
 
-/// Where a thread asked for on a paired computer would run: the folders there it can start in, the one
-/// it starts in unless another is picked, and why that computer cannot take one now.
+/// The paired computer an older desktop says a thread in `requests` is for.
 struct MobileElsewhere: Codable, Equatable, Sendable {
-    struct Project: Codable, Equatable, Sendable {
-        var id: String
-        var name: String
-    }
-
     var computer: String
-    var projects: [Project]
-    var project: String?
-    var worktree: Bool
-    var refusal: String?
 }
 
 /// A thread the open coordinator suggested, which `proposal.start` starts with its id and
@@ -723,7 +717,9 @@ struct MobileSuggestion: Codable, Equatable, Identifiable, Sendable {
     var starting: Bool?
     /// Why the user's last start of it failed.
     var error: String?
-    /// Set on one asked for on a paired computer, which starts in the `place` the user picks there.
+    /// The paired computer it runs on, when not on the desktop itself.
+    var computer: String?
+    /// Older desktops only, in place of `computer`.
     var elsewhere: MobileElsewhere?
 }
 
@@ -882,9 +878,9 @@ struct MobileThreadView: Codable, Equatable, Sendable {
     var branchRange: DiffRange
     /// Decisions waiting on the user from it and, for a coordinator, the threads under it, oldest first. Absent from older desktops.
     var decisions: [MobileDecision]?
-    /// The threads a coordinator suggested here and the user has yet to start. Absent from older desktops.
+    /// The threads a coordinator suggested and the user has yet to start. Absent from older desktops.
     var suggestions: [MobileSuggestion]?
-    /// Those it asked to run on paired computers. Absent from older desktops.
+    /// Suggested threads for paired computers, which older desktops keep apart from the rest and newer ones leave empty. A phone offers Dismiss only where this is present.
     var requests: [MobileSuggestion]?
     /// Null unless a site waits on the user. Absent from older desktops.
     var site: MobileSiteRequest?
@@ -996,6 +992,23 @@ struct MobileUsage: Codable, Equatable, Sendable {
     var composer: MobileComposerUsage?
 }
 
+/// Home's row, as the desktop's sidebar shows it. Opened, it is a thread like any other.
+struct MobileHome: Codable, Equatable, Sendable {
+    var id: String
+    /// What needs the user, else how its threads stand.
+    var line: String
+    /// Something of Home's or its threads' waits on the user.
+    var asking: Bool
+    /// Home's own turn is going.
+    var working: Bool
+    /// Home said something the user has not seen.
+    var unread: Bool
+    /// How many of its threads are working.
+    var running: Int
+    /// Whether `home.undo` can bring back the conversation `home.start-fresh` put away.
+    var undoable: Bool
+}
+
 /// What a phone sees: the thread list grouped by project, and the one conversation it has open. It is
 /// the desktop's own derivation narrowed to a small screen, so the two can never disagree.
 struct MobileView: Codable, Equatable, Sendable {
@@ -1014,6 +1027,8 @@ struct MobileView: Codable, Equatable, Sendable {
     var archived: Int?
     /// The computer's own settings. Absent from older desktops.
     var settings: MobileSettings?
+    /// Which no list above holds. Null before the computer has one, and absent from older desktops.
+    var home: MobileHome?
     /// The thread the phone has open, which is the thread the desktop has open.
     var thread: MobileThreadView?
     /// Where the desktop stands with no thread open. Null whenever `thread` is not.
@@ -1075,9 +1090,9 @@ struct MobileThreadDelta: Decodable, Equatable, Sendable {
     var branchRange: PatchField<DiffRange> = .absent
     /// Decisions waiting on the user from it and, for a coordinator, the threads under it, oldest first. Absent from older desktops.
     var decisions: PatchField<[MobileDecision]?> = .absent
-    /// The threads a coordinator suggested here and the user has yet to start. Absent from older desktops.
+    /// The threads a coordinator suggested and the user has yet to start. Absent from older desktops.
     var suggestions: PatchField<[MobileSuggestion]?> = .absent
-    /// Those it asked to run on paired computers. Absent from older desktops.
+    /// Suggested threads for paired computers, which older desktops keep apart from the rest and newer ones leave empty. A phone offers Dismiss only where this is present.
     var requests: PatchField<[MobileSuggestion]?> = .absent
     /// Null unless a site waits on the user. Absent from older desktops.
     var site: PatchField<MobileSiteRequest?> = .absent
@@ -1268,6 +1283,8 @@ struct MobilePatch: Decodable, Equatable, Sendable {
     var usage: MobileUsage?
     var archived: Int?
     var settings: MobileSettings?
+    /// Present only when it moved.
+    var home: PatchField<MobileHome?> = .absent
     var thread: MobileThreadPatch?
     /// Present only when it moved, and null when a thread took its place.
     var draft: PatchField<MobileDraftView?> = .absent
@@ -1275,7 +1292,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
     var error: PatchField<String?> = .absent
 
     private enum CodingKeys: String, CodingKey {
-        case groups, activity, list, theme, engines, upkeep, dictation, usage, archived, settings, thread, draft, error
+        case groups, activity, list, theme, engines, upkeep, dictation, usage, archived, settings, home, thread, draft, error
     }
 
     init() {}
@@ -1292,6 +1309,7 @@ struct MobilePatch: Decodable, Equatable, Sendable {
         usage = try container.decodeIfPresent(MobileUsage.self, forKey: .usage)
         archived = try container.decodeIfPresent(Int.self, forKey: .archived)
         settings = try container.decodeIfPresent(MobileSettings.self, forKey: .settings)
+        home = try container.patchField(MobileHome.self, forKey: .home)
         thread = try container.decodeIfPresent(MobileThreadPatch.self, forKey: .thread)
         draft = try container.patchField(MobileDraftView.self, forKey: .draft)
         error = try container.patchField(String.self, forKey: .error)
@@ -1311,6 +1329,7 @@ extension MobileView {
         if let usage = patch.usage { next.usage = usage }
         if let archived = patch.archived { next.archived = archived }
         if let settings = patch.settings { next.settings = settings }
+        next.home = patch.home.applied(to: home)
         next.draft = patch.draft.applied(to: draft)
         next.error = patch.error.applied(to: error)
         return next

@@ -355,11 +355,16 @@ struct SuggestionsCard: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(suggestion.title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(palette.ink)
-                            .lineLimit(open ? nil : 2)
-                            .multilineTextAlignment(.leading)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(suggestion.title)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(palette.ink)
+                                .lineLimit(open ? nil : 2)
+                                .multilineTextAlignment(.leading)
+                            if let computer = suggestion.computer {
+                                Label(computer, systemImage: "desktopcomputer").font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                            }
+                        }
                         Image(systemName: "chevron.down")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(palette.quiet)
@@ -441,97 +446,6 @@ struct SuggestionBrief: View {
             Text(value).font(.subheadline).foregroundStyle(palette.inkDim).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// A thread the coordinator asked to run on a paired computer: which folder there, whether in a
-/// worktree of its own, and the user's yes or no.
-struct RequestCard: View {
-    var request: MobileSuggestion
-    var elsewhere: MobileElsewhere
-    var count: Int
-    var refused: String?
-    var failure: String?
-    var onAllow: (StartPlace) -> Void
-    var onDeny: () -> Void
-    @Environment(\.palette) private var palette
-    @State private var picked: String?
-    @State private var worktree: Bool
-    @State private var decided: Bool?
-    @State private var promptOpen = false
-
-    init(request: MobileSuggestion, elsewhere: MobileElsewhere, count: Int, refused: String?, failure: String?, onAllow: @escaping (StartPlace) -> Void, onDeny: @escaping () -> Void) {
-        self.request = request
-        self.elsewhere = elsewhere
-        self.count = count
-        self.refused = refused
-        self.failure = failure
-        self.onAllow = onAllow
-        self.onDeny = onDeny
-        _worktree = State(initialValue: elsewhere.worktree)
-    }
-
-    /// The folder picked while that computer still has it, else the one it settled on.
-    private var project: MobileElsewhere.Project? {
-        elsewhere.projects.first { $0.id == picked } ?? elsewhere.projects.first { $0.id == elsewhere.project }
-    }
-
-    var body: some View {
-        let busy = decided != nil || request.starting == true
-        VStack(alignment: .leading, spacing: Space.m) {
-            CardHead(symbol: "desktopcomputer", caption: "Run on \(elsewhere.computer)?", count: count > 1 ? "1 of \(count)" : nil, title: request.title)
-            if let project {
-                VStack(spacing: 0) {
-                    Menu {
-                        Picker("Folder", selection: Binding(get: { project.id }, set: { picked = $0 })) {
-                            ForEach(elsewhere.projects, id: \.id) { Text($0.name).tag($0.id) }
-                        }
-                    } label: {
-                        HStack(spacing: Space.s) {
-                            Text("Folder").foregroundStyle(palette.ink)
-                            Spacer(minLength: Space.s)
-                            Text(project.name).foregroundStyle(palette.muted).lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(palette.quiet)
-                        }
-                        .frame(minHeight: 46)
-                        .contentShape(Rectangle())
-                    }
-                    palette.line.frame(height: 0.5)
-                    Toggle("New worktree", isOn: $worktree).tint(palette.accent).foregroundStyle(palette.ink).frame(minHeight: 46)
-                }
-                .padding(.horizontal, 14)
-                .background(palette.raised, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
-                .disabled(busy)
-            }
-            SuggestionBrief(suggestion: request, promptOpen: $promptOpen)
-            if let problem = elsewhere.refusal ?? (busy ? nil : request.error) {
-                Text(problem).font(.footnote).foregroundStyle(palette.danger).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 10) {
-                Button {
-                    decided = false
-                    onDeny()
-                } label: {
-                    ActionLabel(title: decided == false ? "Denying…" : "Deny", busy: decided == false, prominent: false)
-                }
-                .buttonStyle(.press)
-                .disabled(busy)
-                Button {
-                    guard let project else { return }
-                    decided = true
-                    onAllow(StartPlace(project: project.id, worktree: worktree))
-                } label: {
-                    ActionLabel(title: decided == true || request.starting == true ? "Starting…" : "Allow", busy: decided == true || request.starting == true, enabled: project != nil && elsewhere.refusal == nil)
-                }
-                .buttonStyle(.press)
-                .disabled(busy || project == nil || elsewhere.refusal != nil)
-            }
-        }
-        .modifier(CardFrame())
-        .releasing(decided, refused: refused, failure: failure) { decided = nil }
-        .onChange(of: request) { _, next in
-            if next.starting != true { decided = nil }
-        }
     }
 }
 

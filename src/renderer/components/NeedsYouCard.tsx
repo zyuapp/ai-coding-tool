@@ -5,41 +5,32 @@ import type { ThreadModelChoice } from "../../domain/coordination";
 import { modelLabel } from "../../domain/agent-engine";
 import { approvalPreview } from "../../domain/approval-preview";
 import { useModelCatalog } from "../model-catalog";
-import { projectName } from "../../domain/project";
 import type { Thread } from "../../domain/thread";
-import type { CoordinationApprovalView, CoordinationDecisionView, ElsewhereView, ProposalView } from "../../application/coordination-view";
+import type { CoordinationApprovalView, CoordinationDecisionView, ProposalView } from "../../application/coordination-view";
 import type { ApprovalView } from "../../application/thread-run-state";
 import { ApprovalAction, DecideButton, type DecideBindings } from "./ApprovalCard";
 import { CommandButton, CommandIconButton, useCommandControls } from "./CommandControl";
-import { BriefDetails } from "./Coordination";
 import { HostMark } from "./HostMark";
 import { firstFocusable, placeOf, ReturnFocusContext, useKeyboardPlace } from "../focus";
 import { ConfirmAction, type ConfirmActionProps } from "../ui/ConfirmAction";
 import { shortcutTip } from "./TooltipLayer";
 import { Button, IconButton } from "../ui/Button";
 import { Chip } from "../ui/Chip";
-import { Checkbox, Select, TextField } from "../ui/Field";
+import { TextField } from "../ui/Field";
 import "../ui/glass.css";
 import { WorkingMark } from "./WorkingMark";
 import "./coordination.css";
 
-/**
- * The threads a coordinator suggested, and those it asked for on other computers, with what its
- * threads run on so a suggestion naming another model can say so.
- */
+/** The threads a coordinator suggested, with what its threads run on so a suggestion naming another model can say so. */
 type SuggestionsProps = {
   taskId: string;
   threadModel: ThreadModelChoice | null;
   proposals: readonly ProposalView[];
 };
 
-/** A thread asked for on another computer, with where it would run. */
-type ElsewhereRequest = ProposalView & { elsewhere: ElsewhereView };
-
 /** One page of the card, under a key of its own. Every kind of thing that waits on the user is a page of its own. */
 type NeedsYouItem = { key: string } & (
   | { kind: "approval"; view: CoordinationApprovalView }
-  | { kind: "elsewhere"; taskId: string; request: ElsewhereRequest }
   | { kind: "decision"; view: CoordinationDecisionView }
   | { kind: "suggestions"; suggestions: SuggestionsProps }
 );
@@ -50,9 +41,7 @@ type Pager = { index: number; count: number } | null;
 type Page = { key: string; index: number };
 
 /** What the user has chosen or typed on a page, kept under its key while they look at the others. */
-type Draft = DecisionDraft | ElsewhereDraft;
-type DecisionDraft = { kind: "decision"; choice: string; own: string };
-type ElsewhereDraft = { kind: "elsewhere"; picked: string | null; worktree: boolean };
+type Draft = { choice: string; own: string };
 
 /**
  * What the user pressed on the card: a control the page after it draws again, such as the pager or a
@@ -91,7 +80,7 @@ const UNBOUND: DecideBindings = { allow: null, deny: null };
 
 /**
  * Everything waiting on the user from a coordinator and its threads, one page at a time: approvals,
- * each thread asked for on another computer, decisions, then the threads it suggested here.
+ * decisions, then the threads it suggested.
  */
 export function NeedsYouCard({ approvals, decisions, suggestions = null, bindings = UNBOUND, onDecide, onAnswer, onSelect }: {
   approvals: CoordinationApprovalView[];
@@ -107,13 +96,10 @@ export function NeedsYouCard({ approvals, decisions, suggestions = null, binding
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const card = useRef<HTMLDivElement>(null);
   const keepPlace = useKeyboardPlace(card, rememberCardPlace, cardFocus, useContext(ReturnFocusContext));
-  const proposals = suggestions?.proposals ?? [];
-  const here = proposals.filter((view) => !view.elsewhere);
   const items: NeedsYouItem[] = [
     ...approvals.map((view) => ({ key: `approval:${view.approval.taskId}:${view.approval.approvalId}`, kind: "approval" as const, view })),
-    ...(suggestions ? proposals.flatMap((view) => view.elsewhere ? [{ key: `elsewhere:${view.proposal.id}`, kind: "elsewhere" as const, taskId: suggestions.taskId, request: view as ElsewhereRequest }] : []) : []),
     ...decisions.map((view) => ({ key: `decision:${view.thread.id}:${view.decision.id}`, kind: "decision" as const, view })),
-    ...(suggestions && here.length ? [{ key: "suggestions", kind: "suggestions" as const, suggestions: { ...suggestions, proposals: here } }] : []),
+    ...(suggestions?.proposals.length ? [{ key: "suggestions", kind: "suggestions" as const, suggestions }] : []),
   ];
   /** The page stays on what the user is looking at as others arrive ahead of it, and moves on to what takes its place once it is settled. */
   const found = page ? items.findIndex((item) => item.key === page.key) : -1;
@@ -131,7 +117,6 @@ export function NeedsYouCard({ approvals, decisions, suggestions = null, binding
     ...Object.fromEntries(items.flatMap((item) => all[item.key] ? [[item.key, all[item.key]]] : [])),
     [current.key]: draft,
   }));
-  const draft = drafts[current.key];
   /** ← and → turn the page as its pager would, except where they move a caret or a choice. */
   const onPagerKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -147,21 +132,11 @@ export function NeedsYouCard({ approvals, decisions, suggestions = null, binding
   switch (current.kind) {
     case "approval":
       return held(<ApprovalForm key={current.key} view={current.view} bindings={bindings} position={position} onStep={onStep} onDecide={onDecide} onSelect={onSelect} />);
-    case "elsewhere":
-      return held(<ElsewhereForm
-        key={current.key}
-        taskId={current.taskId}
-        request={current.request}
-        draft={draft?.kind === "elsewhere" ? draft : null}
-        position={position}
-        onStep={onStep}
-        onDraft={onDraft}
-      />);
     case "decision":
       return held(<DecisionForm
         key={current.key}
         view={current.view}
-        draft={draft?.kind === "decision" ? draft : null}
+        draft={drafts[current.key] ?? null}
         position={position}
         onStep={onStep}
         onDraft={onDraft}
@@ -239,7 +214,7 @@ function SuggestionsForm({ suggestions, position, onStep }: { suggestions: Sugge
 
 /** One suggestion: what it is for, and anything about where or on what it runs that differs from the rest. */
 function SuggestionRow({ taskId, threadModel, view }: { taskId: string; threadModel: ThreadModelChoice | null; view: ProposalView }) {
-  const { proposal, starting } = view;
+  const { proposal, starting, computer } = view;
   const catalog = useModelCatalog();
   const engine = proposal.engine ?? threadModel?.engine;
   const model = proposal.model && (proposal.model !== threadModel?.model || engine !== threadModel.engine) ? proposal.model : null;
@@ -251,6 +226,7 @@ function SuggestionRow({ taskId, threadModel, view }: { taskId: string; threadMo
         <small title={proposal.brief?.intent ?? proposal.prompt}>{proposal.brief?.intent ?? proposal.prompt}</small>
         {proposal.error && !starting && <small className="suggestion-error" role="alert">{proposal.error}</small>}
       </span>
+      {computer && <HostMark name={computer.name} offline={computer.offline} reconnecting={computer.reconnecting} />}
       {model && <Chip variant="tag" className="suggestion-chip">{modelLabel(catalog, engine, model)}</Chip>}
       {worktree && <Chip variant="tag" className="suggestion-chip">Worktree</Chip>}
       {!starting && <span className="suggestion-dismiss-slot" data-action="dismiss">
@@ -268,66 +244,6 @@ function SuggestionRow({ taskId, threadModel, view }: { taskId: string; threadMo
         ? <WorkingMark className="suggestion-start task-spinner" role="status" aria-label={`Starting ${proposal.title}`} />
         : <CommandIconButton variant="inverse" round className="suggestion-start" data-action="start" label={`Start ${proposal.title}`} tip="Start" command={{ type: "proposal.start", taskId, proposalId: proposal.id }}><Play size={12} fill="currentColor" aria-hidden="true" /></CommandIconButton>}
     </li>
-  );
-}
-
-/**
- * A thread asked for on another computer, which starts there only once the user allows it, in the
- * folder there they pick and with a worktree of its own if they want one. Allowing it lets this one
- * through and no other. What is picked stays on the card, through paging away and back, until Allow carries it.
- */
-function ElsewhereForm({ taskId, request, draft, position, onStep, onDraft }: {
-  taskId: string;
-  request: ElsewhereRequest;
-  draft: ElsewhereDraft | null;
-  position: Pager;
-  onStep: (delta: 1 | -1) => void;
-  onDraft: (draft: ElsewhereDraft) => void;
-}) {
-  const { proposal, starting, elsewhere } = request;
-  const { computer, projects, refusal } = elsewhere;
-  const { picked, worktree } = draft ?? { picked: null, worktree: proposal.place.worktree === true };
-  /** A folder picked while that computer still holds it, else the one the view settles on, which follows its projects as they arrive. */
-  const project = picked !== null && projects.some((item) => item.id === picked) ? picked : elsewhere.project ?? "";
-  const ids = pageIds(useId());
-  return (
-    <section className="glass-float decision-card elsewhere-card" data-tone="accent" aria-label={`Run on ${computer.name}?`} aria-describedby={ids.question} tabIndex={-1}>
-      <div className="decision-head">
-        <strong className="elsewhere-heading">Run on <HostMark name={computer.name} offline={computer.offline} reconnecting={computer.reconnecting} />?</strong>
-        <PagerControls position={position} onStep={onStep} />
-      </div>
-      <div className="decision-body">
-        <p className="decision-question" id={ids.question}>{proposal.title}</p>
-        <div className="elsewhere-place">
-          {projects.length > 0 && <label className="elsewhere-folder">
-            <span>Folder</span>
-            <Select value={project} onChange={(event) => onDraft({ kind: "elsewhere", picked: event.currentTarget.value, worktree })}>
-              {projects.map((item) => <option key={item.id} value={item.id} title={item.root}>{projectName(item)}</option>)}
-            </Select>
-          </label>}
-          <Checkbox wrapClassName="elsewhere-worktree" label="New worktree" checked={worktree} onChange={(event) => onDraft({ kind: "elsewhere", picked, worktree: event.currentTarget.checked })} />
-        </div>
-        {proposal.brief && <BriefDetails brief={proposal.brief} />}
-        {refusal
-          ? <p className="suggestion-error" id={ids.context} role="status">{refusal}</p>
-          : proposal.error && !starting && <p className="suggestion-error" role="alert">{proposal.error}</p>}
-      </div>
-      <div className="decision-foot">
-        {position && <LaterButton onStep={onStep} />}
-        <span className="decision-foot-gap" />
-        <ConfirmCommand variant="secondary" confirm="Deny" command={{ type: "proposal.dismiss", taskId, proposalId: proposal.id }} disabled={starting}>Deny</ConfirmCommand>
-        <CommandButton
-          type="button"
-          variant="inverse"
-          className="decision-allow"
-          command={{ type: "proposal.start", taskId, proposalId: proposal.id, place: { project, worktree } }}
-          disabled={starting || refusal !== null}
-          {...(refusal ? { "aria-describedby": ids.context } : {})}
-        >
-          {starting ? "Starting…" : "Allow"}
-        </CommandButton>
-      </div>
-    </section>
   );
 }
 
@@ -364,10 +280,10 @@ function ApprovalForm({ view, bindings, position, onStep, onDecide, onSelect }: 
 /** A question a thread under the coordinator asked, whose answer stays on the card through paging away and back. */
 function DecisionForm({ view, draft, position, onStep, onDraft, onAnswer, onSelect }: {
   view: CoordinationDecisionView;
-  draft: DecisionDraft | null;
+  draft: Draft | null;
   position: Pager;
   onStep: (delta: 1 | -1) => void;
-  onDraft: (draft: DecisionDraft) => void;
+  onDraft: (draft: Draft) => void;
   onAnswer: (answer: string) => void;
   onSelect: (threadId: string) => void;
 }) {
@@ -388,7 +304,7 @@ function DecisionForm({ view, draft, position, onStep, onDraft, onAnswer, onSele
         {decision.options.length > 0 && <div className={`decision-options${own.trim() ? " overridden" : ""}`} role="radiogroup" aria-labelledby={ids.question}>
           {decision.options.map((option) => (
             <label className="decision-option raised" key={option.label}>
-              <input type="radio" name={id} value={option.label} checked={!own.trim() && choice === option.label} onChange={() => onDraft({ kind: "decision", choice: option.label, own: "" })} />
+              <input type="radio" name={id} value={option.label} checked={!own.trim() && choice === option.label} onChange={() => onDraft({ choice: option.label, own: "" })} />
               <span>
                 <span className="decision-option-label">{option.label}{option.recommended && <Chip variant="tag" tone="accent">Recommended</Chip>}</span>
                 {option.description && <span className="decision-option-description">{option.description}</span>}
@@ -398,7 +314,7 @@ function DecisionForm({ view, draft, position, onStep, onDraft, onAnswer, onSele
         </div>}
       </div>
       <div className="decision-foot">
-        <TextField wrapClassName="decision-own" label={decision.options.length ? "Or your own answer" : "Your answer"} value={own} onChange={(event) => onDraft({ kind: "decision", choice, own: event.currentTarget.value })} />
+        <TextField wrapClassName="decision-own" label={decision.options.length ? "Or your own answer" : "Your answer"} value={own} onChange={(event) => onDraft({ choice, own: event.currentTarget.value })} />
         {position && <LaterButton onStep={onStep} />}
         <Button type="submit" variant="inverse" disabled={!answer}>Send answer</Button>
       </div>

@@ -59,7 +59,7 @@ export function remoteNews(previous: WorkspaceState, next: WorkspaceState): Remo
       if (working.has(member.id) !== workedBefore.has(member.id) || monitoring.has(member.id) !== monitoredBefore.has(member.id)) news.leads.add(lead.id);
       const heard = memberNews(news.state, lead, member, computer, holder, prior);
       if (heard.state !== news.state) news.leads.add(lead.id);
-      /** A thread the user allowed there settles its card as it shows up, even when that computer's answer was lost. */
+      /** A start settles as its thread shows up there, even when that computer's answer was lost. */
       const proposalId = member.remoteLead!.proposalId;
       const landed = proposalId ? proposalLanded(heard.state, lead.id, proposalId, member, computer) : settled(heard.state);
       news.state = landed.state;

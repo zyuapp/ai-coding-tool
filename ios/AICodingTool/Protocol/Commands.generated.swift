@@ -38,6 +38,8 @@ extension PhoneCommand {
         case engineRead = "engine.read"
         case engineReloadSettings = "engine.reload-settings"
         case engineUpdate = "engine.update"
+        case homeStartFresh = "home.start-fresh"
+        case homeUndo = "home.undo"
         case limitCancel = "limit.cancel"
         case limitResume = "limit.resume"
         case memoryAdd = "memory.add"
@@ -149,6 +151,8 @@ extension PhoneCommand {
     static func engineRead(refresh: Bool? = nil) -> PhoneCommand { PhoneCommand(.engineRead, ["refresh": refresh.map { JSONValue.bool($0) }]) }
     static func engineReloadSettings() -> PhoneCommand { PhoneCommand(.engineReloadSettings) }
     static func engineUpdate(engine: String) -> PhoneCommand { PhoneCommand(.engineUpdate, ["engine": JSONValue.string(engine)]) }
+    static func homeStartFresh() -> PhoneCommand { PhoneCommand(.homeStartFresh) }
+    static func homeUndo() -> PhoneCommand { PhoneCommand(.homeUndo) }
     static func limitCancel(taskId: String) -> PhoneCommand { PhoneCommand(.limitCancel, ["taskId": JSONValue.string(taskId)]) }
     static func limitResume(taskId: String) -> PhoneCommand { PhoneCommand(.limitResume, ["taskId": JSONValue.string(taskId)]) }
     static func memoryAdd(taskId: String, text: String) -> PhoneCommand { PhoneCommand(.memoryAdd, ["taskId": JSONValue.string(taskId), "text": JSONValue.string(text)]) }

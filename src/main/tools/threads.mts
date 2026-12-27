@@ -68,10 +68,8 @@ const effortFieldOf = (omitted: string) => z.enum(AGENT_EFFORTS as [AgentEffort,
 const effortField = effortFieldOf("inherit the calling thread's effort when the selected model supports it, otherwise use that engine's default.");
 
 const computerField = z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe('A paired computer to start it on, named by its name or ID, or "this" (the default). There it starts in the project checkout unless worktree or worktreeId says otherwise.');
-/** A thread under a coordinator starts on another computer only once the user allows it there. */
-const ledComputerField = z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe("A paired computer to run it on. It starts there once the user allows it.");
-/** Only a coordinator on this computer can ask the user for a start on another, so a member led from elsewhere is told so. */
-const memberComputerField = z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe("A paired computer to run it on. It starts there once the user allows it. A thread whose coordinator is on another computer starts its threads on this one.");
+const ledComputerField = z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe("A paired computer to run it on, named by its name or ID, in a project there.");
+const memberComputerField = z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe("A paired computer to run it on, named by its name or ID, in a project there. A thread whose coordinator is on another computer starts its threads on this one.");
 
 /**
  * What a start takes beyond the computer it runs on. An optional field sent blank says the same as
@@ -84,7 +82,7 @@ const NEW_THREAD_INPUT = {
   prompt: z.string().trim().min(1).max(MAX_PROMPT_LENGTH).describe("The first message of the new thread. It has none of this conversation's context, so say everything it needs."),
   title: z.string().trim().min(1).max(MAX_PROPOSAL_TITLE).optional().describe("A few words naming what the new thread does, shown wherever it is listed. Omit to have it named from its prompt."),
   project: z.string().trim().max(MAX_PROPOSAL_PROJECT).optional().describe("Which project to start it in: its folder name, its path, or its id. Defaults to this thread's project, or on a paired computer the project there at the same path or with the same folder name. list_projects lists them, and add_project adds one."),
-  worktree: z.boolean().optional().describe("Run the new thread in its own new git worktree, detached at whatever the project has checked out, so its edits never touch this thread's checkout. Name files in its prompt relative to the project, never by this checkout's absolute path, which would send it back here."),
+  worktree: z.boolean().optional().describe("Run the new thread in its own new git worktree, detached at whatever the project has checked out, so its edits never touch this thread's checkout. Only when the user, or the project's instructions, asked for a worktree. Name files in its prompt relative to the project, never by this checkout's absolute path, which would send it back here."),
   worktreeId: z.string().trim().max(MAX_ID_LENGTH).optional().describe("Start the thread in another worktree that already exists, as list_threads reports it, on the computer it starts on. Omit both worktree fields to share this thread's checkout. Takes precedence over worktree."),
   model: modelField,
   engine: engineField,
@@ -280,7 +278,7 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
   }),
   defineTool({
     name: "start_thread",
-    description: "Start a new AICodingTool thread on its own prompt and run it. Use when the user asks for separate pieces of work to run side by side, one thread per piece. The new thread runs with its coordinator's permission policy when it works under a coordinator on this computer, otherwise with the one the app is set to on the computer it runs on, except a reviewer, which starts on Auto, or on Bypass where its engine has no Auto; write a prompt that stands on its own. It starts in this thread's checkout, worktree included. Pass worktree to give it an isolated checkout instead, which is what you want when it edits the same files as this thread.",
+    description: "Start a new AICodingTool thread on its own prompt and run it. Use when the user asks for separate pieces of work to run side by side, one thread per piece. The new thread runs with its coordinator's permission policy when it works under a coordinator on this computer, otherwise with the one the app is set to on the computer it runs on, except a reviewer, which starts on Auto, or on Bypass where its engine has no Auto; write a prompt that stands on its own. It starts in this thread's checkout, worktree included. Pass worktree only when the user, or the project's instructions, asked for a worktree.",
     input: START_INPUT,
     readOnly: false,
     run: ({ bridge, now }, args) => report(async () => {

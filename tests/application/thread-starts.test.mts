@@ -123,17 +123,9 @@ test("a suggestion is checked as its start would be, and kept in the place that 
   assert.ok(!("error" in plainSend));
   assert.deepEqual(started(newThreadSend(state, lead, plainSend, null)), started(newThreadSend(state, lead, send({ brief: BRIEF, title: "Fix login" }))), "a suggestion starts as the coordinator would have started it");
   assert.deepEqual(proposalSend({ ...plain, engine: "gemini" }), { error: "This version can't start threads on gemini. Update to start it here." }, "one on an engine this build does not know is refused, not started on another");
-
-  /** One asked for without a title is labelled by its prompt, and starts unnamed so its name is written for it. */
-  const untitled = threadProposal(state, lead, { prompt: "Fix the login form", brief: BRIEF }, 5);
-  assert.ok(!("error" in untitled), "error" in untitled ? untitled.error : "");
-  assert.equal(untitled.proposal.title, "Fix the login form");
-  assert.equal(untitled.proposal.named, undefined);
-  const untitledSend = proposalSend(untitled.proposal);
-  assert.ok(!("error" in untitledSend) && untitledSend.title === undefined);
 });
 
-test("a thread asked for on a paired computer waits in the project there its start resolves to", () => {
+test("a thread suggested for a paired computer is placed in the project there its start resolves to", () => {
   const remote = { id: "remote-project", root: PROJECT.root, workspaceId: "remote-workspace" };
   const linux: PairedComputer = {
     id: "linux", name: "Linux", host: "linux.test", pairedAt: 1, status: "connected", error: null, capabilities: COMPUTER_CAPABILITIES,
@@ -146,14 +138,9 @@ test("a thread asked for on a paired computer waits in the project there its sta
   assert.deepEqual(made.proposal.place, { computer: { id: "linux", name: "Linux" }, project: remote.id, worktree: true }, "the project there at the coordinator's own path");
   assert.deepEqual(made.proposal.brief, BRIEF);
 
-  const asked = threadProposal(state, thread(state, "worker"), { title: "Profile", prompt: "Profile it" }, 5, linux);
-  assert.ok(!("error" in asked), "error" in asked ? asked.error : "");
-  assert.equal(asked.proposal.from, "worker", "a thread under the coordinator asks as itself, and hands no brief");
-  assert.equal(asked.proposal.brief, undefined);
-  assert.deepEqual(threadProposal(state, thread(state, "solo"), { title: "Mine", prompt: "Go" }, 5, linux), { error: "Only a coordinator and the threads under it ask for threads on another computer." });
   const unknown = threadProposal(state, thread(state, "lead"), { title: "GPU", prompt: "Go", brief: BRIEF, project: "nowhere" }, 5, linux);
   assert.ok("error" in unknown && /^On Linux: No project matches "nowhere"/.test(unknown.error));
-  assert.deepEqual(newThreadSend(state, thread(state, "lead"), { type: "task.send", text: "Go", brief: BRIEF }, linux, true), { error: NO_PROJECT_LED }, "the user allows a start there by its project");
+  assert.deepEqual(newThreadSend(state, thread(state, "lead"), { type: "task.send", text: "Go", brief: BRIEF }, linux, true), { error: NO_PROJECT_LED });
 });
 
 test("a thread under a coordinator on another computer starts its threads under that coordinator, here", () => {
@@ -184,5 +171,5 @@ test("a thread started as a coordinator starts in its project's checkout: it is 
   assert.equal(lead.project, PROJECT.id);
   assert.equal(lead.worktreeId, undefined, "it starts beside the caller's checkout, not in it");
   assert.equal(started(newThreadSend(state, solo, send({ role: "reviewer" }))).worktreeId, "wt-solo", "any other thread still starts where the caller lives");
-  assert.deepEqual(threadProposal(state, thread(state, "lead"), { prompt: "Lead the release", role: "coordinator", worktree: true, brief: BRIEF }, 1), { error: COORDINATOR_WORKTREE_START }, "nor is one suggested in a worktree");
+  assert.deepEqual(threadProposal(state, thread(state, "lead"), { title: "Release", prompt: "Lead the release", role: "coordinator", worktree: true, brief: BRIEF }, 1), { error: COORDINATOR_WORKTREE_START }, "nor is one suggested in a worktree");
 });

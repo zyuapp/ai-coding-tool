@@ -51,7 +51,7 @@ test("the Needs-you card stays on the page the user is working in as others arri
   const answered: string[] = [];
   const approval: CoordinationApprovalView = { thread: member("a", "Login flake"), approval: { approvalId: "a1", taskId: "a", runId: "run-a", title: "Run a command?", description: "", toolName: "Bash", input: { command: "rm -rf dist" } } };
   const decision = (id: string): CoordinationDecisionView => ({ thread: member("b", "Settings"), decision: { id, question: `Keep ${id}?`, options: [{ label: "Keep it", recommended: true }], raisedAt: 1 } });
-  const request: ProposalView = { proposal: { id: "p1", title: "GPU tests", prompt: "Run them", place: { computer: { id: "studio", name: "Studio" }, worktree: false }, proposedAt: 1 }, starting: false, elsewhere: { computer: { id: "studio", name: "Studio", offline: false }, projects: [], project: null, refusal: null } };
+  const request: ProposalView = { proposal: { id: "p1", title: "GPU tests", prompt: "Run them", place: { computer: { id: "studio", name: "Studio" }, worktree: false }, proposedAt: 1 }, starting: false, computer: { id: "studio", name: "Studio", offline: false } };
   const card = (approvals: CoordinationApprovalView[], decisions: CoordinationDecisionView[], proposals: ProposalView[] = []) => React.createElement(CommandControlsProvider, { value: { available: () => true, dispatch() {} } },
     React.createElement(NeedsYouCard, {
       approvals,
@@ -73,7 +73,7 @@ test("the Needs-you card stays on the page the user is working in as others arri
 
   await view.render(card([approval], [decision("d1")], [request]));
   const page = query(view.container, '[aria-label="Decision waiting on you"]');
-  assert.match(page.textContent, /3 of 3/, "an approval and a request ahead of it leave the decision on screen");
+  assert.match(page.textContent, /2 of 3/, "an approval ahead of it leaves the decision on screen");
   assert.equal(query<HTMLInputElement>(page, '.decision-own input'), own, "with what was typed in it");
   assert.equal(document.activeElement, own, "and where the user was typing");
   await act(async () => { required([...page.querySelectorAll<HTMLButtonElement>("button")].find((item) => labelOf(item) === "Send answer")).click(); });
@@ -82,17 +82,15 @@ test("the Needs-you card stays on the page the user is working in as others arri
   await view.render(card([approval], [decision("d2")], [request]));
   assert.match(query(view.container, '[aria-label="Decision waiting on you"]').textContent, /Keep d2\?/, "a settled page gives way to the one that takes its place");
   await view.render(card([approval], [], [request]));
-  assert.match(query(view.container, '[aria-label="Run on Studio?"]').textContent, /2 of 2/, "and to the last one once nothing takes it");
+  assert.match(query(view.container, '[aria-label="Suggested threads"]').textContent, /2 of 2/, "and to the last one once nothing takes it");
   await view.unmount();
 });
 
 test("the Needs-you card keeps what the user chose or typed on a page through paging away and back", async () => {
-  const dispatched: AppCommand[] = [];
   const answered: string[] = [];
   const decision = (id: string): CoordinationDecisionView => ({ thread: member("b", "Settings"), decision: { id, question: `Keep ${id}?`, options: [{ label: "Keep it", recommended: true }, { label: "Drop it" }], raisedAt: 1 } });
-  const projects = [{ id: "app", root: "/code/app" }, { id: "lab", root: "/code/lab" }];
-  const request: ProposalView = { proposal: { id: "p1", title: "GPU tests", prompt: "Run them", place: { computer: { id: "studio", name: "Studio" }, project: "app", worktree: false }, proposedAt: 1 }, starting: false, elsewhere: { computer: { id: "studio", name: "Studio", offline: false }, projects, project: "app", refusal: null } };
-  const card = (decisions: CoordinationDecisionView[]) => React.createElement(CommandControlsProvider, { value: { available: () => true, dispatch: (command: AppCommand) => { dispatched.push(command); } } },
+  const request: ProposalView = { proposal: { id: "p1", title: "GPU tests", prompt: "Run them", place: { worktree: false }, proposedAt: 1 }, starting: false, computer: null };
+  const card = (decisions: CoordinationDecisionView[]) => React.createElement(CommandControlsProvider, { value: { available: () => true, dispatch() {} } },
     React.createElement(NeedsYouCard, {
       approvals: [],
       decisions,
@@ -103,13 +101,6 @@ test("the Needs-you card keeps what the user chose or typed on a page through pa
     }));
   const view = await mount(card([decision("d1"), decision("d2")]));
   const button = (label: string) => required([...view.container.querySelectorAll<HTMLButtonElement>("button")].find((item) => labelOf(item) === label));
-  await act(async () => {
-    const folder = query<HTMLSelectElement>(view.container, ".elsewhere-folder select");
-    folder.value = "lab";
-    folder.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await act(async () => { query<HTMLInputElement>(view.container, ".elsewhere-worktree input").click(); });
-  await act(async () => { button("Later").click(); });
   const setValue = item(Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")).set;
   await act(async () => {
     const own = query<HTMLInputElement>(view.container, '.decision-own input');
@@ -121,11 +112,8 @@ test("the Needs-you card keeps what the user chose or typed on a page through pa
   await act(async () => { button("Later").click(); });
   await act(async () => { required([...view.container.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((item) => item.value === "Drop it")).click(); });
   await act(async () => { button("Later").click(); });
-
-  assert.match(query(view.container, '[aria-label="Run on Studio?"]').textContent, /1 of 3/);
-  assert.equal(query<HTMLSelectElement>(view.container, ".elsewhere-folder select").value, "lab", "the folder picked is still picked");
-  assert.equal(query<HTMLInputElement>(view.container, ".elsewhere-worktree input").checked, true, "and so is the new worktree");
   await act(async () => { button("Later").click(); });
+
   assert.equal(query<HTMLInputElement>(view.container, '.decision-own input').value, "Keep it behind a flag", "the answer typed is still there");
   assert.ok(query(view.container, ".decision-options").classList.contains("overridden"), "the options show they give way to the answer typed");
   await act(async () => { query<HTMLButtonElement>(view.container, 'button[aria-label="Next"]').click(); });
@@ -137,9 +125,6 @@ test("the Needs-you card keeps what the user chose or typed on a page through pa
 
   await view.render(card([decision("d2")]));
   assert.equal(required([...view.container.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((item) => item.checked)).value, "Drop it", "a page settled ahead leaves the others' drafts alone");
-  await act(async () => { query<HTMLButtonElement>(view.container, 'button[aria-label="Previous"]').click(); });
-  await act(async () => { button("Allow").click(); });
-  assert.deepEqual(dispatched, [{ type: "proposal.start", taskId: "lead", proposalId: "p1", place: { project: "lab", worktree: true } }]);
   await view.unmount();
 });
 
@@ -153,7 +138,7 @@ test("the Needs-you card's Suggested threads page starts and dismisses each sugg
     React.createElement(NeedsYouCard, {
       approvals: [],
       decisions: Array.from({ length: decisions }, (_, index) => ({ thread: member("b", "Settings"), decision: { id: `d${index}`, question: "Keep the v2 reader?", options: [], raisedAt: 1 } })),
-      suggestions: { taskId: "lead", threadModel: { model: "opus", effort: "high" }, proposals: proposals.map((view) => ({ ...view, elsewhere: null })) },
+      suggestions: { taskId: "lead", threadModel: { model: "opus", effort: "high" }, proposals: proposals.map((view) => ({ ...view, computer: view.proposal.id === "p1" ? { id: "studio", name: "Studio", offline: false } : null })) },
       onDecide() {},
       onAnswer() {},
       onSelect() {},
@@ -162,7 +147,7 @@ test("the Needs-you card's Suggested threads page starts and dismisses each sugg
   const page = query(view.container, '[aria-label="Suggested threads"]');
   const rows = [...page.querySelectorAll<HTMLElement>(".suggestion-row")];
   assert.equal(rows.length, 3);
-  assert.match(rows[0]!.textContent, /Fix loginfix the flaky login testLunaWorktree/, "a model other than the threads' own and a worktree of its own are marked");
+  assert.match(rows[0]!.textContent, /Fix loginfix the flaky login testStudioLunaWorktree/, "the computer it is for, a model other than the threads' own and a worktree of its own are marked");
   assert.deepEqual([...query(rows[0]!, ".suggestion-text").children].map((line) => line.getAttribute("title")), ["Fix login", "fix the flaky login test"], "a title and intent the row clips are said whole on hover");
   assert.doesNotMatch(rows[1]!.textContent, /Opus|Worktree/, "the threads' own model and the shared checkout say nothing");
   assert.match(query(rows[1]!, ".suggestion-error").textContent, /No project matches "docs"/);
@@ -197,78 +182,6 @@ test("the Needs-you card's Suggested threads page starts and dismisses each sugg
   assert.match(query(view.container, '[aria-label="Suggested threads"]').textContent, /2 of 2/, "decisions come first, and one arriving leaves the suggestions on screen");
   await act(async () => { required([...view.container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Later")).click(); });
   assert.ok(query(view.container, '[aria-label="Decision waiting on you"]'), "the decision is the page before them");
-  await view.unmount();
-});
-
-test("the Needs-you card asks to run a thread on another computer, in the folder and checkout the user picks", async () => {
-  const dispatched: AppCommand[] = [];
-  const brief = { intent: "run the GPU tests", doneWhen: "they pass", delivers: "report" as const };
-  const projects = [{ id: "app", root: "/code/app", workspaceId: "w1" }, { id: "lab", root: "/code/lab", workspaceId: "w2" }];
-  const request: ThreadProposal = { id: "p1", title: "GPU tests", prompt: "Run them", brief, place: { computer: { id: "studio", name: "Studio" }, project: "app", worktree: true }, proposedAt: 1 };
-  const elsewhere = (refusal: string | null = null, offline = false) => ({ computer: { id: "studio", name: "Studio", offline }, projects, project: "app", refusal });
-  const card = (where = elsewhere()) => React.createElement(CommandControlsProvider, { value: { available: () => true, dispatch: (command: AppCommand) => { dispatched.push(command); } } },
-    React.createElement(NeedsYouCard, {
-      approvals: [],
-      decisions: [],
-      suggestions: { taskId: "lead", threadModel: { model: "opus", effort: "high" }, proposals: [{ proposal: request, starting: false, elsewhere: where }] },
-      onDecide() {},
-      onAnswer() {},
-      onSelect() {},
-    }));
-  const view = await mount(card());
-  const page = query(view.container, '[aria-label="Run on Studio?"]');
-  assert.match(page.textContent, /Run on Studio\?GPU tests/);
-  assert.match(page.textContent, /FolderapplabNew worktree/, "the folder there and the worktree start as the coordinator asked");
-  assert.ok(query(page, "details.coordination-brief"), "the brief can be read before allowing it");
-  const box = query<HTMLInputElement>(page, ".elsewhere-worktree input");
-  assert.equal(box.checked, true);
-  const folder = query<HTMLSelectElement>(page, ".elsewhere-folder select");
-  assert.equal(folder.value, "app");
-  await act(async () => { folder.value = "lab"; folder.dispatchEvent(new Event("change", { bubbles: true })); });
-  await act(async () => { box.click(); });
-  const button = (label: string) => required([...page.querySelectorAll<HTMLButtonElement>("button")].find((item) => labelOf(item) === label));
-  await act(async () => { button("Allow").click(); });
-  await act(async () => { button("Deny").click(); });
-  assert.equal(dispatched.length, 1, "Deny turns the request down only once confirmed, as Dismiss does");
-  assert.equal(dom.window.document.activeElement?.textContent, "Cancel");
-  await act(async () => { required(page.querySelector<HTMLButtonElement>("button.armed")).click(); });
-  assert.deepEqual(dispatched, [
-    { type: "proposal.start", taskId: "lead", proposalId: "p1", place: { project: "lab", worktree: false } },
-    { type: "proposal.dismiss", taskId: "lead", proposalId: "p1" },
-  ]);
-
-  for (const [refusal, offline] of [["Studio is offline.", true], ["Update AI Coding Tool on Studio to run threads there.", false]] as const) {
-    await view.render(card(elsewhere(refusal, offline)));
-    const allow = button("Allow");
-    assert.equal(allow.disabled, true, refusal);
-    assert.equal(allow.hasAttribute("title"), false);
-    assert.equal(document.getElementById(allow.getAttribute("aria-describedby")!)?.textContent, refusal, "Allow is read with why it is off");
-    assert.match(query(view.container, '[aria-label="Run on Studio?"]').textContent, new RegExp(refusal.replace(".", "\\.")));
-  }
-  await view.unmount();
-});
-
-test("a thread asked for on another computer starts in the folder on screen once that computer's projects arrive", async () => {
-  const dispatched: AppCommand[] = [];
-  const request: ThreadProposal = { id: "p1", title: "GPU tests", prompt: "Run them", place: { computer: { id: "studio", name: "Studio" }, project: "app", worktree: false }, proposedAt: 1 };
-  const card = (projects: { id: string; root: string }[]) => React.createElement(CommandControlsProvider, { value: { available: () => true, dispatch: (command: AppCommand) => { dispatched.push(command); } } },
-    React.createElement(NeedsYouCard, {
-      approvals: [],
-      decisions: [],
-      suggestions: {
-        taskId: "lead",
-        threadModel: null,
-        proposals: [{ proposal: request, starting: false, elsewhere: { computer: { id: "studio", name: "Studio", offline: false }, projects, project: projects[0]?.id ?? null, refusal: projects.length ? null : "Studio is offline." } }],
-      },
-      onDecide() {},
-      onAnswer() {},
-      onSelect() {},
-    }));
-  const view = await mount(card([]));
-  await view.render(card([{ id: "app", root: "/code/app" }, { id: "lab", root: "/code/lab" }]));
-  assert.equal(query<HTMLSelectElement>(view.container, ".elsewhere-folder select").value, "app");
-  await act(async () => { required([...view.container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Allow")).click(); });
-  assert.deepEqual(dispatched, [{ type: "proposal.start", taskId: "lead", proposalId: "p1", place: { project: "app", worktree: false } }]);
   await view.unmount();
 });
 
@@ -320,7 +233,7 @@ test("the Needs-you card keeps the keyboard's place as its pages turn and are an
 });
 
 test("a suggestion started or dismissed from the keyboard hands focus to the row that took its place", async () => {
-  const suggestion = (id: string, starting = false): ProposalView => ({ proposal: { id, title: `Suggestion ${id}`, prompt: "Do it", place: { worktree: false }, proposedAt: 1 }, starting, elsewhere: null });
+  const suggestion = (id: string, starting = false): ProposalView => ({ proposal: { id, title: `Suggestion ${id}`, prompt: "Do it", place: { worktree: false }, proposedAt: 1 }, starting, computer: null });
   const card = (proposals: ProposalView[]) => React.createElement(CommandControlsProvider, { value: { available: () => true, dispatch() {} } },
     React.createElement(NeedsYouCard, { approvals: [], decisions: [], suggestions: { taskId: "lead", threadModel: null, proposals }, onDecide() {}, onAnswer() {}, onSelect() {} }));
   const [a, b, c] = [suggestion("a"), suggestion("b"), suggestion("c")];

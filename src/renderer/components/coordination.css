@@ -78,7 +78,7 @@
 .decision-own { flex: 1; }
 .decision-foot-gap { flex: 1; }
 /** While a destructive answer waits to be confirmed, the answer that goes ahead steps aside. */
-.suggestion-row:has(.armed) .suggestion-start, .decision-foot:has(.armed) :is(.suggestion-start-all, .decision-allow) { display: none; }
+.suggestion-row:has(.armed) .suggestion-start, .decision-foot:has(.armed) .suggestion-start-all { display: none; }
 /** A coordinator's suggested threads: one row each, started by its round arrow, dismissed by its ✕. */
 .suggestion-list { margin: 0; padding: 0 8px 8px; list-style: none; }
 .suggestion-row { display: flex; align-items: center; gap: 6px; min-width: 0; border-radius: 9px; padding: 5px 6px 5px 8px; }
@@ -90,13 +90,6 @@
 .suggestion-row.starting .suggestion-text { opacity: 0.7; }
 .suggestion-dismiss-slot { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .suggestion-start.task-spinner { width: 14px; height: 14px; margin: 0 7px; }
-/** A thread asked for on another computer: that computer in the heading, then where there it would run and what it was asked. */
-.elsewhere-heading { display: inline-flex; align-items: center; gap: 5px; }
-.elsewhere-heading .host-mark { color: inherit; font-size: inherit; font-weight: inherit; }
-.elsewhere-place { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 14px 10px; color: var(--ink-dim); font-size: var(--text-menu); }
-.elsewhere-folder { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
-.elsewhere-card .coordination-brief { margin: 0 14px 10px; border: 1px solid var(--line-soft); border-radius: 9px; }
-.elsewhere-card .suggestion-error { margin: 0 14px 10px; color: var(--danger-soft); font-size: var(--text-meta); }
 .decision-body > :is(.approval-command, .approval-change, .approval-raw) { margin: 6px 14px 10px; border-color: var(--line-soft); }
 
 /* A coordinator's threads in the session panel, each opening as a tab in its dock. */

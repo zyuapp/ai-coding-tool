@@ -242,6 +242,7 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
     usage: projectMobileUsage(shown, view, at),
     archived: workspaceViewCollections(state).archivedThreads.length,
     settings: projectMobileSettings(state),
+    home: workspaceViewCollections(state).home,
     thread,
     draft: thread ? null : projectMobileDraft(shown, view, sight ? sight.starting : draftStarting(state), sight?.unsent),
     error: state.actionError,
@@ -459,7 +460,8 @@ function projectMobileThread(state: WorkspaceState, view: ReturnType<typeof deri
     role: thread.role ?? null,
     background: projectBackground(view.workflows, view.backgroundProcesses, view.subagents),
     decisions: projectDecisions(thread, view.coordination.decisions),
-    ...projectSuggestions(view.coordination.proposals),
+    suggestions: projectSuggestions(view.coordination.proposals),
+    requests: NO_SUGGESTIONS,
     site: elsewhere ? null : projectSite(state, thread),
     memoryStop: thread.resourceStop ? { bytes: thread.resourceStop.bytes, cleanup: thread.resourceStop.cleanup } : null,
     limit: view.limitPause ? { resetsAt: view.limitPause.resetsAt, window: view.limitPause.window, position: view.limitPause.position } : null,
@@ -503,25 +505,19 @@ function siteAsker(state: WorkspaceState, open: Thread): Thread | undefined {
   return isCoordinator(open) ? coordinationMembers(state, open.id).find((member) => !member.computer && member.thread.id === taskId)?.thread : undefined;
 }
 
-type ProjectedSuggestions = { suggestions: MobileSuggestion[]; requests: MobileSuggestion[] };
+const NO_SUGGESTIONS: MobileSuggestion[] = [];
 
-const NO_SUGGESTIONS: ProjectedSuggestions = { suggestions: [], requests: [] };
+const projectedSuggestions = new WeakMap<readonly ProposalView[], MobileSuggestion[]>();
 
-const projectedSuggestions = new WeakMap<readonly ProposalView[], ProjectedSuggestions>();
-
-/** The suggestions to start here and those for paired computers, kept per list since the view holds the list while none moves. */
-function projectSuggestions(proposals: readonly ProposalView[]): ProjectedSuggestions {
+/** The suggestions to start, kept per list since the view holds the list while none moves. */
+function projectSuggestions(proposals: readonly ProposalView[]): MobileSuggestion[] {
   if (!proposals.length) return NO_SUGGESTIONS;
   let projected = projectedSuggestions.get(proposals);
-  if (!projected) {
-    projected = { suggestions: [], requests: [] };
-    for (const view of proposals) (view.elsewhere ? projected.requests : projected.suggestions).push(projectSuggestion(view));
-    projectedSuggestions.set(proposals, projected);
-  }
+  if (!projected) projectedSuggestions.set(proposals, projected = proposals.map(projectSuggestion));
   return projected;
 }
 
-function projectSuggestion({ proposal, starting, elsewhere }: ProposalView): MobileSuggestion {
+function projectSuggestion({ proposal, starting, computer }: ProposalView): MobileSuggestion {
   return {
     id: proposal.id,
     title: proposal.title,
@@ -529,15 +525,7 @@ function projectSuggestion({ proposal, starting, elsewhere }: ProposalView): Mob
     prompt: clipText(proposal.prompt, MOBILE_SUGGESTION_PROMPT_LIMIT),
     ...(starting ? { starting: true as const } : {}),
     ...(proposal.error && !starting ? { error: proposal.error } : {}),
-    ...(elsewhere ? {
-      elsewhere: {
-        computer: elsewhere.computer.name,
-        projects: elsewhere.projects.map((project) => ({ id: project.id, name: projectName(project) })),
-        project: elsewhere.project,
-        worktree: proposal.place.worktree === true,
-        ...(elsewhere.refusal ? { refusal: elsewhere.refusal } : {}),
-      },
-    } : {}),
+    ...(computer ? { computer: computer.name } : {}),
   };
 }
 
@@ -633,7 +621,7 @@ function withDetails(thread: Thread, messages: MobileMessage[], start: number): 
     const stored = thread.messages[start + index];
     if (message.kind === "tool" && stored?.kind === "tool") return { ...message, call: toolCallOf(thread.engine, stored) };
     if (stored?.kind === "assistant" && linksImages(stored)) return { ...message, id: stored.id };
-    return stored?.kind === "user" ? { ...message, ...carried(stored) } : message;
+    return stored?.kind === "user" ? { ...message, ...carried(stored), ...(stored.origin?.kind === "coordination" ? { update: true as const } : {}) } : message;
   });
 }
 
@@ -679,6 +667,7 @@ export function diffMobileView(previous: MobileView, next: MobileView): MobilePa
   if (!same(previous.usage, next.usage)) patch.usage = next.usage;
   if (previous.archived !== next.archived) patch.archived = next.archived;
   if (!same(previous.settings, next.settings)) patch.settings = next.settings;
+  if (!same(previous.home, next.home)) patch.home = next.home;
   const thread = diffMobileThread(previous.thread, next.thread);
   if (thread) patch.thread = thread;
   if (!same(previous.draft, next.draft)) patch.draft = next.draft;
@@ -741,7 +730,7 @@ function diffMobileThread(previous: MobileThreadView | null, next: MobileThreadV
  */
 const MOVING_KEYS = [
   "loading", "title", "projectId", "projectName", "worktreeId", "omitted", "status", "question", "approval",
-  "queued", "settings", "location", "worktrees", "canMove", "changes", "reviewable", "branchRange", "members", "coordination", "place", "role", "background", "decisions", "suggestions", "requests", "site", "memoryStop", "limit", "computer", "stoppable",
+  "queued", "settings", "location", "worktrees", "canMove", "changes", "reviewable", "branchRange", "members", "coordination", "place", "role", "background", "decisions", "suggestions", "site", "memoryStop", "limit", "computer", "stoppable",
   "activity", "context", "offers", "goal", "pullRequest", "automation", "dock", "beside",
 ] as const satisfies ReadonlyArray<keyof Omit<MobileThreadView, "id" | "messages" | "streamingTail">>;
 
@@ -828,6 +817,7 @@ export function applyMobilePatch(view: MobileView, patch: MobilePatch): MobileVi
     usage: patch.usage ?? view.usage,
     archived: patch.archived ?? view.archived,
     ...(patch.settings ?? view.settings ? { settings: patch.settings ?? view.settings } : {}),
+    home: "home" in patch ? patch.home ?? null : view.home,
     draft: "draft" in patch ? patch.draft ?? null : view.draft,
     error: "error" in patch ? patch.error ?? null : view.error,
   };

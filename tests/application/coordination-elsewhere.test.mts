@@ -550,7 +550,7 @@ test("moving a remote member out clears its remote lead", () => {
   assert.deepEqual([moved.threads[0]!.parentId, moved.threads[0]!.remoteLead], ["here", undefined], "a coordinator here takes it from the one elsewhere");
 });
 
-test("a start allowed on another computer that is still on its way when everything stops is stopped there as it lands, and heard quietly", () => {
+test("a suggestion started on another computer that is still on its way when everything stops is stopped there as it lands, and heard quietly", () => {
   const brief = { intent: "port the parser", doneWhen: "tests pass", delivers: "report" as const };
   const proposal = { id: "p1", title: "Far work", prompt: "Port it", brief, place: { computer: { id: "studio", name: "studio" }, project: "far-project", worktree: false }, proposedAt: 1 };
   const holder = workspace({ projects: [{ id: "far-project", root: "/far" }] });
@@ -585,7 +585,7 @@ test("a start allowed on another computer that is still on its way when everythi
 
   const refused = reduce(stopped.state, { type: "proposal.settled", taskId: "lead", proposalId: "p1", message: "No such folder.", refused: true });
   assert.deepEqual(refused.state.startingProposals, []);
-  assert.deepEqual(refused.state.threads[0]!.proposals?.map((item) => [item.id, item.error]), [["p1", undefined]], "one that computer refused waits to be allowed again, with nothing to say");
+  assert.deepEqual(refused.state.threads[0]!.proposals?.map((item) => [item.id, item.error]), [["p1", undefined]], "one that computer refused waits to be started again, with nothing to say");
   assert.equal(refused.state.threads[0]!.caughtStarts, undefined);
 
   const lost = reduce(stopped.state, { type: "proposal.settled", taskId: "lead", proposalId: "p1", message: "That computer cannot be reached right now." });
@@ -608,10 +608,26 @@ test("a start allowed on another computer that is still on its way when everythi
   assert.equal(finished.state.threads[0]!.caughtStarts, undefined);
 
   const again = reduce(lost.state, { type: "proposal.start", taskId: "lead", proposalId: "p1", place: { project: "far-project", worktree: false } });
-  assert.equal(again.state.threads[0]!.caughtStarts, undefined, "allowed again, it is the user's to start");
+  assert.equal(again.state.threads[0]!.caughtStarts, undefined, "started again, it is the user's to start");
   assert.equal(reduce(stopped.state, { type: "computers.changed", name: "This Mac", links: [] }).state.threads[0]!.caughtStarts, undefined, "and one on a computer no longer paired is let go");
   const movedOut = mirrored(landed.state, { ...holder, threads: [far({ remoteLead: undefined })] });
   assert.equal(movedOut.state.threads[0]!.caughtStarts, undefined, "as is one moved out from under it there");
+});
+
+test("Stop all catches a coordinator's own start still on its way to another computer", () => {
+  const brief = { intent: "port the parser", doneWhen: "tests pass", delivers: "report" as const };
+  const holder = workspace({ projects: [{ id: "far-project", root: "/far" }] });
+  const state = withComputers(workspace({ threads: [lead("lead", { title: "Lead" })] }), [paired("studio", holder, { capabilities: COMPUTER_CAPABILITIES })]);
+  const going = reduce(state, { type: "coordination.start-elsewhere", taskId: "lead", startId: "s1", computer: "studio", command: { type: "task.send", text: "Port it", brief, project: "far-project", model: "opus" } });
+  assert.equal(effectOf(going, "computer.forward").id, "studio");
+  assert.equal(deriveView(going.state).stoppableCoordinatorIds.has("lead"), true, "a start on its way is something to stop");
+  const stopped = reduce(going.state, { type: "coordination.stop-all", taskId: "lead" }).state;
+  assert.equal(deriveView(stopped).stoppableCoordinatorIds.has("lead"), false);
+  const landed = reduce(stopped, { type: "proposal.settled", taskId: "lead", proposalId: "s1", threadId: "far" });
+  assert.deepEqual(landed.effects.flatMap((effect) => effect.type === "computer.forward" ? effect.inputs : []), [{ type: "run.cancel", taskId: "far" }]);
+  assert.deepEqual([landed.state.elsewhereStarts, landed.result], [[], { ok: true, taskId: "far" }]);
+  const refused = reduce(stopped, { type: "proposal.settled", taskId: "lead", proposalId: "s1", message: "No such folder.", refused: true });
+  assert.deepEqual([refused.state.elsewhereStarts, refused.state.threads[0]!.caughtStarts, refused.result], [[], undefined, { ok: false, message: "No such folder." }]);
 });
 
 test("a start Stop all caught on its way is stopped as it lands even once its coordinator is filed away or its role is taken off", () => {
@@ -645,7 +661,7 @@ test("a start Stop all caught on its way is stopped as it lands even once its co
   assert.deepEqual(cancels(back), ["far"], "and once it is restored");
 });
 
-test("a start allowed on another computer whose answer is lost settles its card once its thread shows up there", () => {
+test("a suggestion started on another computer whose answer is lost settles its card once its thread shows up there", () => {
   const brief = { intent: "port the parser", doneWhen: "tests pass", delivers: "report" as const };
   const proposal = { id: "p1", title: "Far work", prompt: "Port it", brief, place: { computer: { id: "studio", name: "studio" }, project: "far-project", worktree: false }, proposedAt: 1 };
   const holder = workspace({ projects: [{ id: "far-project", root: "/far" }] });
@@ -659,12 +675,12 @@ test("a start allowed on another computer whose answer is lost settles its card 
   const lost = reduce(allowed.state, { type: "proposal.settled", taskId: "lead", proposalId: "p1", message: "That computer cannot be reached right now." });
   assert.deepEqual(lost.state.threads[0]!.proposals?.map((item) => item.error), ["That computer cannot be reached right now."]);
   const landed = mirrored(lost.state, there);
-  assert.equal(landed.state.threads[0]!.proposals, undefined, "its card is gone, so it cannot be allowed twice");
+  assert.equal(landed.state.threads[0]!.proposals, undefined, "its card is gone, so it cannot be started twice");
   assert.deepEqual(notesOf(landed.state), ["\"Far work\" started on studio."]);
   assert.equal(reduce(landed.state, { type: "proposal.settled", taskId: "lead", proposalId: "p1", threadId: "far" }).state, landed.state, "an answer that comes late changes nothing");
   assert.equal(reduce(landed.state, { type: "proposal.settled", taskId: "lead", proposalId: "p1", message: "Lost." }).state.threads[0]!.proposals, undefined);
 
-  const reloaded = mirrored({ ...allowed.state, startingProposals: [] }, there);
+  const reloaded = mirrored({ ...allowed.state, startingProposals: [], elsewhereStarts: [] }, there);
   assert.equal(reloaded.state.threads[0]!.proposals, undefined, "nor after a restart here, which forgets what was starting");
   const early = mirrored(allowed.state, there);
   assert.deepEqual([early.state.threads[0]!.proposals, early.state.startingProposals], [undefined, []], "nor when the thread shows up before the answer");
@@ -693,7 +709,7 @@ test("a computer asked again for a suggestion it started names that thread rathe
   assert.equal(Object.keys(reduce(started.state, { ...send, lead: FAR }).state.pendingRuns).length, 1, "and so does a start that names none");
 });
 
-test("a start allowed on another computer keeps its card's name there, and a build that cannot take one names it itself", () => {
+test("a suggestion started on another computer keeps its card's name there, and a build that cannot take one names it itself", () => {
   const brief = { intent: "port the parser", doneWhen: "tests pass", delivers: "report" as const };
   const proposal = { id: "p1", title: "Port the parser", named: true as const, prompt: "Port it", brief, place: { computer: { id: "studio", name: "studio" }, project: "far-project", worktree: false }, proposedAt: 1 };
   const holder = workspace({ projects: [{ id: "far-project", root: "/far" }] });

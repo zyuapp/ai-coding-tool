@@ -220,34 +220,17 @@ test("only a coordinator keeps suggestions, and none is ever left starting after
   assert.equal(reduce(starting, { type: "proposal.dismiss", taskId: "lead" }).state, starting, "one already starting is past turning down");
 });
 
-test("a thread under a coordinator asking to run one on another computer is put to the user at once", () => {
-  const studio = { id: "studio", name: "Studio" };
-  const asked = proposal("p1", { title: "GPU tests", place: { computer: studio, project: "app", worktree: false }, from: "worker" });
-  const state = workspace({ threads: [lead({ title: "Plan" }), task("worker", { parentId: "lead" })], notifications: true });
-  const announcedOf = (transition: WorkspaceTransition) => transition.effects.flatMap((effect) => effect.type === "announce-thread" ? [[effect.notice.taskId, effect.notice.title, effect.notice.headline]] : []);
-  const filed = reduce(state, { type: "coordination.proposed", taskId: "lead", proposals: [asked] });
-  assert.deepEqual(announcedOf(filed), [["lead", "Plan", "Needs you: Run \"GPU tests\" on Studio?"]], "on the coordinator, whose card holds it, as a decision of its threads is");
-  assert.deepEqual(announcedOf(reduce(filed.state, { type: "coordination.proposed", taskId: "lead", proposals: [proposal("p2")] })), [], "one already waiting is not said again");
-
-  const own = reduce(state, { type: "coordination.proposed", taskId: "lead", proposals: [proposal("p1", { place: { computer: studio, project: "app", worktree: false } }), proposal("p2")] });
-  assert.deepEqual(announcedOf(own), [], "what the coordinator asks for itself, its reply says");
-  const muted = workspace({ ...state, threads: [lead({ muted: true }), task("worker", { parentId: "lead" })] });
-  assert.deepEqual(announcedOf(reduce(muted, { type: "coordination.proposed", taskId: "lead", proposals: [asked] })), [], "a muted coordinator keeps it back");
-});
-
-test("a coordinator's row says what its Needs-you card holds, a request by the computer it names, and nothing already starting", () => {
-  const studio = { id: "studio", name: "Studio" };
-  const request = (id: string, computer = studio) => proposal(id, { place: { computer, project: "app", worktree: false } });
+test("a coordinator's row says what its Needs-you card holds, and nothing already starting", () => {
+  const elsewhere = proposal("p2", { place: { computer: { id: "studio", name: "Studio" }, project: "app", worktree: false } });
   const decision = { id: "d1", question: "Which?", options: [], raisedAt: 1 };
   const said = (proposals: ThreadProposal[], starting: string[] = [], decisions = [decision]) => {
     const state = workspace({ threads: [lead({ proposals }), task("worker", { parentId: "lead", decisions })], startingProposals: starting });
     const lists = sidebarLists(state, [], state.threads, new Set(), new Set());
     return [lists.waitingLines.get("lead") ?? null, lists.activityThreads.priority.map((thread) => thread.id)];
   };
-  assert.deepEqual(said([proposal("p1"), request("p2"), request("p3")]), ["A decision, 2 requests to run threads on Studio and a suggested thread are waiting on you", ["lead"]]);
-  assert.deepEqual(said([request("p2"), request("p3", { id: "lab", name: "Lab" })], [], []), ["2 requests to run threads on other computers are waiting on you", ["lead"]]);
-  assert.deepEqual(said([proposal("p1"), request("p2")], ["p1"], []), ["A request to run a thread on Studio is waiting on you", ["lead"]], "one already starting waits on no one");
-  assert.deepEqual(said([proposal("p1"), request("p2")], ["p1", "p2"], []), [null, []], "so a coordinator with only those has nothing waiting");
+  assert.deepEqual(said([proposal("p1"), elsewhere]), ["A decision and 2 suggested threads are waiting on you", ["lead"]]);
+  assert.deepEqual(said([proposal("p1"), elsewhere], ["p1"], []), ["A suggested thread is waiting on you", ["lead"]], "one already starting waits on no one");
+  assert.deepEqual(said([proposal("p1"), elsewhere], ["p1", "p2"], []), [null, []], "so a coordinator with only those has nothing waiting");
 
   const state = workspace({ threads: [lead(), task("worker", { parentId: "lead", decisions: [decision] })], startingProposals: [] });
   assert.equal(sidebarLists(state, [], state.threads, new Set(), new Set()).waitingLines.get("worker"), "A decision is waiting on you", "a thread drawn under its coordinator still says what waits on it");
@@ -279,7 +262,7 @@ test("the coordination view counts what waits on the user as the sidebar does, a
   const decision = (id: string) => ({ id, question: `${id}?`, options: [], raisedAt: 1 });
   const state = workspace({ threads: [lead({ proposals: [proposal("p1"), proposal("p2", { place: { computer: { id: "studio", name: "Studio" }, worktree: false } })] }), task("worker", { parentId: "lead", decisions: [decision("d1"), decision("d2")] })], startingProposals: ["p1"] });
   const waiting = deriveView({ ...state, currentId: "lead" }).coordination.waiting;
-  assert.deepEqual(waiting, { decisions: 2, suggestions: 0, requests: ["Studio"], blocked: 0, failed: 0 }, "one already starting is not counted");
+  assert.deepEqual(waiting, { decisions: 2, suggestions: 1, blocked: 0, failed: 0 }, "one already starting is not counted");
   assert.equal(deriveView({ ...state, currentId: "worker" }).coordination.asking, "2 decisions are waiting on you");
 });
 

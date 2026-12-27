@@ -21,7 +21,11 @@ struct ThreadScreen: View {
     private var thread: MobileThreadView? { settled ? model.view.thread : model.recalled }
     private var draft: MobileDraftView? { settled && model.view.thread == nil ? model.view.draft : nil }
 
+    /// Whether this is Home, opened or on its way.
+    private var atHome: Bool { model.isHome(settled ? model.view.thread?.id : (model.opening ?? model.missed)?.want) }
+
     private var title: String {
+        if atHome { return MobileHome.title }
         if model.pending, let opening = model.opening { return opening.title }
         if let missed = model.missed { return missed.title }
         if let thread = model.view.thread { return thread.title.isEmpty ? "Untitled thread" : thread.title }
@@ -41,7 +45,7 @@ struct ThreadScreen: View {
     /// The bar's second line: where the thread works, and the line to the computer when it is down.
     private var subtitle: String? {
         var parts: [String] = []
-        if let project { parts.append(project ?? "No project") }
+        if atHome { if let computer = model.state.computerName { parts.append(computer) } } else if let project { parts.append(project ?? "No project") }
         if let computer = thread?.computer { parts.append(computer) }
         if let thread, thread.location != .local { parts.append(Format.locationLabel(thread.location)) }
         if model.state.connection != .live { parts.append(model.state.connection.label) }
@@ -61,7 +65,12 @@ struct ThreadScreen: View {
                 if settled, let thread, PanelMenu.offered(thread) {
                     ToolbarItem(placement: .topBarTrailing) { PanelMenu(model: model, thread: thread, onAutomation: { sheet = .automation }, onBackground: { sheet = .background }) }
                 }
-                if let thread, thread.computer == nil, thread.beside == nil {
+                if atHome {
+                    if let thread, settled, !thread.messages.isEmpty {
+                        if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                        ToolbarItem(placement: .topBarTrailing) { startFreshButton }
+                    }
+                } else if let thread, thread.computer == nil, thread.beside == nil {
                     ToolbarItem(placement: .topBarTrailing) { newThreadButton(thread) }
                 }
             }
@@ -87,6 +96,12 @@ struct ThreadScreen: View {
             }
     }
 
+    private var startFreshButton: some View {
+        Button("Start Fresh") { model.send(.homeStartFresh()) }
+            .tint(palette.ink)
+            .accessibilityHint("Empties the conversation. Its threads carry on, and it can be undone.")
+    }
+
     /// A new thread where this one works: its project and its worktree.
     private func newThreadButton(_ thread: MobileThreadView) -> some View {
         Button {
@@ -102,8 +117,54 @@ struct ThreadScreen: View {
     @ViewBuilder private func titleMenu(_ thread: MobileThreadView) -> some View {
         if thread.beside != nil {
             Button(role: .destructive) { model.closeSideChat() } label: { Label("Close Side Chat", systemImage: "xmark") }
+        } else if atHome {
+            homeMenu(thread)
         } else {
             threadMenu(thread)
+        }
+    }
+
+    /// Home stays where and what it is, so its menu holds only what acts on its conversation and its threads.
+    @ViewBuilder private func homeMenu(_ thread: MobileThreadView) -> some View {
+        Section {
+            compactButton(thread)
+            findButton
+            if let coordination = thread.coordination { muteButton(thread, coordination) }
+        }
+        Section { stopAllButton(thread) }
+    }
+
+    @ViewBuilder private func compactButton(_ thread: MobileThreadView) -> some View {
+        if let offers = thread.offers {
+            Button { model.send(.compact(thread.id)) } label: {
+                Label("Compact", systemImage: "arrow.down.right.and.arrow.up.left")
+                if let context = thread.context { Text("Context \(context.share)% full") }
+            }
+            .disabled(!offers.compact)
+        }
+    }
+
+    @ViewBuilder private var findButton: some View {
+        if model.view.settings != nil {
+            Button { sheet = .find } label: { Label("Find in Thread…", systemImage: "magnifyingglass") }
+        }
+    }
+
+    private func muteButton(_ thread: MobileThreadView, _ coordination: MobileCoordination) -> some View {
+        Button { model.send(.coordinationSetMuted(taskId: thread.id, muted: !coordination.muted)) } label: {
+            Label(coordination.muted ? "Unmute Notifications" : "Mute Notifications", systemImage: coordination.muted ? "bell" : "bell.slash")
+        }
+    }
+
+    @ViewBuilder private func stopAllButton(_ thread: MobileThreadView) -> some View {
+        if let stoppable = thread.stoppable {
+            Button(role: .destructive) {
+                stopping = StopAllAsk(id: thread.id, title: thread.title.isEmpty ? "Untitled thread" : thread.title)
+            } label: {
+                Label("Stop All…", systemImage: "stop.circle")
+                if !stoppable { Text("Nothing is running") }
+            }
+            .disabled(!stoppable)
         }
     }
 
@@ -135,17 +196,11 @@ struct ThreadScreen: View {
                 if offers.review {
                     Button { sheet = .review } label: { Label("Review Changes…", systemImage: "checklist") }
                 }
-                Button { model.send(.compact(thread.id)) } label: {
-                    Label("Compact", systemImage: "arrow.down.right.and.arrow.up.left")
-                    if let context = thread.context { Text("Context \(context.share)% full") }
-                }
-                .disabled(!offers.compact)
+                compactButton(thread)
             }
         }
         Section {
-            if model.view.settings != nil {
-                Button { sheet = .find } label: { Label("Find in Thread…", systemImage: "magnifyingglass") }
-            }
+            findButton
             Button { sheet = .rename } label: { Label("Rename…", systemImage: "pencil") }
             Button { UIPasteboard.general.string = MessageLink.thread(thread.id, title: thread.title.isEmpty ? "Untitled thread" : thread.title) } label: { Label("Copy Link", systemImage: "link") }
             if inProject, thread.computer == nil {
@@ -176,23 +231,13 @@ struct ThreadScreen: View {
             }
             .pickerStyle(.menu)
             if let coordination = thread.coordination {
-                Button { model.send(.coordinationSetMuted(taskId: thread.id, muted: !coordination.muted)) } label: {
-                    Label(coordination.muted ? "Unmute Notifications" : "Mute Notifications", systemImage: coordination.muted ? "bell" : "bell.slash")
-                }
+                muteButton(thread, coordination)
             } else {
                 MoveUnderMenu(model: model, threadId: thread.id, leadId: thread.place?.lead?.id, lead: thread.place?.lead?.title, elsewhere: thread.computer != nil)
             }
         }
         Section {
-            if role == "coordinator", let stoppable = thread.stoppable {
-                Button(role: .destructive) {
-                    stopping = StopAllAsk(id: thread.id, title: thread.title.isEmpty ? "Untitled thread" : thread.title)
-                } label: {
-                    Label("Stop All…", systemImage: "stop.circle")
-                    if !stoppable { Text("Nothing is running") }
-                }
-                .disabled(!stoppable)
-            }
+            if role == "coordinator" { stopAllButton(thread) }
             Button(role: .destructive) {
                 archiving = ArchiveAsk(id: thread.id, title: thread.title, running: thread.status == "running" || thread.status == "awaiting-approval")
             } label: {
@@ -207,16 +252,24 @@ struct ThreadScreen: View {
                 if let source = thread.beside {
                     BesideStrip(title: source.title) { model.openThread(source.id, title: source.title, project: thread.projectName) }
                 }
-                if thread.settings.coordinating == true, let members = thread.members {
+                if atHome {
+                    if model.view.home?.undoable == true, !blank(thread) { FreshStrip { model.send(.homeUndo()) } }
+                } else if thread.settings.coordinating == true, let members = thread.members {
                     CoordinatorStrip(members: members) { sheet = .members }
-                } else if let place = thread.place {
+                } else if let place = thread.place, !model.isHome(place.lead?.id) {
                     PlaceStrip(place: place) { sheet = .place }
                 }
                 if let background = thread.background, background.contains(where: \.live) {
                     BackgroundStrip(items: background) { sheet = .background }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                ConversationView(thread: thread, model: model)
+                ZStack {
+                    if atHome, let home = model.view.home, blank(thread) {
+                        HomeWelcome(home: home) { model.send(.homeUndo()) }
+                    } else {
+                        ConversationView(thread: thread, model: model)
+                    }
+                }
                     .bottomBar {
                         VStack(spacing: 0) {
                             if let approval = thread.approval {
@@ -231,11 +284,6 @@ struct ThreadScreen: View {
                                     .id(site.approvalId)
                                     .fitsShortScreens()
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                            } else if let requests = thread.requests, let request = requests.first, let elsewhere = request.elsewhere {
-                                RequestCard(request: request, elsewhere: elsewhere, count: requests.count, refused: refused(.proposalStart) ?? refused(.proposalDismiss), failure: model.view.error, onAllow: { model.send(.allowRequest(thread.id, proposalId: request.id, in: $0)) }, onDeny: { model.send(.dismissSuggestions(thread.id, [request.id])) })
-                                    .id(request.id)
-                                    .fitsShortScreens()
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
                             } else if let decisions = thread.decisions, let decision = decisions.first {
                                 DecisionCard(decision: decision, count: decisions.count, refused: refused(.decisionAnswer), failure: model.view.error) { answer in
                                     model.send(.answerDecision(decision, answer: answer))
@@ -243,8 +291,12 @@ struct ThreadScreen: View {
                                 .id("\(decision.taskId):\(decision.id)")
                                 .fitsShortScreens()
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
-                            } else if let suggestions = thread.suggestions, !suggestions.isEmpty {
-                                SuggestionsCard(suggestions: suggestions, refused: refused(.proposalStart), failure: model.view.error, onStart: { model.send(.startSuggestions(thread.id, $0)) }, onDismiss: thread.requests == nil ? nil : { model.send(.dismissSuggestions(thread.id, $0)) })
+                            } else if !thread.suggested.isEmpty {
+                                SuggestionsCard(suggestions: thread.suggested, refused: refused(.proposalStart), failure: model.view.error, onStart: { ids in
+                                    for batch in thread.batches(ids) { model.send(.startSuggestions(thread.id, batch)) }
+                                }, onDismiss: thread.requests == nil ? nil : { ids in
+                                    for batch in thread.batches(ids) { model.send(.dismissSuggestions(thread.id, batch)) }
+                                })
                                 .id(thread.id)
                                 .fitsShortScreens()
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -270,7 +322,7 @@ struct ThreadScreen: View {
                                     .id(thread.id)
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
-                            ComposerView(model: model, draftKey: thread.id, running: thread.status == "running" || thread.status == "awaiting-approval", settings: thread.settings, question: thread.question, returned: returned(for: thread.id), onSend: { model.send(.message(thread.id, text: $0, $1)) }, onSteer: { model.send(.message(thread.id, text: $0, $1, steer: true)) }, onStop: { model.send(.cancel(thread.id)) }, onAnswer: { question, text in model.send(.answer(thread.id, question: question, text: text)) }, onDismiss: { model.send(.dismiss(thread.id, question: $0)) }, quick: QuickSettings(locked: thread.status == "running" || thread.status == "awaiting-approval", onPolicy: { model.send(.setPolicy(thread.id, policy: $0)) }, onModel: { model.send(.setModel(thread.id, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(thread.id, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(thread.id, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: thread.id, checkout: "\(thread.computer ?? "")|\(thread.worktreeId ?? thread.projectId ?? "")", engine: thread.settings.engine))
+                            ComposerView(model: model, draftKey: thread.id, running: thread.status == "running" || thread.status == "awaiting-approval", settings: thread.settings, question: thread.question, returned: returned(for: thread.id), onSend: { model.send(.message(thread.id, text: $0, $1)) }, onSteer: { model.send(.message(thread.id, text: $0, $1, steer: true)) }, onStop: { model.send(.cancel(thread.id)) }, onAnswer: { question, text in model.send(.answer(thread.id, question: question, text: text)) }, onDismiss: { model.send(.dismiss(thread.id, question: $0)) }, quick: QuickSettings(locked: thread.status == "running" || thread.status == "awaiting-approval", onPolicy: { model.send(.setPolicy(thread.id, policy: $0)) }, onModel: { model.send(.setModel(thread.id, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(thread.id, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(thread.id, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: thread.id, checkout: "\(thread.computer ?? "")|\(thread.worktreeId ?? thread.projectId ?? "")", engine: thread.settings.engine), placeholder: atHome ? "Ask Home to do anything" : nil)
                                 .id(thread.id)
                         }
                     }
@@ -278,9 +330,8 @@ struct ThreadScreen: View {
             .animation(.glide, value: thread.approval?.approvalId)
             .animation(.glide, value: thread.decisions?.first?.id)
             .animation(.glide, value: thread.site?.approvalId)
-            .animation(.glide, value: thread.requests?.first?.id)
             .animation(.glide, value: thread.memoryStop == nil)
-            .animation(.glide, value: thread.suggestions?.isEmpty == false)
+            .animation(.glide, value: thread.suggested.isEmpty)
             .animation(.glide, value: thread.limit == nil)
             .animation(.glide, value: thread.goal == nil)
             .animation(.glide, value: thread.offers?.compact)
@@ -320,6 +371,11 @@ struct ThreadScreen: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
         }
+    }
+
+    /// Whether nothing has been said in it, nor is about to be.
+    private func blank(_ thread: MobileThreadView) -> Bool {
+        thread.messages.isEmpty && thread.omitted == 0 && thread.streamingTail == nil && thread.queued.isEmpty && thread.status == "idle" && thread.loading != true
     }
 
     private var projects: [MobileProjectGroup] { model.view.groups.filter { $0.projectId != nil } }

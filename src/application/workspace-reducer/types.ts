@@ -29,6 +29,7 @@ import type { PlanUsageEffect, PlanUsageEvent } from "./plan-usage.js";
 import type { PullRequestEffect, PullRequestEvent } from "./pull-requests.js";
 import type { ShortcutEffect } from "./settings.js";
 import type { SimulatorEffect, SimulatorEvent } from "./simulator.js";
+import type { NewThreadSend } from "../thread-starts.js";
 import type { TerminalEffect, TerminalEvent } from "./terminal.js";
 import type { WorktreeEffect, WorktreeEvent } from "./worktrees.js";
 
@@ -77,8 +78,14 @@ export type WorkspaceEvent =
   /** A coordinator suggesting threads for the user to start, each already checked as a start of it would be. */
   | { type: "coordination.proposed"; taskId: string; proposals: ThreadProposal[] }
   /**
-   * A paired computer took, or refused, a thread the user allowed it to run under a coordinator here,
-   * or its answer was lost. `refused` is that computer saying it started nothing.
+   * A coordinator, or a thread under one, starting a thread on a paired computer, which that computer
+   * knows by `startId`, so it is started there only once.
+   */
+  | { type: "coordination.start-elsewhere"; taskId: string; startId: string; computer: string; command: NewThreadSend }
+  /**
+   * A paired computer took, or refused, a thread it was to run under a coordinator here, or its answer
+   * was lost. `proposalId` is the suggestion or start it was, and `refused` is that computer saying it
+   * started nothing.
    */
   | { type: "proposal.settled"; taskId: string; proposalId: string; threadId?: string; message?: string; refused?: true }
   | { type: "subagent.activity.loaded"; taskId: string; subagentId: string; activity: SubagentActivity[] }

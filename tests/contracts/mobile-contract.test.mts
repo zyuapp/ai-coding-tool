@@ -406,7 +406,7 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "worktree.delete-safe": true, "worktree.refresh": true, "project.edit": true, "project.remove": true, "task.clear-archive": true, "task.read-all": true,
     "view.set-notifications": true, "view.set-memory-protection": true, "view.set-idle-compaction": true, "view.set-chrome-browser": true, "view.set-computer-use": true, "view.set-browser-tools": true,
     "view.set-theme-family": true, "view.set-theme-mode": true, "view.set-ui-font": true, "view.set-mono-font": true, "view.set-reading-size": true, "view.set-terminal-size": true, "view.set-model-favorite": true,
-    "dictation.download": true, "dictation.cancel-download": true, "engine.reload-settings": true, "browser.forget-origin": true, "browser.clear-data": true,
+    "dictation.download": true, "dictation.cancel-download": true, "engine.reload-settings": true, "browser.forget-origin": true, "browser.clear-data": true, "home.start-fresh": true, "home.undo": true,
   };
   for (const type of Object.keys(types)) assert.doesNotThrow(() => isPhoneCommand({ type }), `${type} sent bare`);
   for (const type of ["terminal.select", "worktree.delete", "project.remove", "browser.open", "task.set-coordinator", "automation.notify"]) {

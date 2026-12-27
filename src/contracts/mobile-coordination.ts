@@ -19,6 +19,8 @@ export type MobileMember = {
   group?: OverviewGroup;
   /** How it stands, and what it last said of itself. */
   line?: string;
+  /** When its coordinator started it, which is where its card stands in Home's conversation. Absent once that conversation was put away. */
+  startedAt?: number;
   /** Whether that is a fault or a stop the user has to see to. */
   stuck?: true;
   engine?: AgentEngine;

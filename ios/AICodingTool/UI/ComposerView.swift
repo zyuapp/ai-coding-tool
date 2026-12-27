@@ -38,6 +38,8 @@ struct ComposerView<Above: View>: View {
     var quick: QuickSettings
     /// Where the "/" menu is read from; nil offers none.
     var commandScope: PhoneModel.CommandScope?
+    /// What the empty field says, in place of asking the engine by name.
+    var placeholder: String? = nil
     @ViewBuilder var above: Above
 
     @Environment(\.palette) private var palette
@@ -301,7 +303,7 @@ struct ComposerView<Above: View>: View {
                 AttachmentStrip(images: Binding { images } set: { images = $0 }, files: Binding { files } set: { files = $0 }, quotes: quotes, onUnquote: { model.unquote($0.id, in: draftKey) }, onMarkUp: { marking = $0 })
             }
             if !blocked {
-                TextField("Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: $selection.within(draft), axis: .vertical)
+                TextField(placeholder ?? "Ask \(model.catalog.engineLabel(settings.engine)) to work on anything", text: $draft, selection: $selection.within(draft), axis: .vertical)
                     .lineLimit(1...7)
                     .focused($focused)
                     .foregroundStyle(palette.ink)
@@ -776,8 +778,8 @@ struct ComposerView<Above: View>: View {
 }
 
 extension ComposerView where Above == EmptyView {
-    init(model: PhoneModel, draftKey: String, running: Bool, settings: MobileThreadSettings, question: PendingQuestion?, returned: ComposerReturned?, onSend: @escaping (String, Enclosed) -> Void, onSteer: ((String, Enclosed) -> Void)?, onStop: (() -> Void)?, onAnswer: ((PendingQuestion, String) -> Void)?, onDismiss: ((PendingQuestion) -> Void)?, quick: QuickSettings, commandScope: PhoneModel.CommandScope?) {
-        self.init(model: model, draftKey: draftKey, running: running, settings: settings, question: question, returned: returned, onSend: onSend, onSteer: onSteer, onStop: onStop, onAnswer: onAnswer, onDismiss: onDismiss, quick: quick, commandScope: commandScope) { EmptyView() }
+    init(model: PhoneModel, draftKey: String, running: Bool, settings: MobileThreadSettings, question: PendingQuestion?, returned: ComposerReturned?, onSend: @escaping (String, Enclosed) -> Void, onSteer: ((String, Enclosed) -> Void)?, onStop: (() -> Void)?, onAnswer: ((PendingQuestion, String) -> Void)?, onDismiss: ((PendingQuestion) -> Void)?, quick: QuickSettings, commandScope: PhoneModel.CommandScope?, placeholder: String? = nil) {
+        self.init(model: model, draftKey: draftKey, running: running, settings: settings, question: question, returned: returned, onSend: onSend, onSteer: onSteer, onStop: onStop, onAnswer: onAnswer, onDismiss: onDismiss, quick: quick, commandScope: commandScope, placeholder: placeholder) { EmptyView() }
     }
 }
 

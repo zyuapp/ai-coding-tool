@@ -273,7 +273,7 @@ function stopAll(state: WorkspaceState, leadId: string): CoordinationTransition 
     cancelled,
     hushed: sessionWork.map((work) => work.taskId),
     elsewhere,
-    landing: landing.map((proposal) => ({ id: proposal.id, computer: proposal.place.computer!.id })),
+    landing: landing.map((start) => ({ id: start.id, computer: start.computerId })),
   }, now());
   const cancels = cancelled.map((run): WorkspaceEffect => ({ type: "send-run-command", command: { type: "cancel", taskId: run.taskId, runId: run.runId } }));
   const then: ((next: WorkspaceState) => CoordinationTransition)[] = [];

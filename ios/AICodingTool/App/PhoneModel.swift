@@ -126,6 +126,7 @@ final class PhoneModel {
         thread.background = nil
         thread.dock = nil
         thread.queued = []
+        if let home = view.home, home.id == want { thread.status = home.working ? "running" : "idle" }
         if let row = view.groups.lazy.flatMap(\.threads).first(where: { $0.id == want }) { thread.status = row.status }
         return thread
     }
@@ -157,6 +158,13 @@ final class PhoneModel {
     }
 
     // MARK: Opening threads
+
+    func isHome(_ taskId: String?) -> Bool { taskId != nil && taskId == view.home?.id }
+
+    func openHome() {
+        guard let home = view.home else { return }
+        openThread(home.id, title: MobileHome.title, project: nil)
+    }
 
     func openThread(_ taskId: String, title: String, project: String?) {
         request(Opening(title: title, project: project, want: taskId, was: current, commands: [.select(taskId)]))

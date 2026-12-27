@@ -211,11 +211,10 @@ export type ProposalRequest = {
 export type ProposalPlace = { project?: string; worktree?: boolean; worktreeId?: string; computer?: { id: string; name: string } };
 
 /**
- * A thread a coordinator suggested, or one asked for on another computer, waiting for the user to
- * start, allow or dismiss it. A model and effort are kept only when they were named, so one started
- * later runs on whatever the coordinator's threads run on by then. A thread the coordinator asked for
- * carries its brief; one a thread under it asked for names that thread in `from` instead. `named`
- * says the title was given rather than read from the prompt, so the thread started from it keeps it
+ * A thread a coordinator suggested, waiting for the user to start or dismiss it. A model and effort
+ * are kept only when they were named, so one started later runs on whatever the coordinator's threads
+ * run on by then. One an earlier build held for a thread under the coordinator names that thread in
+ * `from` and carries no brief. `named` says the title was given rather than read from the prompt, so the thread started from it keeps it
  * as its name. `error` says why the user's last start of it failed.
  */
 export type ThreadProposal = {
@@ -233,7 +232,7 @@ export type ThreadProposal = {
   from?: string;
   proposedAt: number;
   error?: string;
-  /** Allowed and carried to the computer it is for, so it may have started there whatever came back. */
+  /** Carried to the computer it is for, so it may have started there whatever came back. */
   carried?: true;
 };
 
@@ -458,14 +457,13 @@ export function decisionsFull(thread: Thread): boolean {
 
 /**
  * What a thread's Needs-you card holds waiting on the user, apart from the approvals its runs wait
- * on: decisions, suggested threads, and requests to run one on another computer, by its name.
+ * on: decisions, suggested threads, and threads left blocked or failed.
  */
-export type WaitingOnUser = { decisions: number; suggestions: number; requests: readonly string[]; blocked: number; failed: number };
+export type WaitingOnUser = { decisions: number; suggestions: number; blocked: number; failed: number };
 
 /**
  * What waits on the user from a thread and the threads under it, as its Needs-you card holds it: the
- * decisions they put to the user, the threads it suggested, and those asked for on another computer.
- * One already starting waits on no one. Its row's mark, its place in the activity lists and the
+ * decisions they put to the user, and the threads it suggested. One already starting waits on no one. Its row's mark, its place in the activity lists and the
  * phone's all read this one count. Approvals wait on a run, and are counted where runs are.
  *
  * The threads under it left blocked or failed count too, as the Overview files them under Needs you,
@@ -477,8 +475,7 @@ export function waitingOnUser(thread: Thread, members: readonly Thread[], starti
   const stuck = members.flatMap((member) => isStuck(member) && !openDecisions(member).length && !isScreening(lead, member.id) ? [stuckVerdict(member)?.state] : []);
   return {
     decisions: [thread, ...members].reduce((count, item) => count + usersDecisions(item, lead).length, 0),
-    suggestions: proposals.filter((proposal) => !proposal.place.computer).length,
-    requests: proposals.flatMap((proposal) => proposal.place.computer ? [proposal.place.computer.name] : []),
+    suggestions: proposals.length,
     blocked: stuck.filter((state) => state === "blocked").length,
     failed: stuck.filter((state) => state === "failed").length,
   };
@@ -486,7 +483,7 @@ export function waitingOnUser(thread: Thread, members: readonly Thread[], starti
 
 /** Whether anything waits on the user from a thread and the threads under it. */
 export function isWaitingOnUser(waiting: WaitingOnUser): boolean {
-  return waiting.decisions + waiting.suggestions + waiting.requests.length + waiting.blocked + waiting.failed > 0;
+  return waiting.decisions + waiting.suggestions + waiting.blocked + waiting.failed > 0;
 }
 
 /** Every decision waiting on the user from a coordinator and the threads under it, wherever each is held, oldest first. */

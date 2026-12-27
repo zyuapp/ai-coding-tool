@@ -1,7 +1,7 @@
 /** What a coordinator's Overview, cards and Needs-you card show of it and its threads, each object held while nothing it shows moves. */
 import type { WorkspaceState } from "./workspace-state.js";
 import type { ApprovalView } from "./thread-run-state.js";
-import { ledStartRefusal, threadHostOf, type ThreadHost } from "./computers.js";
+import { threadHostOf, type ThreadHost } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import { coordinationMembers, memberActivity, waitingLine, type CoordinationMember } from "./coordination.js";
 import { checkoutAnswer, coordinatedThreadStatus, GROUP_OF, isBygone, nextSteps, ownPullRequest, type CoordinatedThreadStanding, type OwnPullRequest, type StandingActivity } from "./coordinated-thread-status.js";
@@ -37,17 +37,8 @@ export type CoordinationApprovalView = {
   approval: ApprovalView;
 };
 
-/**
- * Where a thread asked for on a paired computer would run: that computer, the projects it holds to
- * start the thread in, and why it cannot take one right now, or null when it can.
- */
-export type ElsewhereView = { computer: ThreadHost; projects: readonly Project[]; project: string | null; refusal: string | null };
-
-/**
- * A thread the coordinator suggested or asked for on another computer, whether the user's start of
- * it is on its way, and for one elsewhere, where it would run.
- */
-export type ProposalView = { proposal: ThreadProposal; starting: boolean; elsewhere: ElsewhereView | null };
+/** A thread the coordinator suggested, whether the user's start of it is on its way, and the paired computer it is for, or null for this one. */
+export type ProposalView = { proposal: ThreadProposal; starting: boolean; computer: ThreadHost | null };
 
 /** What a coordinator keeps, as its Overview shows it. */
 export type CoordinatorMemoryView = {
@@ -198,7 +189,7 @@ export function coordinationView(
 
 /** The count last made while it has not moved, so the badge reading it draws nothing anew. */
 function sameWaiting(before: WaitingOnUser | null | undefined, next: WaitingOnUser): WaitingOnUser {
-  return before && before.decisions === next.decisions && before.suggestions === next.suggestions && before.blocked === next.blocked && before.failed === next.failed && before.requests.join("\n") === next.requests.join("\n") ? before : next;
+  return before && before.decisions === next.decisions && before.suggestions === next.suggestions && before.blocked === next.blocked && before.failed === next.failed ? before : next;
 }
 
 /** The approval a thread under a coordinator waits on, read on the computer that holds it. */
@@ -224,39 +215,21 @@ function sameHost(before: ThreadHost | null, next: ThreadHost | null): boolean {
   return before === next || Boolean(before && next && before.id === next.id && before.name === next.name && before.offline === next.offline && before.reconnecting === next.reconnecting);
 }
 
-/**
- * Each suggestion's view, the one held before while neither it, whether it is starting, nor for one
- * elsewhere what that computer can take changed.
- */
+/** Each suggestion's view, the one held before while neither it, whether it is starting, nor the computer it is for changed. */
 function proposalViews(before: readonly ProposalView[] | undefined, proposals: readonly ThreadProposal[], starting: readonly string[], paired: readonly PairedComputer[]): readonly ProposalView[] {
   if (!proposals.length) return NO_PROPOSALS;
   const held = new Map(before?.map((view) => [view.proposal, view]));
   return sameItems(before, proposals.map((proposal) => {
     const view = held.get(proposal);
     const isStarting = starting.includes(proposal.id);
-    const elsewhere = elsewhereView(proposal, paired);
-    return view && view.starting === isStarting && sameElsewhere(view.elsewhere, elsewhere) ? view : { proposal, starting: isStarting, elsewhere };
+    const computer = proposalHost(proposal, paired);
+    return view && view.starting === isStarting && sameHost(view.computer, computer) ? view : { proposal, starting: isStarting, computer };
   }));
 }
 
-/**
- * Where a thread asked for on another computer would run, as that computer now stands: the folder
- * asked for while it is still there, else the first one there is.
- */
-function elsewhereView(proposal: ThreadProposal, paired: readonly PairedComputer[]): ElsewhereView | null {
-  const place = proposal.place.computer;
-  if (!place) return null;
-  const computer = paired.find((item) => item.id === place.id);
-  const projects = computer?.state?.projects.filter((project) => !project.unlisted || project.id === proposal.place.project) ?? [];
-  const project = (projects.find((item) => item.id === proposal.place.project) ?? projects[0])?.id ?? null;
-  const refusal = ledStartRefusal(computer) ?? (project ? null : `That folder is no longer on ${computer!.name}.`);
-  return { computer: threadHostOf(computer ?? { id: place.id, name: place.name, status: "offline" }), projects, project, refusal };
-}
-
-function sameElsewhere(before: ElsewhereView | null, next: ElsewhereView | null): boolean {
-  if (!before || !next) return before === next;
-  return sameHost(before.computer, next.computer) && before.project === next.project && before.refusal === next.refusal
-    && before.projects.length === next.projects.length && before.projects.every((project, index) => project === next.projects[index]);
+function proposalHost({ place }: ThreadProposal, paired: readonly PairedComputer[]): ThreadHost | null {
+  if (!place.computer) return null;
+  return threadHostOf(paired.find((item) => item.id === place.computer!.id) ?? { ...place.computer, status: "offline" });
 }
 
 /** The list held before when it holds the same items in the same order, else the new one. */

@@ -8,8 +8,8 @@ import { computerOfPlace, projectOnComputer } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import { namedPlace, projectFor } from "./thread-location.js";
 import type { AppCommand } from "../contracts/commands.js";
-import { coordinatorOf, isCoordinator, remoteLeadOf, threadModelOf, type ProposalPlace, type ProposalRequest, type ThreadProposal } from "../domain/coordination.js";
-import { clampTitle, type Thread } from "../domain/thread.js";
+import { coordinatorOf, isCoordinator, remoteLeadOf, threadModelOf, type ProposalRequest, type ThreadProposal } from "../domain/coordination.js";
+import type { Thread } from "../domain/thread.js";
 import { defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, engineLabel, isAgentEngine, modelHasEffort, modelTakesEffort, resolveModel, threadModel, unknownModel } from "../domain/agent-engine.js";
 import { catalogOf } from "./state/engines.js";
 
@@ -17,8 +17,7 @@ export type NewThreadSend = Extract<AppCommand, { type: "task.send" }>;
 
 /**
  * A send ready to start here, a refusal, or a send for the paired computer the thread belongs on.
- * One for elsewhere names the coordinator it would work under, which the user allows there first,
- * and carries none of this computer's places or threads.
+ * One for elsewhere names the coordinator it would work under, and carries none of this computer's places or threads.
  */
 export type NewThreadStart =
   | { command: NewThreadSend; elsewhere?: undefined }
@@ -27,14 +26,13 @@ export type NewThreadStart =
 
 export const NO_PROJECT_PLACED = "noProject starts a thread with no project, so leave out project, worktree and worktreeId.";
 
-/** A coordinator's user allows a start elsewhere by the project it lands in, so it needs one. */
 export const NO_PROJECT_LED = "A thread under a coordinator starts on another computer only in a project there. Name one, or add one with add_project.";
 
-/** A thread under a coordinator on another computer cannot ask that coordinator's user to allow a start, so it starts threads only here. */
+/** Which computers a coordinator reaches is its own computer's to know, so a thread under one elsewhere starts threads only here. */
 export const REMOTE_LED_HERE = "This thread works under a coordinator on another computer, so the threads it starts run on this computer.";
 
 /** A coordinator lands its threads' work in its project's checkout, so a thread starts one only there. */
-export const COORDINATOR_WORKTREE_START = "A coordinator stays in its project's checkout, where it lands its threads' work. Start it without worktree or worktreeId; the threads it starts take worktree: true.";
+export const COORDINATOR_WORKTREE_START = "A coordinator stays in its project's checkout, where it lands its threads' work. Start it without worktree or worktreeId.";
 
 export const BRIEF_REQUIRED = "A coordinator hands every thread it starts a brief: pass intent (the user's own words), doneWhen, and delivers.";
 
@@ -96,23 +94,22 @@ export function newThreadSend(state: WorkspaceState, caller: Thread, command: Ne
 }
 
 /**
- * A thread `caller` asks its coordinator's user for, checked now by the rules its start will be, and
- * placed in the project and checkout that start resolves to, or why it cannot be. A coordinator
- * suggests threads here or on `asked`, a paired computer; a thread under it asks only for one on a
- * paired computer, which the user allows there. Only a model and effort that were named are kept, so
- * starting it later runs on what the coordinator's threads run on by then. One asked for without a
- * title is labelled by its prompt and starts unnamed, so its name is written as any other start's is.
+ * A thread `lead` suggests, here or on `asked`, a paired computer, checked now by the rules its start
+ * will be, and placed in the project and checkout that start resolves to, or why it cannot be. Only a
+ * model and effort that were named are kept, so starting it later runs on what the coordinator's
+ * threads run on by then.
  */
-export function threadProposal(state: WorkspaceState, caller: Thread, request: Omit<ProposalRequest, "title"> & { title?: string }, at: number, asked?: PairedComputer | null): { proposal: ThreadProposal } | { error: string } {
+export function threadProposal(state: WorkspaceState, lead: Thread, request: ProposalRequest, at: number, asked?: PairedComputer | null): { proposal: ThreadProposal } | { error: string } {
   const { title, prompt, computer: _named, ...rest } = request;
-  const start = newThreadSend(state, caller, { type: "task.send", text: prompt, ...rest }, asked);
+  const start = newThreadSend(state, lead, { type: "task.send", text: prompt, ...rest }, asked);
   if ("error" in start) return start;
-  const placed = proposalPlace(state, caller, start);
+  const placed = proposalPlace(state, lead, start);
   if ("error" in placed) return placed;
   return {
     proposal: {
       id: crypto.randomUUID(),
-      ...(title?.trim() ? { title: title.trim(), named: true as const } : { title: clampTitle(prompt) }),
+      title: title.trim(),
+      named: true,
       prompt,
       ...placed,
       /** A model named by its name is kept as the model and engine it meant when suggested; an engine stays an engine, for its default when started. */
@@ -125,25 +122,22 @@ export function threadProposal(state: WorkspaceState, caller: Thread, request: O
   };
 }
 
-/**
- * Where a suggestion starts, the brief it carries, and, for one a thread under the coordinator asked
- * for on another computer, which thread that was. A place here is checked as the send will check it.
- */
-function proposalPlace(state: WorkspaceState, caller: Thread, start: Exclude<NewThreadStart, { error: string }>): Pick<ThreadProposal, "place" | "brief" | "from"> | { error: string } {
+/** Where a suggestion starts, and the brief it carries. A place here is checked as the send will check it. */
+function proposalPlace(state: WorkspaceState, lead: Thread, start: Exclude<NewThreadStart, { error: string }>): Pick<ThreadProposal, "place" | "brief"> | { error: string } {
   const { command } = start;
-  const brief = command.brief ? { brief: command.brief } : {};
-  if (start.elsewhere) {
-    if (!start.lead) return { error: "Only a coordinator and the threads under it ask for threads on another computer." };
-    const placed = elsewherePlace(state, caller, start.elsewhere, command);
-    if ("error" in placed) return placed;
-    return { place: placed.place, ...brief, ...(caller.id === start.lead.id ? {} : { from: caller.id }) };
-  }
   if (!command.brief) return { error: BRIEF_REQUIRED };
+  const { brief } = command;
+  if (start.elsewhere) {
+    const placed = elsewherePlace(state, lead, start.elsewhere, command);
+    if ("error" in placed) return placed;
+    const { project, worktree } = placed.place;
+    return { place: { computer: { id: start.elsewhere.id, name: start.elsewhere.name }, project, worktree }, brief };
+  }
   const named = namedPlace(state, command);
   if ("error" in named) return named;
   const project = named.project?.id ?? named.worktree?.projectId;
   /** Whether it gets a checkout of its own is said either way, so starting it never moves into one the coordinator entered since. */
-  return { place: { ...(project ? { project } : {}), ...(named.worktree ? { worktreeId: named.worktree.id } : { worktree: command.worktree === true }) }, ...brief };
+  return { place: { ...(project ? { project } : {}), ...(named.worktree ? { worktreeId: named.worktree.id } : { worktree: command.worktree === true }) }, brief };
 }
 
 /**
@@ -151,11 +145,11 @@ function proposalPlace(state: WorkspaceState, caller: Thread, start: Exclude<New
  * the one matching the asking thread's own, and whether it gets a worktree of its own there. A
  * checkout that computer already has is its own to name, so asking for one is refused.
  */
-function elsewherePlace(state: WorkspaceState, caller: Thread, computer: PairedComputer, command: NewThreadSend): { place: ProposalPlace } | { error: string } {
-  if (command.worktreeId !== undefined) return { error: `A worktree already on ${computer.name} cannot be named. Pass worktree: true for a new one there.` };
+export function elsewherePlace(state: WorkspaceState, caller: Thread, computer: PairedComputer, command: NewThreadSend): { place: { project: string; worktree: boolean } } | { error: string } {
+  if (command.worktreeId !== undefined) return { error: `A worktree already on ${computer.name} cannot be named. Leave out worktreeId.` };
   const found = projectOnComputer(computer, command.project, projectFor(state, caller));
   if ("error" in found) return found;
-  return { place: { computer: { id: computer.id, name: computer.name }, project: found.project.id, worktree: command.worktree === true } };
+  return { place: { project: found.project.id, worktree: command.worktree === true } };
 }
 
 /**

@@ -190,8 +190,8 @@ enum MobileClient {
 
     /// Commands that only move what the phone is looking at: only the last one asked for is worth sending.
     static let viewCommands: Set<PhoneCommand.Kind> = [.taskSelect, .taskNew]
-    /// Commands that act on a run as it stood when asked, dropped rather than carried out late.
-    static let momentCommands: Set<PhoneCommand.Kind> = [.runCancel, .runDecide]
+    /// Commands that act on a run or a conversation as it stood when asked, dropped rather than carried out late.
+    static let momentCommands: Set<PhoneCommand.Kind> = [.runCancel, .runDecide, .homeStartFresh, .homeUndo]
 
     static func backoffDelay(_ attempt: Int) -> Int {
         if attempt <= 1 { return retryBaseMs }

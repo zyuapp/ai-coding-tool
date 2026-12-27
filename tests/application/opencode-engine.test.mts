@@ -172,10 +172,10 @@ test("a suggestion keeps the model its name meant when suggested, and an engine 
   const status: EngineStatus = { opencode: { access: "ready", catalog: [...glms.models.opencode] } };
   const state = { ...reduce(workspace({ threads: [lead] }), { type: "engine.status", status }).state, favoriteModels: [{ engine: "opencode" as const, model: "opencode-go/glm-5.3-flash" }] };
   const brief = { intent: "review it", doneWhen: "approved", delivers: "report" as const };
-  const named = threadProposal(state, lead, { prompt: "Review it", brief, model: "glm-5.3-flash" }, 1);
+  const named = threadProposal(state, lead, { title: "Review", prompt: "Review it", brief, model: "glm-5.3-flash" }, 1);
   assert.ok("proposal" in named);
   assert.equal(named.proposal.model, "opencode-go/glm-5.3-flash");
-  const engine = threadProposal(state, lead, { prompt: "Review it", brief, model: "opencode" }, 1);
+  const engine = threadProposal(state, lead, { title: "Review", prompt: "Review it", brief, model: "opencode" }, 1);
   assert.ok("proposal" in engine);
   assert.equal(engine.proposal.model, "opencode");
 });

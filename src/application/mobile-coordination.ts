@@ -11,11 +11,13 @@ import type { WorkspaceState } from "./workspace-state.js";
 const NO_MEMBERS: MobileMember[] = [];
 
 /** The threads working under the open thread, in the desktop's order, when it is a coordinator. */
-export function projectMembers(state: Pick<WorkspaceState, "worktrees" | "computers">, { members }: CoordinationView): MobileMember[] {
-  return members.length ? members.map((member) => projectMember(state, member)) : NO_MEMBERS;
+export function projectMembers(state: Pick<WorkspaceState, "worktrees" | "computers">, { members, starts }: CoordinationView): MobileMember[] {
+  if (!members.length) return NO_MEMBERS;
+  const startedAt = new Map(starts.map((start) => [start.id, start.at]));
+  return members.map((member) => projectMember(state, member, startedAt.get(member.thread.id)));
 }
 
-function projectMember(state: Pick<WorkspaceState, "worktrees" | "computers">, { thread, status, summary, host, lastHeard, pullRequest, steps }: CoordinatedThreadView): MobileMember {
+function projectMember(state: Pick<WorkspaceState, "worktrees" | "computers">, { thread, status, summary, host, lastHeard, pullRequest, steps }: CoordinatedThreadView, startedAt: number | undefined): MobileMember {
   const worktree = thread.worktreeId ? worktreesOf(state, host?.id).find((item) => item.id === thread.worktreeId) : undefined;
   /** Its pull request is drawn on a line of its own, so a summary that only repeats it goes. */
   const said = pullRequest && (status === "needs-work" || status === "review") ? null : summary;
@@ -26,6 +28,7 @@ function projectMember(state: Pick<WorkspaceState, "worktrees" | "computers">, {
     ...(host ? { computer: host.name, online: !host.offline && !host.reconnecting } : {}),
     group: GROUP_OF[status],
     line: coordinationStatusLine(status, said, lastHeard),
+    ...(startedAt === undefined ? {} : { startedAt }),
     ...(status === "blocked" || status === "failed" ? { stuck: true as const } : {}),
     engine: thread.engine,
     ...(thread.worktreeId ? { worktree: worktree ? worktreeName(worktree) : "a worktree" } : {}),

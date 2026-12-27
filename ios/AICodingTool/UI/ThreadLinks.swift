@@ -20,7 +20,7 @@ private struct ThreadLinks: ViewModifier {
         case .thread(let id):
             guard id != model.view.thread?.id else { return .handled }
             let entry = model.view.groups.lazy.flatMap(\.threads).first { $0.id == id }
-            model.openThread(id, title: entry?.title ?? "Thread", project: entry?.projectName)
+            model.openThread(id, title: entry?.title ?? (model.isHome(id) ? MobileHome.title : "Thread"), project: entry?.projectName)
             return .handled
         case .file(let path, let line):
             if model.state.panels { file = FileReference(taskId: taskId, path: path, line: line) }

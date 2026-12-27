@@ -25,7 +25,9 @@ struct ConversationView: View {
 
     var body: some View {
         let transcript = model.transcript(thread)
-        let blocks = Format.transcriptBlocks(transcript.messages, omitted: transcript.omitted)
+        let all = Format.transcriptBlocks(transcript.messages, omitted: transcript.omitted)
+        let home = model.isHome(thread.id) ? HomeTimeline(all, members: thread.members ?? [], running: thread.status == "running", omitted: transcript.omitted) : nil
+        let blocks = home?.blocks ?? all
         let latest = Format.latestAnswer(blocks)
         ScrollViewReader { reader in
             ScrollView {
@@ -45,6 +47,7 @@ struct ConversationView: View {
                             model.readEarlier(thread.id)
                         }
                     }
+                    if let leading = home?.leading, !leading.isEmpty { HomeThreads(members: leading, model: model).transition(.opacity) }
                     ForEach(blocks) { block in
                         switch block {
                         case .message(let key, let message, let answer):
@@ -56,10 +59,12 @@ struct ConversationView: View {
                             } : nil)
                             .transition(.opacity)
                         }
+                        if let started = home?.after[block.id] { HomeThreads(members: started, model: model).transition(.opacity) }
                     }
                     if let tail = thread.streamingTail {
                         MarkdownView(text: tail).transition(.identity)
                     }
+                    if let trailing = home?.trailing, !trailing.isEmpty { HomeThreads(members: trailing, model: model).transition(.opacity) }
                     if thread.status == "running", thread.approval == nil, thread.question?.blocking != true {
                         WorkingLine(label: thread.activity ?? "Working").transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
@@ -90,6 +95,7 @@ struct ConversationView: View {
                 // Older messages land above the reader without moving or animating what they were reading.
                 .transaction(value: model.state.earlier?.start) { $0.animation = nil }
                 .animation(.glide, value: blocks.count)
+                .animation(.glide, value: home?.trailing.count)
                 .animation(.glide, value: thread.queued.count)
                 .animation(.glide, value: thread.status)
             }

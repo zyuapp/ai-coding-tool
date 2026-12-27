@@ -242,6 +242,13 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(EngineCatalog(vocabulary: nil, engines: [:]).roles.map(\.id), ["coordinator", "implementer", "reviewer", "researcher"])
     }
 
+    func testSuggestionsAnOlderComputerKeepsApartAreListedWithTheRestAndStartedOneAtATime() throws {
+        let json = #"{"thread":{"kind":"changed","id":"t1","delta":{"suggestions":[{"id":"a","title":"A","prompt":"a"},{"id":"b","title":"B","prompt":"b"}],"requests":[{"id":"c","title":"C","prompt":"c","elsewhere":{"computer":"Studio","projects":[],"project":null,"worktree":false}}]}}}"#
+        let thread = try XCTUnwrap(snapshotView().applying(JSONDecoder().decode(MobilePatch.self, from: Data(json.utf8)))?.thread)
+        XCTAssertEqual(thread.suggested.map(\.computer), [nil, nil, "Studio"])
+        XCTAssertEqual(thread.batches(["a", "b", "c"]), [["a", "b"], ["c"]])
+    }
+
     func testDecisionsSuggestionsAndLimitTravelAndClear() throws {
         let view = try snapshotView()
         XCTAssertNil(view.thread?.decisions, "a computer too old to take answers from a phone sends none")

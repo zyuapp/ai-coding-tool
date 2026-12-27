@@ -46,7 +46,7 @@ function switched(state: WorkspaceState, home: Thread, to: (home: Thread, at: nu
         edits: [
           runsForgottenIn(runsOf(next), new Set([id])),
           news ? notedIn(changed, id, [coordinationNote(id, news.text, at)]) : changed,
-          focusComposerIn(composerOf(next)),
+          ...(next.currentId === id ? [focusComposerIn(composerOf(next))] : []),
         ],
         clearsError: true,
       };

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { homeView } from "../../src/application/home-view.ts";
+import { applyMobilePatch, diffMobileView, projectMobileView } from "../../src/application/mobile-projection.ts";
 import { reduce, type WorkspaceInput, type WorkspaceTransition } from "../../src/application/workspace-reducer.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { threadActivity } from "../../src/application/thread-activity.ts";
@@ -131,4 +132,22 @@ test("Home's row says what needs the user, then what is running, then what finis
   assert.equal(line(workspace({ threads: [home(), errand("one"), done], ...working("one") })), "1 running");
   const asks = errand("one", { decisions: [{ id: "d1", question: "Which?", options: [], raisedAt: 1 }] });
   assert.match(line(workspace({ threads: [home(), asks, done] })), /^Needs you$/);
+});
+
+test("Home reaches the phone beside its lists, and its row travels only when it moves", () => {
+  const before = errand("before", { createdAt: 10, updatedAt: 20, messages: [said("b1", "assistant", "Done")] });
+  const since = errand("since", { createdAt: 60, updatedAt: 70, messages: [{ ...said("s1", "assistant", "Done"), at: 70 }] });
+  const lead = home({ home: { since: 50 }, messages: [said("n1", "user", "Tests finished", { kind: "coordination" }), said("n2", "assistant", "They pass")] });
+  const state = workspace({ threads: [lead, before, since], currentId: "home" });
+  const view = projectMobileView(state, 100);
+  const listed = [...view.groups.flatMap((group) => group.threads), ...view.activity.priority, ...view.activity.running, ...view.activity.threads].map((row) => row.id);
+  assert.equal(view.home?.id, "home");
+  assert.ok(!listed.includes("home") && listed.includes("since"));
+  assert.deepEqual(view.thread?.messages.map((message) => message.update === true), [true, false], "its threads' news is told from the rest");
+  assert.deepEqual(view.thread?.members?.map((member) => [member.id, member.startedAt !== undefined]).sort(), [["before", false], ["since", true]], "a thread over before the fresh start stands nowhere in the new conversation");
+  const next = projectMobileView({ ...state, ...working("since") }, 100);
+  const patch = diffMobileView(view, next)!;
+  assert.equal(patch.home?.running, 1);
+  assert.deepEqual(applyMobilePatch(view, patch)?.home, next.home);
+  assert.ok(!("home" in diffMobileView(view, { ...view, error: "No." })!));
 });

@@ -11,6 +11,7 @@ import type { EffectHost } from "../../src/host/effect-host.ts";
 import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED } from "../../src/contracts/computer-capabilities.ts";
 import type { ComputerProjects, ExternalCommand, ThreadCommandResult, ThreadRequest, ThreadWaitResult } from "../../src/contracts/threads.ts";
 import type { StartRunCommand } from "../../src/contracts/ipc.ts";
+import type { ThreadProposal } from "../../src/domain/coordination.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import type { ComputerThreadQuery } from "../../src/contracts/computers.ts";
 import { queryLocalThreads } from "../../src/host/thread-reads.ts";
@@ -70,7 +71,7 @@ function pair(overrides: Partial<PairedComputer> = {}) {
           result = await linux.execute(input).completed;
           if (!result.ok) break;
         }
-        if (!line.answers) return { ok: false, message: "That computer cannot be reached right now." };
+        if (!line.answers) throw new Error("That computer cannot be reached right now.");
         await dispatch({ type: "computer.state", id: "linux", state: linux.state() });
         return result;
       } } } as unknown as EffectHost;
@@ -222,168 +223,148 @@ function proposals(host: ThreadRequestHost) {
   return host.state().threads.find((thread) => thread.id === "caller")?.proposals ?? [];
 }
 
-test("a coordinator's start on another computer waits for the user to allow it", async () => {
+/** A thread the coordinator suggested for the other computer, waiting on its card. */
+async function suggested(host: ThreadRequestHost) {
+  await answer(host, { type: "thread.request", requestId: "p", taskId: "caller", op: "propose", proposals: [{ title: "GPU tests", prompt: "Run the GPU tests", brief: BRIEF, computer: "linux" }] });
+  return proposals(host).at(-1)!;
+}
+
+function withMember(host: ThreadRequestHost) {
+  host.state().threads.push({ ...host.state().threads[0]!, id: "member", title: "Builder", role: undefined, parentId: "caller", memory: undefined, threadModel: undefined });
+}
+
+test("a coordinator's start on another computer runs there at once, carrying the name, brief, memory, model and the coordinator it works under", async () => {
   const { host, linux } = pair();
   lead(host);
-  const asked = await answer<ThreadCommandResult>(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF, worktree: true }, "Linux"));
-  assert.deepEqual(asked, { thread: null, notice: "Waiting for the user to allow it on Linux in /repo. You hear once it starts and when it ends a turn." });
-  const [waiting] = proposals(host);
-  assert.equal(waiting?.title, "Run the GPU tests");
-  assert.deepEqual(waiting?.brief, BRIEF);
-  assert.deepEqual(waiting?.place, { computer: { id: "linux", name: "Linux" }, project: REMOTE_PROJECT.id, worktree: true });
-  assert.equal(waiting?.model, undefined, "it runs on what the coordinator's threads run on when it starts");
-
-  const suggested = await answer<{ note: string }>(host, { type: "thread.request", requestId: "p", taskId: "caller", op: "propose", proposals: [{ title: "Bench", prompt: "Time it", brief: BRIEF, computer: "linux" }] });
-  assert.match(suggested.note, /^Suggested 1 thread\./);
-  assert.equal(proposals(host)[1]?.place.computer?.id, "linux");
-  assert.match(await refusal(host, command({ type: "task.send", text: "Go", brief: BRIEF, worktreeId: "wt-there" }, "Linux")), /cannot be named/);
-  assert.equal(linux.inputs.length, 0, "nothing starts there until the user allows it");
-});
-
-test("allowing it forwards a send carrying the name, brief, memory, model and the coordinator it works under", async () => {
-  const { host, linux } = pair();
-  lead(host);
-  await answer(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF, title: "GPU tests" }, "Linux"));
-  const [waiting] = proposals(host);
-  const allowed = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id, place: { project: REMOTE_PROJECT.id, worktree: false } }).completed;
-  assert.equal(allowed.ok, true);
+  const { thread } = await answer<ThreadCommandResult>(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF, title: "GPU tests" }, "Linux"));
+  assert.deepEqual([thread?.title, thread?.computer?.id], ["GPU tests", "linux"], "the coordinator is told the thread it started");
+  assert.deepEqual([proposals(host), host.state().elsewhereStarts], [[], []], "nothing waits on the user");
   const sent = linux.inputs.find((input) => input.type === "task.send");
   assert.ok(sent?.type === "task.send");
-  assert.deepEqual(sent.lead, { threadId: "caller", title: "Planner", computer: "Mac", proposalId: waiting!.id });
+  assert.equal(sent.lead?.threadId, "caller");
   assert.deepEqual(sent.sender, { threadId: "caller", title: "Planner", computer: "Mac" });
   assert.equal(sent.memory, "The coordinator's purpose: Ship v2\nWhat the coordinator keeps in memory:\n- [n1] Prefer small PRs");
   assert.deepEqual([sent.model, sent.effort, sent.project, sent.worktree], ["opus", "high", REMOTE_PROJECT.id, false]);
   assert.deepEqual(sent.brief, BRIEF);
-  assert.equal(sent.title, "GPU tests");
 
-  const started = linux.state().threads.find((thread) => thread.remoteLead);
+  const started = linux.state().threads.find((item) => item.remoteLead);
   assert.ok(started, "the thread starts there, under the coordinator here");
-  assert.equal(started.title, "GPU tests", "it is named there what its card said here");
-  assert.deepEqual(started.remoteLead, { threadId: "caller", title: "Planner", computer: "Mac", proposalId: waiting!.id });
+  assert.deepEqual([started.id, started.title, started.model], [thread?.id, "GPU tests", "opus"]);
+  assert.deepEqual(started.remoteLead, sent.lead);
   assert.deepEqual(started.brief, BRIEF);
-  assert.equal(started.model, "opus");
   const run = linux.runs.find((item) => item.taskId === started.id);
   assert.equal(run?.coordinationRole, "member", "it runs with a member's instructions and tools there");
   assert.match(run?.prompt ?? "", /Brief from the coordinator that started this thread:[\s\S]*The coordinator's purpose: Ship v2[\s\S]*- \[n1\] Prefer small PRs/);
 
-  assert.deepEqual(proposals(host), [], "an allowed request is done with once the thread exists");
-  assert.deepEqual(host.state().startingProposals, []);
-  const notes = host.state().threads[0]!.coordinationNotes ?? [];
-  assert.deepEqual(notes.map((note) => [note.text, note.quiet]), [["\"GPU tests\" started on Linux.", true]], "it shows up quietly");
+  await answer(host, command({ type: "task.send", text: "Again", brief: BRIEF, worktree: true }, "Linux"));
+  assert.equal(linux.inputs.flatMap((input) => input.type === "task.send" ? [input] : []).at(-1)?.worktree, true, "and in a worktree of its own when asked to");
+  assert.equal(linux.state().threads.filter((item) => item.remoteLead).length, 2, "each start is its own thread");
 });
 
-test("allowing it again after its answer was lost starts nothing new there, and its card settles on the thread that did start", async () => {
+test("a start on another computer that cannot run there is told why, and nothing is sent", async () => {
+  const start = (overrides: Partial<Extract<ExternalCommand, { type: "task.send" }>> = {}) => command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF, ...overrides }, "Linux");
+  const reachable = pair();
+  lead(reachable.host);
+  assert.match(await refusal(reachable.host, start({ worktreeId: "wt-there" })), /cannot be named/);
+  assert.match(await refusal(reachable.host, start({ project: "nowhere" })), /^On Linux: No project matches "nowhere"/);
+  reachable.host.state().computers.paired[0]!.status = "offline";
+  assert.match(await refusal(reachable.host, start()), /Linux is offline/);
+  assert.equal(reachable.linux.inputs.length, 0);
+  for (const capabilities of [COMPUTER_CAPABILITIES.filter((name) => name !== "command:task.send:lead"), undefined]) {
+    const { host, linux } = pair({ capabilities });
+    lead(host);
+    assert.equal(await refusal(host, start()), "Update AI Coding Tool on Linux to run threads there.");
+    assert.equal(linux.inputs.length, 0);
+  }
+});
+
+test("a start on another computer whose answer was lost says the thread may be there, or names it once it shows up", async () => {
   const { host, linux, mirror, line } = pair();
   lead(host);
-  await answer(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF, title: "GPU tests" }, "Linux"));
-  const [waiting] = proposals(host);
   line.answers = false;
-  await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
+  const start = command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF }, "Linux");
+  assert.match(await refusal(host, start), /^That computer cannot be reached right now\. The thread may have started there all the same/);
+  assert.deepEqual(host.state().elsewhereStarts, []);
+  await mirror();
+  const started = linux.state().threads.find((item) => item.remoteLead)!;
+  const settled = await host.execute({ type: "proposal.settled", taskId: "caller", proposalId: started.remoteLead!.proposalId!, message: "Lost." }).completed;
+  assert.deepEqual(settled, { ok: true, taskId: started.id });
+});
+
+test("a suggestion for another computer whose answer was lost starts nothing new there when started again, and settles on the thread that did start", async () => {
+  const { host, linux, mirror, line } = pair();
+  lead(host);
+  const waiting = await suggested(host);
+  assert.deepEqual(waiting.place, { computer: { id: "linux", name: "Linux" }, project: REMOTE_PROJECT.id, worktree: false });
+  assert.equal(linux.inputs.length, 0, "a suggestion waits for the user");
+  line.answers = false;
+  await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting.id }).completed;
   assert.equal(proposals(host)[0]?.error, "That computer cannot be reached right now.", "the start went through there, but nothing here heard so");
 
   line.answers = true;
-  const again = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
+  const again = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting.id }).completed;
   assert.equal(again.ok, true);
-  const started = linux.state().threads.filter((thread) => thread.remoteLead);
-  assert.equal(started.length, 1, "that computer names the thread it already started");
-  assert.deepEqual(proposals(host), []);
-  assert.deepEqual(host.state().startingProposals, []);
+  assert.equal(linux.state().threads.filter((thread) => thread.remoteLead).length, 1, "that computer names the thread it already started");
+  assert.deepEqual([proposals(host), host.state().startingProposals, host.state().elsewhereStarts], [[], [], []]);
   await mirror();
   assert.deepEqual(proposals(host), []);
 });
 
-test("a thread under the coordinator asks for one elsewhere as itself, and it works under the coordinator", async () => {
+test("a thread under the coordinator starts one elsewhere as itself, and it works under the coordinator", async () => {
   const { host, linux } = pair();
   lead(host);
-  host.state().threads.push({ ...host.state().threads[0]!, id: "member", title: "Builder", role: undefined, parentId: "caller", memory: undefined, threadModel: undefined });
-  const asked = await answer<ThreadCommandResult>(host, { type: "thread.request", requestId: "m", taskId: "member", op: "command", command: { type: "task.send", text: "Profile it" }, computer: "Linux" });
-  assert.deepEqual(asked, { thread: null, notice: "Waiting for the user to allow it on Linux in /repo. Your coordinator hears once it starts." }, "what a thread there says is told to the coordinator");
-  const [waiting] = proposals(host);
-  assert.equal(waiting?.from, "member");
-  assert.equal(waiting?.brief, undefined);
-  await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
+  withMember(host);
+  const { thread } = await answer<ThreadCommandResult>(host, { type: "thread.request", requestId: "m", taskId: "member", op: "command", command: { type: "task.send", text: "Profile it" }, computer: "Linux" });
+  assert.equal(thread?.computer?.id, "linux");
   const sent = linux.inputs.find((input) => input.type === "task.send");
   assert.ok(sent?.type === "task.send");
-  assert.equal(sent.sender?.threadId, "member");
-  assert.equal(sent.lead?.threadId, "caller");
-  assert.equal(waiting?.title, "Profile it", "its card is labelled by its prompt");
-  assert.equal("title" in sent, false, "and it starts there unnamed, so its name is written there");
+  assert.deepEqual([sent.sender?.threadId, sent.lead?.threadId], ["member", "caller"]);
+  assert.equal("title" in sent, false, "it starts there unnamed, so its name is written there");
 });
 
-test("one asked for by a thread that has since left the coordinator says so on the Allow page", async () => {
-  const { host, linux } = pair();
-  lead(host);
-  host.state().threads.push({ ...host.state().threads[0]!, id: "member", title: "Builder", role: undefined, parentId: "caller", memory: undefined, threadModel: undefined });
-  await answerThreadRequest(host, { type: "thread.request", requestId: "m", taskId: "member", op: "command", command: { type: "task.send", text: "Profile it" }, computer: "Linux" });
-  await host.dispatch({ type: "task.set-coordinator", taskId: "member", coordinatorId: null });
-  const [waiting] = proposals(host);
-  const refused = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
-  assert.deepEqual(refused, { ok: false, message: "The thread that asked for this no longer works under this coordinator." });
-  assert.equal(proposals(host)[0]?.error, "The thread that asked for this no longer works under this coordinator.");
-  assert.equal(linux.inputs.length, 0);
-});
-
-test("denying it is heard quietly", async () => {
-  const { host, linux } = pair();
-  lead(host);
-  await answer(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF }, "Linux"));
-  await host.dispatch({ type: "proposal.dismiss", taskId: "caller", proposalId: proposals(host)[0]!.id });
-  assert.deepEqual(proposals(host), []);
-  const [note] = host.state().threads[0]!.coordinationNotes ?? [];
-  assert.equal(note?.text, "The user did not allow \"Run the GPU tests\" to run on Linux.");
-  assert.equal(note?.quiet, true);
-  assert.deepEqual(Object.keys(host.state().pendingRuns), [], "nothing wakes the coordinator");
-  assert.equal(linux.inputs.length, 0);
-});
-
-test("dismissing one allowed whose answer was lost gives it up rather than denying it", async () => {
-  const { host, line } = pair();
-  lead(host);
-  await answer(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF }, "Linux"));
-  const [waiting] = proposals(host);
-  line.answers = false;
-  await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
-  await host.dispatch({ type: "proposal.dismiss", taskId: "caller", proposalId: waiting!.id });
-  assert.deepEqual(proposals(host), []);
-  const [note] = host.state().threads[0]!.coordinationNotes ?? [];
-  assert.equal(note?.text, "The user gave up on starting \"Run the GPU tests\" on Linux. If it started there after all, you will hear from it.");
-  assert.equal(note?.quiet, true);
-});
-
-test("dismissing one refused here before it ever went denies it, but not one an earlier allow carried there", async () => {
-  for (const lostFirst of [false, true]) {
-    const { host, linux, line } = pair();
+test("a request an earlier build kept for a thread under the coordinator can still be started, unless that thread has left", async () => {
+  for (const left of [false, true]) {
+    const { host, linux } = pair();
     lead(host);
-    await answer(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF }, "Linux"));
-    const [waiting] = proposals(host);
-    if (lostFirst) {
-      line.answers = false;
-      await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
+    withMember(host);
+    const held: ThreadProposal = { id: "old", title: "Profile it", prompt: "Profile it", place: { computer: { id: "linux", name: "Linux" }, project: REMOTE_PROJECT.id, worktree: false }, from: "member", proposedAt: 1 };
+    await host.dispatch({ type: "coordination.proposed", taskId: "caller", proposals: [held] });
+    if (left) await host.dispatch({ type: "task.set-coordinator", taskId: "member", coordinatorId: null });
+    const result = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: "old" }).completed;
+    const sent = linux.inputs.find((input) => input.type === "task.send");
+    if (left) {
+      assert.deepEqual(result, { ok: false, message: "The thread that asked for this no longer works under this coordinator." });
+      assert.equal(proposals(host)[0]?.error, "The thread that asked for this no longer works under this coordinator.");
+      assert.equal(sent, undefined);
+    } else {
+      assert.equal(result.ok, true);
+      assert.ok(sent?.type === "task.send" && sent.sender?.threadId === "member");
+      assert.deepEqual(proposals(host), []);
     }
-    const sent = linux.inputs.length;
-    host.state().computers.paired[0]!.status = "offline";
-    const refused = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
-    assert.equal(refused.ok, false);
-    assert.equal(linux.inputs.length, sent, "a computer whose line is down is sent nothing");
-    await host.dispatch({ type: "proposal.dismiss", taskId: "caller", proposalId: waiting!.id });
-    const [note] = host.state().threads[0]!.coordinationNotes ?? [];
-    assert.equal(note?.text, lostFirst
-      ? "The user gave up on starting \"Run the GPU tests\" on Linux. If it started there after all, you will hear from it."
-      : "The user did not allow \"Run the GPU tests\" to run on Linux.");
   }
 });
 
-test("an older computer, or one that advertises no capabilities, cannot take one", async () => {
-  for (const capabilities of [COMPUTER_CAPABILITIES.filter((name) => name !== "command:task.send:lead"), undefined]) {
-    const { host, linux } = pair({ capabilities });
+test("dismissing a suggestion for another computer declines it, or gives it up once a start of it was carried there", async () => {
+  for (const lostFirst of [false, true]) {
+    const { host, linux, line } = pair();
     lead(host);
-    await answer(host, command({ type: "task.send", text: "Run the GPU tests", brief: BRIEF }, "Linux"));
-    const [waiting] = proposals(host);
-    const refused = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting!.id }).completed;
-    assert.deepEqual(refused, { ok: false, message: "Update AI Coding Tool on Linux to run threads there." });
-    assert.equal(proposals(host)[0]?.error, "Update AI Coding Tool on Linux to run threads there.");
-    assert.deepEqual(host.state().startingProposals, []);
-    assert.equal(linux.inputs.length, 0);
+    const waiting = await suggested(host);
+    if (lostFirst) {
+      line.answers = false;
+      await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting.id }).completed;
+    }
+    const sent = linux.inputs.length;
+    host.state().computers.paired[0]!.status = "offline";
+    const refused = await host.execute({ type: "proposal.start", taskId: "caller", proposalId: waiting.id }).completed;
+    assert.equal(refused.ok, false);
+    assert.equal(linux.inputs.length, sent, "a computer whose line is down is sent nothing");
+    await host.dispatch({ type: "proposal.dismiss", taskId: "caller", proposalId: waiting.id });
+    assert.deepEqual(proposals(host), []);
+    const [note] = host.state().threads[0]!.coordinationNotes ?? [];
+    assert.deepEqual([note?.text, note?.quiet], [lostFirst
+      ? "The user gave up on starting \"GPU tests\" on Linux. If it started there after all, you will hear from it."
+      : "The user declined the suggested thread \"GPU tests\".", true]);
+    assert.deepEqual(Object.keys(host.state().pendingRuns), [], "nothing wakes the coordinator");
   }
 });
 
@@ -395,9 +376,8 @@ test("a thread named into a paired computer's project by id starts there, signed
   assert.match(await refusal(host, command({ type: "task.send", text: "Go", project: REMOTE_PROJECT.id }, "this")), /That project or worktree is on Linux/);
   host.state().threads[0] = { ...host.state().threads[0], role: "coordinator" };
   const brief = { intent: "go", doneWhen: "done", delivers: "report" as const };
-  const { notice } = await answer<ThreadCommandResult>(host, command({ type: "task.send", text: "Go", brief, project: REMOTE_PROJECT.id }));
-  assert.match(notice ?? "", /^Waiting for the user to allow it on Linux/);
-  assert.equal(linux.state().threads.length, 2);
+  const led = await answer<ThreadCommandResult>(host, command({ type: "task.send", text: "Go", brief, project: REMOTE_PROJECT.id }));
+  assert.equal(linux.state().threads.find((item) => item.id === led.thread?.id)?.remoteLead?.threadId, "caller");
 });
 
 test("a thread named at its start keeps that name on a paired computer, and one whose build cannot take a name names it itself", async () => {

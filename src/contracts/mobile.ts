@@ -114,6 +114,8 @@ export type MobileMessage = {
   quotes?: MobileQuote[];
   pastes?: string[];
   skills?: string[];
+  /** Set on a coordinator's news of the threads under it. Absent from older desktops. */
+  update?: true;
 };
 
 /** A file or folder a message named, by where it is on the computer. */
@@ -182,11 +184,8 @@ export type MobileSiteRequest = { taskId: string; from?: string; approvalId: str
 /** The open thread stopped because its computer ran short of memory. `resource.resume` picks it up once `cleanup` is "complete". */
 export type MobileMemoryStop = { bytes: number; cleanup: "stopping" | "incomplete" | "complete" };
 
-/**
- * Where a thread asked for on a paired computer would run: the folders there it can start in, the one
- * it starts in unless another is picked, and why that computer cannot take one now.
- */
-export type MobileElsewhere = { computer: string; projects: Array<{ id: string; name: string }>; project: string | null; worktree: boolean; refusal?: string };
+/** The paired computer an older desktop says a thread in `requests` is for. */
+export type MobileElsewhere = { computer: string };
 
 /**
  * A thread the open coordinator suggested, which `proposal.start` starts with its id and
@@ -201,7 +200,9 @@ export type MobileSuggestion = {
   starting?: true;
   /** Why the user's last start of it failed. */
   error?: string;
-  /** Set on one asked for on a paired computer, which starts in the `place` the user picks there. */
+  /** The paired computer it runs on, when not on the desktop itself. */
+  computer?: string;
+  /** Older desktops only, in place of `computer`. */
   elsewhere?: MobileElsewhere;
 };
 
@@ -317,9 +318,9 @@ export type MobileThreadView = {
   branchRange: Extract<DiffRange, { kind: "branches" }>;
   /** Decisions waiting on the user from it and, for a coordinator, the threads under it, oldest first. Absent from older desktops. */
   decisions?: MobileDecision[];
-  /** The threads a coordinator suggested here and the user has yet to start. Absent from older desktops. */
+  /** The threads a coordinator suggested and the user has yet to start. Absent from older desktops. */
   suggestions?: MobileSuggestion[];
-  /** Those it asked to run on paired computers. Absent from older desktops. */
+  /** Suggested threads for paired computers, which older desktops keep apart from the rest and newer ones leave empty. A phone offers Dismiss only where this is present. */
   requests?: MobileSuggestion[];
   /** Null unless a site waits on the user. Absent from older desktops. */
   site?: MobileSiteRequest | null;
@@ -404,6 +405,23 @@ export type MobileComposerUsage = {
 
 export type MobileUsage = { engines: MobileEngineUsage[]; composer: MobileComposerUsage | null };
 
+/** Home's row, as the desktop's sidebar shows it. Opened, it is a thread like any other. */
+export type MobileHome = {
+  id: string;
+  /** What needs the user, else how its threads stand. */
+  line: string;
+  /** Something of Home's or its threads' waits on the user. */
+  asking: boolean;
+  /** Home's own turn is going. */
+  working: boolean;
+  /** Home said something the user has not seen. */
+  unread: boolean;
+  /** How many of its threads are working. */
+  running: Count;
+  /** Whether `home.undo` can bring back the conversation `home.start-fresh` put away. */
+  undoable: boolean;
+};
+
 /**
  * What a phone sees: the thread list grouped by project, and the one conversation it has open. It is
  * the desktop's own derivation narrowed to a small screen, so the two can never disagree.
@@ -424,6 +442,8 @@ export type MobileView = {
   archived?: Count;
   /** The computer's own settings. Absent from older desktops. */
   settings?: MobileSettings;
+  /** Which no list above holds. Null before the computer has one, and absent from older desktops. */
+  home?: MobileHome | null;
   /** The thread the phone has open, which is the thread the desktop has open. */
   thread: MobileThreadView | null;
   /** Where the desktop stands with no thread open. Null whenever `thread` is not. */
@@ -489,6 +509,8 @@ export type MobilePatch = {
   usage?: MobileUsage;
   archived?: Count;
   settings?: MobileSettings;
+  /** Present only when it moved. */
+  home?: MobileHome | null;
   thread?: MobileThreadPatch;
   /** Present only when it moved, and null when a thread took its place. */
   draft?: MobileDraftView | null;

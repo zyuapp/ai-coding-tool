@@ -166,7 +166,7 @@ export function buildDock({ workspace, inspectedSubagent, workingSubagents, unre
    * elsewhere that wait for them, counted as the sidebar counts them, so one already starting is not.
    */
   const waiting = workspace.coordination.waiting;
-  const needsYou = overviewGroups(workspace.coordination.members).needs.length + (waiting ? waiting.suggestions + waiting.requests.length : 0);
+  const needsYou = overviewGroups(workspace.coordination.members).needs.length + (waiting?.suggestions ?? 0);
   const lead = isCoordinator(workspace.currentThread) && !isHome(workspace.currentThread) ? workspace.currentThread : undefined;
   const { coordination } = workspace;
 

@@ -23,10 +23,34 @@ extension MobileMember {
         return status == "awaiting-approval" ? "needs" : status == "running" ? "working" : "done"
     }
 
+    /// How it stands, and whether its computer can be heard from.
+    var said: String {
+        let line = line ?? Format.statusLabel(status) ?? "Idle"
+        return online == false ? "\(line) · Offline" : line
+    }
+
     /// Where it runs, when that is not the project's own checkout on this computer.
     var whereabouts: String? {
         let places = [computer, worktree].compactMap { $0 }
         return places.isEmpty ? nil : places.joined(separator: " · ")
+    }
+}
+
+extension MobileThreadView {
+    /// Every thread it suggested, with the ones an older computer keeps apart for paired computers among them.
+    var suggested: [MobileSuggestion] {
+        (suggestions ?? []) + (requests ?? []).map { request in
+            var suggestion = request
+            suggestion.computer = request.computer ?? request.elsewhere?.computer
+            return suggestion
+        }
+    }
+
+    /// The suggestions named, as the commands that start or dismiss them take them: together, but for the ones an older computer keeps apart, which it takes one at a time.
+    func batches(_ ids: [String]) -> [[String]] {
+        let apart = Set((requests ?? []).map(\.id))
+        let together = ids.filter { !apart.contains($0) }
+        return (together.isEmpty ? [] : [together]) + ids.filter(apart.contains).map { [$0] }
     }
 }
 

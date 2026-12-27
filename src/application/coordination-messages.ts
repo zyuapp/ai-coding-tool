@@ -172,11 +172,6 @@ export function reportHeadline(report: CoordinationReport): string {
 export function decisionHeadline(decision: Decision): string {
   return `Needs you: ${decision.question}`;
 }
-
-/** What a thread asking to start one on another computer says on the desktop, which is the card's own question. */
-export function requestHeadline(proposal: Pick<ThreadProposal, "title">, computer: { name: string }): string {
-  return `Needs you: Run "${proposal.title}" on ${computer.name}?`;
-}
 /**
  * The state that last said where a thread under a coordinator stands: this computer's, or what the
  * computer holding it last sent, whether or not its line is up now. What the coordinator is told, what

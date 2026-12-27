@@ -78,8 +78,6 @@ extension PhoneCommand {
     static func dismissSuggestions(_ coordinatorId: String, _ ids: [String]) -> PhoneCommand {
         ids.count == 1 ? .proposalDismiss(taskId: coordinatorId, proposalId: ids[0]) : .proposalDismiss(taskId: coordinatorId, proposalIds: ids)
     }
-    /// Lets a thread run on a paired computer, in the folder there the user picked.
-    static func allowRequest(_ coordinatorId: String, proposalId: String, in place: StartPlace) -> PhoneCommand { .proposalStart(taskId: coordinatorId, proposalId: proposalId, place: place) }
     static func decide(_ site: MobileSiteRequest, allow: Bool) -> PhoneCommand { .browserDecide(taskId: site.taskId, allow: allow, approvalId: site.approvalId) }
     static func resumeMemoryStop(_ taskId: String) -> PhoneCommand { .resourceResume(taskId: taskId) }
     static func compact(_ taskId: String) -> PhoneCommand { .runCompact(taskId: taskId) }

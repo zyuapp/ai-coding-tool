@@ -407,8 +407,8 @@ export const taskCommands = {
 } satisfies Declarations<TaskCommand>;
 
 export const homeCommands = {
-  "home.start-fresh": { fields: {}, at: "local" },
-  "home.undo": { fields: {}, at: "local" },
+  "home.start-fresh": { fields: {}, at: "local", phone: phone.always },
+  "home.undo": { fields: {}, at: "local", phone: phone.always },
 } satisfies Declarations<HomeCommand>;
 
 const namesSideChat: phone.PhoneRule = (command) => phone.isString(command.chatId);

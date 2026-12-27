@@ -310,10 +310,10 @@ private struct MemberRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            mark.frame(width: 20)
+            MemberMark(member: member).frame(width: 20)
             VStack(alignment: .leading, spacing: 3) {
                 Text(member.title).foregroundStyle(palette.ink).lineLimit(1)
-                Text(said).font(.footnote).foregroundStyle(tone).lineLimit(2)
+                Text(member.said).font(.footnote).foregroundStyle(member.tone(palette)).lineLimit(2)
                 if let place = member.whereabouts {
                     HStack(spacing: 5) {
                         Image(systemName: member.computer == nil ? "folder.badge.gearshape" : "desktopcomputer").accessibilityHidden(true)
@@ -365,8 +365,14 @@ private struct MemberRow: View {
         .buttonStyle(.press)
         .accessibilityLabel("\(step.label), \(member.title)")
     }
+}
 
-    @ViewBuilder private var mark: some View {
+/// How a thread under a coordinator stands, as one glyph.
+struct MemberMark: View {
+    var member: MobileMember
+    @Environment(\.palette) private var palette
+
+    var body: some View {
         switch member.overviewGroup {
         case "needs" where member.stuck == true: Image(systemName: "exclamationmark.circle.fill").font(.footnote).foregroundStyle(palette.danger)
         case "needs": StatusDot(kind: .needsYou)
@@ -376,14 +382,11 @@ private struct MemberRow: View {
         default: Circle().fill(palette.quiet).frame(width: 8, height: 8)
         }
     }
+}
 
-    private var said: String {
-        let line = member.line ?? Format.statusLabel(member.status) ?? "Idle"
-        return member.online == false ? "\(line) · Offline" : line
-    }
-
-    private var tone: Color {
-        member.stuck == true ? palette.danger : member.overviewGroup == "needs" ? palette.accent : palette.muted
+extension MobileMember {
+    func tone(_ palette: Palette) -> Color {
+        stuck == true ? palette.danger : overviewGroup == "needs" ? palette.accent : palette.muted
     }
 }
 

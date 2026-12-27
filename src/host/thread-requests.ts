@@ -193,7 +193,7 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
       : null;
     if (start && "error" in start) return failed(start.error);
     if (start?.elsewhere) {
-      if (start.lead) return ok(await proposeElsewhere(host, caller!, start.lead, start.elsewhere, named as NewThreadSend));
+      if (start.lead) return ok(await startUnderLead(host, caller!, start.elsewhere, named as NewThreadSend));
       return ok(await commandElsewhere(host, start.elsewhere, start.command, caller, request.noProject));
     }
     if (target?.computer) return ok(await commandElsewhere(host, target.computer, named, caller));
@@ -305,11 +305,7 @@ async function commandElsewhere(host: ThreadRequestHost, computer: PairedCompute
     if (found && "error" in found) throw new Error(command.project === undefined ? `${found.error} Pass noProject to start it there without one.` : found.error);
     const result = await host.execute({ ...command, computerId: computer.id, ...(found ? { project: found.project.id } : {}), ...(sender ? { sender } : {}) }).completed;
     if (!result.ok) throw new Error(result.message);
-    const taskId = result.taskId;
-    if (taskId === undefined) throw new Error(`${computer.name} did not say which thread it started.`);
-    const arrived = await waitFor(host, (state) => !remoteSummary(state, computer.id, taskId), ARRIVAL_MS);
-    const thread = remoteSummary(arrived.state, computer.id, taskId);
-    return thread ? { thread } : { thread: null, notice: `Started thread ${taskId} on ${computer.name}.` };
+    return startedThere(host, computer, result.taskId);
   }
   /** A move or a role says which thread asked where that computer can hear it, so it holds them to the rules a thread keeps there too. */
   const signed = command.type === "task.send" && sender ? { ...command, sender }
@@ -347,21 +343,19 @@ function endsAt(root: string, named: string): boolean {
   return named.startsWith("~/") ? normalizeProjectRoot(root).endsWith(normalizeProjectRoot(named.slice(1))) : sameRoot(root, named);
 }
 
-/**
- * A thread a coordinator, or one of the threads under it, asks to start on a paired computer. Nothing
- * starts there until the user allows it: the request is checked as its start would be, placed in the
- * project there it would start in, and waits beside the coordinator's suggestions for the user.
- */
-async function proposeElsewhere(host: ThreadRequestHost, caller: Thread, lead: Thread, computer: PairedComputer, command: NewThreadSend): Promise<ThreadCommandResult> {
-  const { type: _type, text, taskId: _new, attachments: _attachments, steer: _steer, ...asked } = command;
-  const prompt = text ?? "";
-  const made = threadProposal(host.state(), caller, { ...asked, prompt }, Date.now(), computer);
-  if ("error" in made) throw new Error(made.error);
-  const kept = await fileProposals(host, lead.id, [made.proposal]);
-  if (!kept.has(made.proposal.id)) throw new Error(PROPOSALS_FULL);
-  const folder = computer.state?.projects.find((project) => project.id === made.proposal.place.project)?.root ?? "its project";
-  const news = caller.id === lead.id ? "You hear once it starts and when it ends a turn." : "Your coordinator hears once it starts.";
-  return { thread: null, notice: `Waiting for the user to allow it on ${computer.name} in ${folder}. ${news}` };
+/** A thread a coordinator, or one of the threads under it, starts on a paired computer, where it works under that coordinator. */
+async function startUnderLead(host: ThreadRequestHost, caller: Thread, computer: PairedComputer, command: NewThreadSend): Promise<ThreadCommandResult> {
+  const result = await host.execute({ type: "coordination.start-elsewhere", taskId: caller.id, startId: crypto.randomUUID(), computer: computer.id, command }).completed;
+  if (!result.ok) throw new Error(result.message);
+  return startedThere(host, computer, result.taskId);
+}
+
+/** A thread just started on a paired computer, as that computer's published state shows it once it does. */
+async function startedThere(host: ThreadRequestHost, computer: PairedComputer, taskId: string | undefined): Promise<ThreadCommandResult> {
+  if (taskId === undefined) throw new Error(`${computer.name} did not say which thread it started.`);
+  const arrived = await waitFor(host, (state) => !remoteSummary(state, computer.id, taskId), ARRIVAL_MS);
+  const thread = remoteSummary(arrived.state, computer.id, taskId);
+  return thread ? { thread } : { thread: null, notice: `Started thread ${taskId} on ${computer.name}.` };
 }
 
 /** What the tools say when the caller is not a scheduled run at all. Nothing is written for one. */

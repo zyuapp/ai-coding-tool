@@ -1,12 +1,13 @@
 /** Who works under a coordinator and where each stands as its roster, what Stop all reaches, and how the sidebar groups them. */
 import type { PendingRun, WorkspaceState } from "./workspace-state.js";
 import type { PairedComputer } from "./state/computers.js";
+import type { ElsewhereStart } from "./state/runs.js";
 import { doingWork, threadActivity, unstoppedSessionWork, type ThreadActivity } from "./thread-activity.js";
 import type { StandingActivity } from "./coordinated-thread-status.js";
 import { activitySections, type ActivitySections } from "./thread-order.js";
 import { caughtStartComputer } from "./outstanding-stops.js";
 import { remotelyLedThreads } from "./state/threads.js";
-import { coordinatorOf, coordinatedThreadIds, coordinatedThreads, hearableNotes, isCoordinator, isWaitingOnUser, leadIdOf, remoteLeadOf, waitingOnUser, withCoordinated, type CoordinationNote, type CoordinationRole, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
+import { coordinatorOf, coordinatedThreadIds, coordinatedThreads, hearableNotes, isCoordinator, isWaitingOnUser, leadIdOf, remoteLeadOf, waitingOnUser, withCoordinated, type CoordinationNote, type CoordinationRole, type WaitingOnUser } from "../domain/coordination.js";
 import { isHome } from "../domain/home.js";
 import type { Thread } from "../domain/thread.js";
 import { newestUnreadFinding, wantsAttention } from "../domain/attention.js";
@@ -170,8 +171,8 @@ type CoordinatorWork = {
   sessionWork: readonly SessionWork[];
   /** Each thread under it on a paired computer with a run, a usage limit to wait out, or session work going there. */
   elsewhere: readonly RemoteWork[];
-  /** Each thread the user allowed on a paired computer whose start is still on its way there, and not yet caught by a stop. */
-  landing: readonly ThreadProposal[];
+  /** Each start on its way to a paired computer, not yet caught by a stop. */
+  landing: readonly ElsewhereStart[];
 };
 
 /**
@@ -179,7 +180,7 @@ type CoordinatorWork = {
  * A message on its way to a thread that exists already, as the user's or a decision's answer, is left
  * to arrive: only a run that has started is stopped.
  */
-export function coordinatorWork(state: Pick<WorkspaceState, "threads" | "computers" | "pendingRuns" | "startingProposals" | "workflows" | "subagents">, lead: Thread): CoordinatorWork {
+export function coordinatorWork(state: Pick<WorkspaceState, "threads" | "computers" | "pendingRuns" | "elsewhereStarts" | "workflows" | "subagents">, lead: Thread): CoordinatorWork {
   const coordinated = coordinationMembers(state, lead.id);
   const threads = [lead, ...coordinated.flatMap((member) => member.computer ? [] : [member.thread])];
   const ids = new Set(threads.map((thread) => thread.id));
@@ -199,7 +200,7 @@ export function coordinatorWork(state: Pick<WorkspaceState, "threads" | "compute
       .filter((processId) => supportsComputerCommand(computer.capabilities, { type: "run.stop-process", taskId: thread.id, processId }));
     return run || thread.limitPause || processIds.length ? [{ thread, computer, ...(run ? { runId: run.runId } : {}), processIds }] : [];
   });
-  const landing = (lead.proposals ?? []).filter((proposal) => proposal.place.computer && state.startingProposals.includes(proposal.id) && caughtStartComputer(lead, proposal.id) === undefined);
+  const landing = state.elsewhereStarts.filter((start) => start.leadId === lead.id && caughtStartComputer(lead, start.id) === undefined);
   return { threads, starts, sessionWork, elsewhere, landing };
 }
 
@@ -207,7 +208,7 @@ export function coordinatorWork(state: Pick<WorkspaceState, "threads" | "compute
  * Each live coordinator with a run going, a wait on a usage limit, a workflow or subagent working, or
  * a run or a start on its way under it.
  */
-export function stoppableCoordinators(state: Pick<WorkspaceState, "threads" | "computers" | "pendingRuns" | "activeRuns" | "startingProposals" | "workflows" | "subagents">): Set<string> {
+export function stoppableCoordinators(state: Pick<WorkspaceState, "threads" | "computers" | "pendingRuns" | "activeRuns" | "elsewhereStarts" | "workflows" | "subagents">): Set<string> {
   const stoppable = new Set<string>();
   for (const lead of state.threads) {
     if (!isCoordinator(lead)) continue;
@@ -228,24 +229,18 @@ function counted(count: number, one: string, many: string): string | null {
   return count === 1 ? one : count ? `${count} ${many}` : null;
 }
 
-/**
- * What a row says waits on the user, or null when nothing does, worded as its Needs-you card asks:
- * a request names the computer it would run on, as the card's "Run on Studio?" does.
- */
+/** What a row says waits on the user, or null when nothing does. */
 export function waitingLine(waiting: WaitingOnUser, owedBy = "you"): string | null {
-  const { decisions, suggestions, requests, blocked, failed } = waiting;
-  const computers = new Set(requests);
-  const where = computers.size === 1 ? `on ${requests[0]}` : "on other computers";
+  const { decisions, suggestions, blocked, failed } = waiting;
   const parts = [
     counted(decisions, "a decision", "decisions"),
-    counted(requests.length, `a request to run a thread ${where}`, `requests to run threads ${where}`),
     counted(suggestions, "a suggested thread", "suggested threads"),
     counted(blocked, "a blocked thread", "blocked threads"),
     counted(failed, "a failed thread", "failed threads"),
   ].filter((part) => part !== null);
   if (!parts.length) return null;
   const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]!;
-  return `${said[0]!.toUpperCase()}${said.slice(1)} ${decisions + suggestions + requests.length + blocked + failed === 1 ? "is" : "are"} waiting on ${owedBy}`;
+  return `${said[0]!.toUpperCase()}${said.slice(1)} ${decisions + suggestions + blocked + failed === 1 ? "is" : "are"} waiting on ${owedBy}`;
 }
 
 /**

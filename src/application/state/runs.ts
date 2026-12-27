@@ -93,14 +93,17 @@ export type RunFeedsState = {
   goals: Record<string, ActiveGoal>;
 };
 
+/** A thread on its way to start on a paired computer under a coordinator here, by the id that computer knows the start by. */
+export type ElsewhereStart = { id: string; leadId: string; computerId: string };
+
 /** Runs on their way, the messages waiting for them, and what each live one reports. */
 export type RunsState = RunFeedsState & {
   /**
-   * Runs resolving their checkout, the coordinators' suggestions they start, and the runs and threads'
-   * session work a Stop all caught, whose ending their coordinator hears without being woken.
-   * Session-only, so a restart leaves none starting.
+   * Runs resolving their checkout, the coordinators' suggestions they start, the starts under them on
+   * their way to paired computers, and the runs and threads' session work a Stop all caught, whose
+   * ending their coordinator hears without being woken. Session-only, so a restart leaves none starting.
    */
-  pendingRuns: Record<string, PendingRun>; startingProposals: string[]; quietStops: string[]; quietSessions: QuietSession[];
+  pendingRuns: Record<string, PendingRun>; startingProposals: string[]; elsewhereStarts: ElsewhereStart[]; quietStops: string[]; quietSessions: QuietSession[];
   queuedMessages: Record<string, QueuedMessage[]>;
   /** Latest run per thread, so a reply from a superseded run can be dropped. */
   lastRunIds: Record<string, string>;
@@ -116,7 +119,7 @@ export function initialRunsState(): RunsState {
     workflows: {},
     subagents: {},
     goals: {},
-    pendingRuns: {}, startingProposals: [], quietStops: [], quietSessions: [],
+    pendingRuns: {}, startingProposals: [], elsewhereStarts: [], quietStops: [], quietSessions: [],
     queuedMessages: {},
     lastRunIds: {},
   };
