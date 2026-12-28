@@ -33,10 +33,8 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
   const { coordination, worktreesById, actions } = workspace;
   const home = isHome(workspace.currentThread);
   const computerName = workspace.activeComputer?.name ?? (workspace.computerName || "This computer");
-  /** One of Home's own is a thread like any other, asking on its own page; one elsewhere is answered from Home, which its bar opens. */
-  const homes = isHome(coordination.lead ?? undefined) || (coordination.remoteLead !== null && coordination.remoteLead.threadId === workspace.home?.id && !coordination.asking);
-  /** A coordinator follows its threads in its Overview; a thread opened on its own says whom it works under. */
-  const bar = !coordination.coordinator && !homes && (coordination.lead !== null || coordination.remoteLead !== null || coordination.brief !== null);
+  /** A thread under a coordinator is answered from there, which its bar opens; one of Home's own asks on its own page. */
+  const asking = isHome(coordination.lead ?? undefined) ? null : coordination.asking;
   /** Rebuilt only when one of its threads' views moves, which each card holds still against on its own. */
   const threadCards = useMemo((): ThreadCardsView | null => !coordination.coordinator ? null : {
     cards: new Map(coordination.members.map((view) => [view.thread.id, view])),
@@ -45,15 +43,15 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
     ...(home ? { listedOn: computerName } : {}),
   }, [coordination.coordinator, coordination.members, worktreesById, actions, home, computerName]);
   return (
-    <div className={`work-area ${bar ? (coordination.lead || coordination.remoteLead ? "coordination-bar-on" : "coordination-brief-on") : ""}`}>
+    <div className={`work-area ${asking ? "coordination-bar-on" : ""}`}>
       {isCoordinator(workspace.currentThread) && !home && <CoordinatorReads
         asking={workspace.memberPullRequests.asking}
         settled={workspace.memberPullRequests.settled}
         read={workspace.actions.readMemberPullRequests}
       />}
       {mine && findBar}
-      {bar && <div className="coordination-head">
-        <CoordinationBar lead={coordination.lead} remoteLead={coordination.remoteLead} brief={coordination.brief} asking={coordination.asking} onSelect={workspace.actions.selectThread} />
+      {asking && <div className="coordination-head">
+        <CoordinationBar lead={coordination.lead} remoteLead={coordination.remoteLead} asking={asking} onSelect={workspace.actions.selectThread} />
       </div>}
       <div className="conversation" ref={transcriptRef}>
         <ConversationTimeline

@@ -12,7 +12,6 @@
 .coordination-head > * { pointer-events: auto; }
 .workspace.summary-open .coordination-head { padding-right: calc(var(--page-inset) + 282px); }
 .work-area.coordination-bar-on .conversation { padding-top: calc(var(--chrome-head) + 70px); }
-.work-area.coordination-brief-on .conversation { padding-top: calc(var(--chrome-head) + 52px); }
 
 .coordination-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line-bright); }
 .coordination-dot.done { background: var(--success); }
@@ -26,14 +25,17 @@
 
 .coordination-bar {
   --glass-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
   max-width: 860px;
   margin: 0 auto;
+  padding: 0 8px 0 12px;
   font-size: var(--text-menu);
 }
-.coordination-bar-line { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px 0 12px; }
 .coordination-bar-lead { color: var(--muted); }
 .coordination-bar-asking { margin-left: auto; color: var(--accent); }
-.coordination-bar-line + .coordination-brief { border-top: 1px solid var(--line-soft); }
 .coordination-brief summary { padding: 7px 12px; color: var(--ink-dim); font-weight: 550; cursor: pointer; }
 .coordination-brief summary::marker { color: var(--quiet-strong); }
 .coordination-brief summary:hover { background: var(--wash); color: var(--ink-soft); }

@@ -689,26 +689,20 @@ function ThreadMarks({ thread, host, worktree }: { thread: Thread; host: ThreadH
 }
 
 /**
- * A thread's place under its coordinator: who it works for, on which computer when that is another,
- * what it was asked, and whether the user owes it an answer. A coordinator elsewhere is reached only
- * when a paired computer here holds it.
+ * What a thread under a coordinator has waiting on the user, and the way to the coordinator that takes
+ * the answer. A coordinator elsewhere is reached only when a paired computer here holds it.
  */
-export function CoordinationBar({ lead, remoteLead, brief, asking, onSelect }: Pick<CoordinationView, "lead" | "remoteLead" | "brief" | "asking"> & { onSelect: (threadId: string) => void }) {
+export function CoordinationBar({ lead, remoteLead, asking, onSelect }: Pick<CoordinationView, "lead" | "remoteLead"> & { asking: string; onSelect: (threadId: string) => void }) {
   const leadId = lead?.id ?? remoteLead?.threadId ?? null;
   const title = lead?.title ?? remoteLead?.title;
   return (
-    <div className="glass-float coordination-bar" data-tone={asking ? "accent" : undefined}>
-      {title !== undefined && <div className="coordination-bar-line">
-        <span className="coordination-bar-lead">
-          Works under {leadId ? <Chip as="button" variant="link" type="button" onClick={() => onSelect(leadId)}>{title}</Chip> : <strong>{title}</strong>}
-          {remoteLead && ` on ${remoteLead.computer}`}
-        </span>
-        {asking && <>
-          <span className="coordination-bar-asking">{asking}</span>
-          {leadId && <Button variant="inverse" className="coordination-bar-answer" onClick={() => onSelect(leadId)}>Answer</Button>}
-        </>}
-      </div>}
-      {brief && <BriefDetails brief={brief} />}
+    <div className="glass-float coordination-bar" data-tone="accent">
+      <span className="coordination-bar-lead">
+        Works under {leadId ? <Chip as="button" variant="link" type="button" onClick={() => onSelect(leadId)}>{title}</Chip> : <strong>{title}</strong>}
+        {remoteLead && ` on ${remoteLead.computer}`}
+      </span>
+      <span className="coordination-bar-asking">{asking}</span>
+      {leadId && <Button variant="inverse" className="coordination-bar-answer" onClick={() => onSelect(leadId)}>Answer</Button>}
     </div>
   );
 }
