@@ -1,8 +1,8 @@
-import { LuChevronLeft as ChevronLeft, LuChevronRight as ChevronRight, LuClipboardList as ClipboardList, LuFocus as Focus, LuFolderOpen as FolderOpen, LuPanelLeft as PanelLeft, LuPanelRight as PanelRight, LuPencil as Pencil } from "react-icons/lu";
+import { LuChevronLeft as ChevronLeft, LuChevronRight as ChevronRight, LuClipboardList as ClipboardList, LuEraser as Eraser, LuFocus as Focus, LuFolderOpen as FolderOpen, LuPanelLeft as PanelLeft, LuPanelRight as PanelRight, LuPencil as Pencil } from "react-icons/lu";
 import type { InstalledApp } from "../../contracts/ipc";
 import type { Thread } from "../../domain/thread";
 import { isHome } from "../../domain/home";
-import { CommandButton } from "./CommandControl";
+import { CommandButton, CommandIconButton } from "./CommandControl";
 import type { DockLauncher } from "./dock-registry";
 import { HostMark } from "./HostMark";
 import { OpenInMenu } from "./OpenInMenu";
@@ -132,6 +132,8 @@ function NamedHeading({ currentThread, folder, folderLabel, host, openMenu, onSe
 
 export function WorkspaceHeader({ currentThread, folder, folderLabel, host, sidebarOpen, canGoBack, canGoForward, onGoBack, onGoForward, sessionPanelOpen, rightDockOpen, dockKeys, zen, workingSubagents, openMenu, canOpenFolder, apps, onListApps, onSetOpenMenu, onOpenInApp, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll, onToggleSidebar, onToggleSessionPanel, onToggleRightDock, onChooseFolder }: WorkspaceHeaderProps) {
   const working = workingSubagents > 0 ? `${workingSubagents} ${workingSubagents === 1 ? "agent" : "agents"} working` : "";
+  /** What it starts over is this computer's Home, so another's offers nothing here. */
+  const startsFresh = isHome(currentThread) && !host && currentThread!.messages.length > 0;
   const openIn = { blocked: canOpenFolder ? null : "Worktree is still being created", apps, onListApps, onOpenInApp };
   return (
     <header className={`topbar ${sidebarOpen ? "" : "traffic-inset"}`.trimEnd()}>
@@ -171,12 +173,13 @@ export function WorkspaceHeader({ currentThread, folder, folderLabel, host, side
           {!folder && !isHome(currentThread) && <Button variant="soft" className="heading-choose-folder" data-tip="Choose a project folder" aria-label="Choose a project folder" icon={<FolderOpen size={14} aria-hidden="true" />} onClick={onChooseFolder}><span>Choose a project folder</span></Button>}
         </div>
       </div>
-      {/** What it starts over is this computer's Home, so another's offers nothing here. */}
-      {isHome(currentThread) && !host && currentThread!.messages.length > 0 && <div className="home-actions">
-        {currentThread!.home?.setAside && <CommandButton variant="soft" pill command={{ type: "home.undo" }}>Undo</CommandButton>}
-        <CommandButton variant="secondary" pill command={{ type: "home.start-fresh" }}>Start fresh</CommandButton>
-      </div>}
+      {startsFresh && currentThread!.home?.setAside && <CommandButton variant="soft" pill command={{ type: "home.undo" }}>Undo</CommandButton>}
       <div className="toolbar-group glass-pane">
+        {startsFresh && (
+          <CommandIconButton label="Start fresh" command={{ type: "home.start-fresh" }}>
+            <Eraser size={18} aria-hidden="true" />
+          </CommandIconButton>
+        )}
         {folder && <OpenInMenu {...openIn} openMenu={openMenu} onSetOpenMenu={onSetOpenMenu} />}
         {folder && zen.available && (
           <IconButton className="zen-toggle" label="Enter zen mode" tip={zen.tip} onClick={zen.onEnter}>

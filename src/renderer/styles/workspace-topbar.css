@@ -93,7 +93,6 @@
 /** The title over where it lives, set straight on the page between the capsules. */
 .task-heading { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 4px; }
 .task-heading > div { min-width: 0; }
-.home-actions { flex: none; display: flex; gap: 6px; -webkit-app-region: no-drag; }
 .thread-heading-line { min-width: 0; display: flex; align-items: center; gap: 2px; }
 .thread-heading-menu { flex: none; -webkit-app-region: no-drag; }
 .thread-heading-menu > .menu-trigger {
