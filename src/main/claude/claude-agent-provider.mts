@@ -6,6 +6,7 @@ import { engineBinaryPath } from "../agent/engine-binary.mjs";
 import { continuationOf, type AgentProvider, type ProviderResult, type ProviderRunInput } from "../agent/agent-provider.mjs";
 import { withheldTools } from "../agent/channel-tools.mjs";
 import { claudeBinary } from "./claude-binary.mjs";
+import { CLAUDE_ENTRYPOINT } from "./claude-entrypoint.mjs";
 import { claudeMcpServer } from "./claude-mcp-host.mjs";
 import { claudePermissionMode, ClaudeSession } from "./claude-session.mjs";
 import { grantsTool } from "../agent/approval-grant.mjs";
@@ -18,7 +19,6 @@ import { APP_PLUGIN_NAME, appPluginRoot, unqualifiedSkillName } from "../app-plu
 import type { AvailableCommand } from "../../contracts/ipc.js";
 
 type QueryFactory = typeof query;
-const CLAUDE_ENTRYPOINT = "aicodingtool";
 const CLAUDE_DIALECT: BriefDialect = {
   nativeWork: "Claude background tasks, sessions, or agents; native TaskOutput, Agent, and SendMessage cannot access them",
   nativeWorktree: "the Agent tool's worktree isolation",

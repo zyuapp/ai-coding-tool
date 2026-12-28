@@ -94,6 +94,15 @@ export const projectEffects = {
     }
   },
 
+  "locate-project": async ({ projectId }, { dispatch, desktop }) => {
+    try {
+      const workspace = await desktop.openFolder();
+      if (workspace) await dispatch({ type: "project.registered", projectId, workspace });
+    } catch (error) {
+      await dispatch({ type: "action.failed", message: errorMessage(error) });
+    }
+  },
+
   "create-worktree": async (effect, { dispatch, desktop }) => {
     try {
       const worktree = await desktop.createWorktree({ projectRoot: effect.projectRoot, carryChanges: !effect.move });

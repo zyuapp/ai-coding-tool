@@ -10,6 +10,8 @@ export type Project = {
   sortIndex?: number;
   /** Opened only to start a thread, so the sidebar leaves it out until a thread is started there. */
   unlisted?: true;
+  /** Its folder is moved or deleted, so nothing runs there until the user says where it is. */
+  missing?: true;
 };
 
 /** Where a moved thread lands: a slot in a project's threads, or among those with no project. */
@@ -60,7 +62,7 @@ export function findProject(projects: Project[], reference: string): { project: 
 }
 
 export function isProject(value: unknown): value is Project {
-  return isRecord(value) && nonEmptyString(value.id) && nonEmptyString(value.root) && (value.name === undefined || nonEmptyString(value.name)) && (value.workspaceId === undefined || nonEmptyString(value.workspaceId)) && (value.sortIndex === undefined || finiteNumber(value.sortIndex)) && (value.unlisted === undefined || value.unlisted === true);
+  return isRecord(value) && nonEmptyString(value.id) && nonEmptyString(value.root) && (value.name === undefined || nonEmptyString(value.name)) && (value.workspaceId === undefined || nonEmptyString(value.workspaceId)) && (value.sortIndex === undefined || finiteNumber(value.sortIndex)) && (value.unlisted === undefined || value.unlisted === true) && (value.missing === undefined || value.missing === true);
 }
 
 /** Whether two paths name the same folder, whatever trailing separators they were written with. */

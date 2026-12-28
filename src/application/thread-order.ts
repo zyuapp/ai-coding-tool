@@ -81,6 +81,13 @@ export function backfillSortIndex(threads: Thread[]): Thread[] {
   return threads.map((thread) => thread.sortIndex === undefined ? { ...thread, sortIndex: positions.get(thread.id)! } : thread);
 }
 
+/** The place of the last thread in the list. */
+export function lastSortIndex(threads: readonly Thread[]): number {
+  let highest = 0;
+  for (const thread of threads) highest = Math.max(highest, thread.sortIndex ?? 0);
+  return highest;
+}
+
 export function nextSortIndex(threads: Thread[]): number {
   let lowest = 0;
   for (const thread of threads) lowest = Math.min(lowest, thread.sortIndex ?? 0);

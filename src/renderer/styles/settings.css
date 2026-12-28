@@ -291,6 +291,8 @@
 .setting-row > :nth-child(2), .setting-row.plain > :first-child { min-width: 0; }
 .setting-row.plain { grid-template-columns: minmax(0, 1fr) minmax(150px, auto); }
 .setting-origin { overflow-wrap: anywhere; }
+/** A row that takes the keyboard from the button it just lost has nothing in it to work. */
+.session-import-row:focus { outline: none; }
 .setting-glyph { width: 20px; height: 20px; display: grid; place-items: center; color: var(--muted); }
 .setting-row > label.setting-row-text { cursor: pointer; }
 .setting-row strong { color: var(--ink-dim); font-size: var(--text-control); font-weight: 570; }

@@ -6,6 +6,7 @@ import { MAX_REMEMBERED_TOASTS } from "../domain/toast.js";
 import { MAX_DISMISSED_WARNINGS } from "../domain/plan-usage.js";
 import { MAX_RECENT_PROJECTS } from "../domain/project.js";
 import { MAX_DISCARDED_LEADS } from "./state/computers.js";
+import { MAX_IMPORTED_SESSIONS } from "./state/session-import.js";
 import type { ViewPreferences } from "../contracts/preferences.js";
 import { shortcutAction, shortcutOverrides, shortcutProblem, type ShortcutOverrides } from "../domain/shortcuts.js";
 import { OPEN_SUBAGENT_GROUPS, SUBAGENT_GROUPS, type SubagentGroups } from "../domain/run.js";
@@ -97,6 +98,7 @@ export function readViewPreferences(storage: KeyValueStorage): Partial<ViewPrefe
     const dismissedToasts = Array.isArray(value.dismissedToasts) ? value.dismissedToasts.filter((key): key is string => typeof key === "string" && key.length > 0 && key.length <= 256).slice(-MAX_REMEMBERED_TOASTS) : undefined;
     const dismissedUsageWarnings = Array.isArray(value.dismissedUsageWarnings) ? value.dismissedUsageWarnings.filter((key): key is string => typeof key === "string" && key.length > 0 && key.length <= 256).slice(-MAX_DISMISSED_WARNINGS) : undefined;
     const discardedLeads = Array.isArray(value.discardedLeads) ? value.discardedLeads.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256).slice(-MAX_DISCARDED_LEADS) : undefined;
+    const importedSessions = Array.isArray(value.importedSessions) ? value.importedSessions.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256).slice(-MAX_IMPORTED_SESSIONS) : undefined;
     const recentProjects = Array.isArray(value.recentProjects) ? [...new Set(value.recentProjects.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256))].slice(0, MAX_RECENT_PROJECTS) : undefined;
     /** Builds that narrowed to one project saved it alone. */
     const narrowed: unknown[] = Array.isArray(value.activityProjects) ? value.activityProjects : [value.activityProject];
@@ -138,6 +140,7 @@ export function readViewPreferences(storage: KeyValueStorage): Partial<ViewPrefe
       ...(dismissedUsageWarnings?.length ? { dismissedUsageWarnings } : {}),
       ...(discardedLeads?.length ? { discardedLeads } : {}),
       ...(recentProjects?.length ? { recentProjects } : {}),
+      ...(importedSessions?.length ? { importedSessions } : {}),
     };
   } catch {
     return {};
@@ -193,6 +196,7 @@ export function viewPreferences(state: WorkspaceState): ViewPreferences {
     ...(state.planUsage.dismissed.length ? { dismissedUsageWarnings: state.planUsage.dismissed } : {}),
     ...(state.computers.discardedLeads.length ? { discardedLeads: state.computers.discardedLeads } : {}),
     ...(state.recentProjects.length ? { recentProjects: state.recentProjects } : {}),
+    ...(state.importedSessions.length ? { importedSessions: state.importedSessions } : {}),
   };
 }
 
@@ -225,5 +229,6 @@ export function viewPreferenceState(preferences: ViewPreferences) {
     browserOrigins: preferences.browserOrigins ?? [],
     dismissedToasts: preferences.dismissedToasts ?? [],
     recentProjects: preferences.recentProjects ?? [],
+    importedSessions: preferences.importedSessions ?? [],
   };
 }

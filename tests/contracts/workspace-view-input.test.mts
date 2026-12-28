@@ -5,6 +5,7 @@ import { externalAppCommands } from "../../src/contracts/app-commands.ts";
 import { annotationCommands, fileCommands, imageCommands, imageViewCommands, pasteCommands } from "../../src/contracts/attachment-commands.ts";
 import { automationCommands } from "../../src/contracts/automation-commands.ts";
 import { browserCommands, browserImportCommands } from "../../src/contracts/browser-commands.ts";
+import { sessionImportCommands } from "../../src/contracts/session-import-commands.ts";
 import { cliCommands } from "../../src/contracts/cli-commands.ts";
 import { computerCommands } from "../../src/contracts/computer-commands.ts";
 import { computerUseCommands } from "../../src/contracts/computer-use-commands.ts";
@@ -131,7 +132,7 @@ test("image and commit actions validate their targets at the view boundary", () 
 });
 
 test("every command is declared by exactly one feature", () => {
-  const tables = [externalAppCommands, annotationCommands, fileCommands, imageCommands, imageViewCommands, pasteCommands, automationCommands, browserCommands, browserImportCommands, cliCommands, computerCommands, computerUseCommands, dictationCommands, diffCommands, engineCommands, projectCommands, pullRequestCommands, remoteCommands, reviewCommands, runControlCommands, simulatorCommands, homeCommands, sideChatCommands, taskCommands, terminalCommands, usageCommands, viewCommands, worktreeCommands];
+  const tables = [externalAppCommands, annotationCommands, fileCommands, imageCommands, imageViewCommands, pasteCommands, automationCommands, browserCommands, browserImportCommands, sessionImportCommands, cliCommands, computerCommands, computerUseCommands, dictationCommands, diffCommands, engineCommands, projectCommands, pullRequestCommands, remoteCommands, reviewCommands, runControlCommands, simulatorCommands, homeCommands, sideChatCommands, taskCommands, terminalCommands, usageCommands, viewCommands, worktreeCommands];
   const declared = tables.flatMap((table) => Object.keys(table));
   assert.equal(new Set(declared).size, declared.length);
   assert.deepEqual(new Set(declared), new Set(workspaceCommandDefinitions().map(({ type }) => type)));

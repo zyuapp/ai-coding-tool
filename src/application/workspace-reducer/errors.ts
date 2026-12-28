@@ -7,6 +7,7 @@ import type { WorktreeDestination } from "../../domain/worktree.js";
 const REOPEN_PROJECT_ERROR = "Reopen this project folder before running a task.";
 const SAME_PROJECT_ERROR = "Choose the same project folder to continue this task.";
 export const MISSING_PROJECT_ERROR = "This task's project is unavailable. Reopen the project folder before running it.";
+export const MISSING_FOLDER_ERROR = "This project’s folder was moved or deleted.";
 export const RUNNING_PROJECT_ERROR = "Stop the running tasks before removing this project.";
 export const PROJECT_WORKTREES_ERROR = "Delete this project's worktrees before removing the project.";
 const BUSY_AUTOMATION_ERROR = "This task is already running. The automation will run on its next tick.";

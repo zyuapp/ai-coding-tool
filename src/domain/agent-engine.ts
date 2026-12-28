@@ -116,6 +116,8 @@ export type EngineCapabilities = {
    * expires is billed in full. A large idle thread is compacted shortly before then. Null for none.
    */
   idleCompactionCacheMs: number | null;
+  /** What the engine's own command is called, when the conversations held in it can be brought in as threads. */
+  savedSessions: string | null;
 };
 
 /**
@@ -142,20 +144,20 @@ const ENGINES: Record<AgentEngine, EngineSpec> = {
     label: "Claude",
     models: { kind: "built-in", list: CLAUDE_MODELS, default: DEFAULT_MODEL },
     defaultEffort: "high",
-    capabilities: { fastMode: false, workflows: true, subagents: true, subagentMetadata: true, review: false, chromeBrowser: true, policies: EXECUTION_POLICIES, unattendedPolicy: "autonomous", idleCompactionCacheMs: 60 * 60_000 },
+    capabilities: { fastMode: false, workflows: true, subagents: true, subagentMetadata: true, review: false, chromeBrowser: true, policies: EXECUTION_POLICIES, unattendedPolicy: "autonomous", idleCompactionCacheMs: 60 * 60_000, savedSessions: "Claude Code" },
   },
   codex: {
     label: "Codex",
     models: { kind: "built-in", list: CODEX_MODELS, default: "gpt-6.2-sol" },
     defaultEffort: "high",
-    capabilities: { fastMode: true, workflows: false, subagents: true, subagentMetadata: true, review: true, chromeBrowser: false, policies: EXECUTION_POLICIES, unattendedPolicy: "autonomous", idleCompactionCacheMs: null },
+    capabilities: { fastMode: true, workflows: false, subagents: true, subagentMetadata: true, review: true, chromeBrowser: false, policies: EXECUTION_POLICIES, unattendedPolicy: "autonomous", idleCompactionCacheMs: null, savedSessions: null },
   },
   opencode: {
     label: "OpenCode",
     models: { kind: "discovered" },
     defaultEffort: "high",
     /** Auto stands on a reviewer that judges each call, which OpenCode has none of. */
-    capabilities: { fastMode: false, workflows: false, subagents: false, subagentMetadata: false, review: false, chromeBrowser: false, policies: ["confirm", "plan", "allow-edits", "bypass"], unattendedPolicy: "bypass", idleCompactionCacheMs: null },
+    capabilities: { fastMode: false, workflows: false, subagents: false, subagentMetadata: false, review: false, chromeBrowser: false, policies: ["confirm", "plan", "allow-edits", "bypass"], unattendedPolicy: "bypass", idleCompactionCacheMs: null, savedSessions: null },
   },
 };
 
@@ -474,7 +476,7 @@ function engineSpec(engine: EngineId): EngineSpec | undefined {
   return isAgentEngine(engine) ? ENGINES[engine] : undefined;
 }
 
-const NO_CAPABILITIES: EngineCapabilities = { fastMode: false, workflows: false, subagents: false, subagentMetadata: false, review: false, chromeBrowser: false, policies: [], unattendedPolicy: "confirm", idleCompactionCacheMs: null };
+const NO_CAPABILITIES: EngineCapabilities = { fastMode: false, workflows: false, subagents: false, subagentMetadata: false, review: false, chromeBrowser: false, policies: [], unattendedPolicy: "confirm", idleCompactionCacheMs: null, savedSessions: null };
 
 export function modelsFor(catalog: ModelCatalog, engine: EngineId): readonly ModelSpec[] {
   return isAgentEngine(engine) ? catalog.models[engine] : [];

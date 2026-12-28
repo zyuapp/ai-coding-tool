@@ -9,6 +9,7 @@ import { externalAppCommands } from "./app-commands.js";
 import { annotationCommands, fileCommands, imageCommands, imageViewCommands, pasteCommands } from "./attachment-commands.js";
 import { automationCommands } from "./automation-commands.js";
 import { browserCommands, browserImportCommands } from "./browser-commands.js";
+import { sessionImportCommands } from "./session-import-commands.js";
 import { cliCommands } from "./cli-commands.js";
 import { computerCommands } from "./computer-commands.js";
 import { computerUseCommands } from "./computer-use-commands.js";
@@ -121,6 +122,7 @@ const commands = {
   ...automationCommands,
   ...browserCommands,
   ...browserImportCommands,
+  ...sessionImportCommands,
   ...simulatorCommands,
   ...dictationCommands,
   ...diffCommands,

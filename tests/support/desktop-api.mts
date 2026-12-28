@@ -160,6 +160,8 @@ const engineStub: Stub<EnginePort> = {
   planUsage: async () => ({ status: "not-applicable" }),
   suggestTaskTitle: async () => null,
   loadSubagentMetadata: async () => ({}),
+  savedSessions: async () => [],
+  savedConversation: async () => [],
 };
 
 const runStub = (recorded: Recorded): Stub<RunPort> => ({

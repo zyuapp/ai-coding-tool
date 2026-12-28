@@ -1,6 +1,7 @@
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { FolderToAdd } from "../contracts/project-port.js";
+import type { SavedSessionFolder } from "../domain/saved-session.js";
 import { fromHome } from "./home-path.js";
 import { parseRepository } from "../domain/repository.js";
 import { projectRootsAreOwn } from "./task-database.mjs";
@@ -32,4 +33,19 @@ export async function projectFolder(root: unknown, worktreesRoots: string[], add
   if (!stats) throw new Error(`There is no folder at ${expanded}.`);
   if (!stats.isDirectory()) throw new Error(`${expanded} is a file, not a folder.`);
   return expanded;
+}
+
+const isFolder = (root: string) => stat(root).then((stats) => stats.isDirectory(), () => false);
+
+/**
+ * The project a session held in `cwd` belongs to. A checkout Claude Code cut under its repository and
+ * has since cleaned up leaves the repository; one this app made leaves none.
+ */
+export async function sessionFolder(cwd: string, worktreesRoots: string[]): Promise<SavedSessionFolder | undefined> {
+  const root = path.normalize(cwd);
+  if (!path.isAbsolute(root) || !projectRootsAreOwn([{ root }], worktreesRoots)) return undefined;
+  if (await isFolder(root)) return { root };
+  const repository = root.match(/^(.+)[\\/]\.claude[\\/]worktrees[\\/]/)?.[1];
+  if (repository === undefined) return { root, missing: true };
+  return await isFolder(repository) ? { root: repository } : { root: repository, missing: true };
 }

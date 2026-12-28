@@ -59,6 +59,7 @@ export const SETTINGS_CONTROLS = [
   { id: "general.licenses", section: "general", label: "Open source licenses", keywords: "legal notices third party copyright" },
   { id: "usage.plan-limits", section: "usage", label: "Plan limits", keywords: "quota tokens spend session weekly reset" },
   { id: "engines.installed", section: "engines", label: "Installed engines", keywords: `${ENGINE_NAMES} cli version update sign in install check` },
+  { id: "engines.import", section: "engines", label: "Import", keywords: "claude code sessions history conversations threads bring migrate" },
   { id: "engines.agent-settings", section: "engines", label: "Agent settings", keywords: "reload skills mcp hooks config apply" },
   { id: "appearance.theme", section: "appearance", label: "Colours", keywords: "theme colors palette dark light auto mode appearance" },
   { id: "appearance.ui-font", section: "appearance", label: "Interface", keywords: "font typeface family ui interface sans" },

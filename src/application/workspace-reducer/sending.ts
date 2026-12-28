@@ -1,5 +1,5 @@
 /** A send: the prompt the composer hands over, and the queue behind a run already going. */
-import { ARCHIVED_SEND_ERROR, CHECKOUT_RUNNING_ERROR, MISSING_PROJECT_ERROR, WORKTREE_CREATING_ERROR, WORKTREE_RELEASING_ERROR } from "./errors.js";
+import { ARCHIVED_SEND_ERROR, CHECKOUT_RUNNING_ERROR, MISSING_FOLDER_ERROR, MISSING_PROJECT_ERROR, WORKTREE_CREATING_ERROR, WORKTREE_RELEASING_ERROR } from "./errors.js";
 import { attendedRun, fileThread, forkableContinuation, pendingStep, queuedFor, resolveWorkspaceEffect, sentPrompt, sideChatPrompt, undeliveredIn } from "./run-queue.js";
 import { queuedIn, questionAnswerIn, runsOf } from "./run-edits.js";
 import { drainingQueued, editableQueued, QUEUED_SENT } from "../state/runs.js";
@@ -223,6 +223,7 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   const projectId = thread?.projectId ?? namedWorktree?.projectId ?? named.project?.id ?? (draftKey === undefined ? null : state.draftProjectId);
   const project = projectId ? state.projects.find((item) => item.id === projectId) : undefined;
   if (projectId && !project) return refuse(MISSING_PROJECT_ERROR);
+  if (project?.missing && !(namedWorktree ?? worktreeFor(state, thread))) return refuse(MISSING_FOLDER_ERROR);
   /** The composer's own send takes the role the draft was given; a caller's `role` outranks it. */
   const role = thread ? undefined : input.role ?? (draftKey === undefined ? undefined : state.draftRole ?? undefined);
   const pending: PendingRun = {

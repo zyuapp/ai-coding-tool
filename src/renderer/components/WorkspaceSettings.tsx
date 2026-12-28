@@ -83,6 +83,7 @@ export function WorkspaceSettings({ workspace, onClose }: { workspace: Workspace
         onRun: () => void workspace.actions.runBrowserImport(),
         onAgain: () => void workspace.actions.importBrowserAgain(),
       }}
+      sessionImport={{ state: workspace.sessionImport, onRead: () => void workspace.dispatch({ type: "session-import.read" }), onImport: (engine) => void workspace.dispatch({ type: "session-import.run", engine }) }}
       onCaptureShortcut={(action) => void workspace.actions.captureShortcut(action)}
       onSetShortcut={(action, binding) => void workspace.actions.setShortcut(action, binding)}
       projects={{

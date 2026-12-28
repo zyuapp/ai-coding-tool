@@ -26,6 +26,8 @@ export type ProjectCommand =
    * open leaves everything as it was and says why.
    */
   | { type: "project.edit"; projectId: string; name?: string | null; root?: string }
+  /** Asks for the folder of a project whose own was moved or deleted. */
+  | { type: "project.locate"; projectId: string }
   | { type: "project.remove"; projectId: string };
 
 /** An address is checked in full by the computer that clones it. */
@@ -56,5 +58,6 @@ export const projectCommands = {
   "view.add-project-key": { fields: { key: literals("ArrowUp", "ArrowDown", "Tab", "Enter", "Escape") }, at: "local" },
   "view.add-project-accept": { fields: { index: (value): value is number => number(value) && Number.isInteger(value) && value >= 0 && value < 20 }, at: "local" },
   "project.edit": { fields: { projectId: text, name: optional(nullableText), root: optionalText }, at: "project", phone: editsProject },
+  "project.locate": { fields: { projectId: text }, at: "local" },
   "project.remove": { fields: { projectId: text }, at: "project", phone: removesProject },
 } satisfies Declarations<ProjectCommand>;

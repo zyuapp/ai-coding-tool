@@ -9,7 +9,7 @@
   pointer-events: none;
 }
 .composer-wrap > * { pointer-events: auto; }
-/** Where a thread this build can only read would take a message, one line says why, beside Stop while it runs. */
+/** Where a message cannot be typed, one line says why, beside what puts it right or Stop while it runs. */
 .composer.unopenable { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; }
 .composer-unopenable { flex: 1; margin: 0; color: var(--muted); font-size: var(--text-control); }
 /** A composer menu stands over the whole workspace, so the footer rises past the topbar while one is open. */

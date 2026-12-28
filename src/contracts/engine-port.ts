@@ -1,6 +1,8 @@
 import type { AgentEngine, AgentModel, EngineStatus } from "../domain/agent-engine.js";
 import type { PlanUsage } from "../domain/plan-usage.js";
 import type { SubagentMetadata } from "../domain/run.js";
+import type { ConversationMessage } from "../domain/conversation.js";
+import type { ImportableSession } from "../domain/saved-session.js";
 
 export type EnginePort = {
   runtime: {
@@ -15,5 +17,9 @@ export type EnginePort = {
     /** Upgrades the engine's command the way the user installed it, and answers with the status after it. */
     updateEngine(engine: AgentEngine): Promise<EngineStatus>;
     loadSubagentMetadata(engine: AgentEngine, subagentId: string, sessionId?: string): Promise<SubagentMetadata>;
+    /** The conversations held in the engine's own command, leaving out this app's threads. */
+    savedSessions(engine: AgentEngine): Promise<ImportableSession[]>;
+    /** What one of them said, from its first message. Rejects when it cannot be read. */
+    savedConversation(engine: AgentEngine, id: string): Promise<ConversationMessage[]>;
   };
 };

@@ -1,5 +1,6 @@
 import type { ProjectCommand, ViewCommand } from "../contracts/commands.js";
-import { legacyProjectId, sameRoot } from "../domain/project.js";
+import { legacyProjectId, sameRoot, type Project } from "../domain/project.js";
+import type { SavedSessionFolder } from "../domain/saved-session.js";
 import type { WorkspaceRecord } from "../domain/workspace.js";
 import { nameProject, nextProjectSortIndex } from "./project-order.js";
 import type { WorkspaceState } from "./workspace-state.js";
@@ -15,12 +16,15 @@ export type ProjectEvent =
   | { type: "project.registered"; projectId: string; workspace: WorkspaceRecord; name?: string | null }
   | { type: "project.register-failed"; projectId: string; message: string };
 
-/** Opens a folder the user named rather than picked, which is the only thing that checks it is one. */
-export type RegisterProjectEffect = { type: "register-project"; projectId: string; root: string; name?: string | null };
+/** Opens a folder for a project that is already listed. One the user named rather than picked is only checked here. */
+export type RegisterProjectEffect =
+  | { type: "register-project"; projectId: string; root: string; name?: string | null }
+  /** Asks the user where a project's folder is now. */
+  | { type: "locate-project"; projectId: string };
 
 /** Everything that touches only the sidebar's folders: which there are, what they are called, where they point. */
 export type ProjectInput =
-  | Extract<ProjectCommand, { type: "project.edit" }>
+  | Extract<ProjectCommand, { type: "project.edit" | "project.locate" }>
   | Extract<ViewCommand, { type: "view.edit-project" }>
   | ProjectEvent;
 
@@ -48,11 +52,26 @@ export function openedIn(edit: ProjectsEdit, workspace: WorkspaceRecord, unliste
   const projects = existing
     ? listed.map((project) => {
       if (project.id !== id) return project;
-      const { unlisted: _unlisted, ...opened } = { ...project, root: workspace.root, workspaceId: workspace.id };
+      const { unlisted: _unlisted, missing: _found, ...opened } = { ...project, root: workspace.root, workspaceId: workspace.id };
       return unlisted && project.unlisted ? { ...opened, unlisted: true as const } : opened;
     })
     : [{ id, root: workspace.root, workspaceId: workspace.id, sortIndex: nextProjectSortIndex(listed), ...(unlisted ? { unlisted: true as const } : {}) }, ...listed];
   return { projects: new ProjectsChange({ ...edit.view, projects }), id };
+}
+
+/**
+ * The project an imported thread belongs to: the one its folder already is, or a new one after every
+ * other, since the user did not just open it. A folder that is gone is listed as missing.
+ */
+export function broughtIn(edit: ProjectsEdit, folder: SavedSessionFolder, workspace: WorkspaceRecord | undefined): { projects: ProjectsEdit; id: string } {
+  const root = workspace?.root ?? folder.root;
+  const listed = edit.view.projects;
+  const existing = listed.find((project) => project.id === legacyProjectId(root) || sameRoot(project.root, root));
+  if (existing) return workspace ? openedIn(edit, workspace) : { projects: edit, id: existing.id };
+  const id = legacyProjectId(root);
+  const sortIndex = Math.max(0, ...listed.map((project) => project.sortIndex ?? 0)) + 1;
+  const project: Project = { id, root, sortIndex, ...(workspace ? { workspaceId: workspace.id } : { missing: true }) };
+  return { projects: new ProjectsChange({ ...edit.view, projects: [...listed, project] }), id };
 }
 
 /** The folder editor, closed. */
@@ -81,7 +100,7 @@ export function reduceProjects(state: WorkspaceState, input: ProjectInput): Slic
       if (!project) return {};
       const root = input.root?.trim();
       /** Only a folder that differs from the one the project already has is worth opening again. */
-      if (!root || sameRoot(root, project.root)) {
+      if (!root || (sameRoot(root, project.root) && !project.missing)) {
         return { patch: { projects: nameProject(state.projects, project.id, input.name), projectEdit: editorAfter(state, project.id, null) }, closesMenu: true, clearsError: true };
       }
       return {
@@ -91,10 +110,14 @@ export function reduceProjects(state: WorkspaceState, input: ProjectInput): Slic
       };
     }
 
+    case "project.locate":
+      return state.projects.some((project) => project.id === input.projectId) ? { effects: [{ type: "locate-project", projectId: input.projectId }] } : {};
+
     case "project.registered": {
       const project = state.projects.find((item) => item.id === input.projectId);
       if (!project) return { patch: { projectEdit: editorAfter(state, input.projectId, null) } };
-      const moved = state.projects.map((item) => item.id === project.id ? { ...item, root: input.workspace.root, workspaceId: input.workspace.id } : item);
+      const { missing: _found, ...kept } = project;
+      const moved = state.projects.map((item) => item.id === project.id ? { ...kept, root: input.workspace.root, workspaceId: input.workspace.id } : item);
       const followed = state.lastFolder && sameRoot(state.lastFolder, project.root);
       return {
         patch: { projects: nameProject(moved, project.id, input.name), projectEdit: editorAfter(state, project.id, null) },

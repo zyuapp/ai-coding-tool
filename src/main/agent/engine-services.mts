@@ -2,6 +2,8 @@ import type { AvailableCommand } from "../../contracts/ipc.js";
 import { AGENT_ENGINES, engineNeedsAttention, type AgentEngine, type AgentModel, type EngineAccess, type EngineReadiness, type EngineStatus } from "../../domain/agent-engine.js";
 import type { PlanUsage } from "../../domain/plan-usage.js";
 import type { SubagentMetadata } from "../../domain/run.js";
+import type { ConversationMessage } from "../../domain/conversation.js";
+import type { SavedSession } from "../../domain/saved-session.js";
 
 type Workspace = { workspaceRoot: string; projectless: boolean };
 
@@ -18,6 +20,10 @@ export type EngineServices = {
   /** Whether this engine can take a run on this machine, and what would fix it when it cannot. */
   readiness(): Promise<EngineReadiness>;
   subagentMetadata?(id: string, sessionId?: string): Promise<SubagentMetadata>;
+  /** The conversations held in the engine's own command, leaving out this app's threads. */
+  savedSessions?(): Promise<SavedSession[]>;
+  /** What one of them said, from its first message. */
+  savedConversation?(id: string): Promise<ConversationMessage[]>;
   signIn?(openUrl: OpenUrl): Promise<EngineAccess>;
   /** Upgrades the installed command the way the user installed it. */
   update?(): Promise<void>;

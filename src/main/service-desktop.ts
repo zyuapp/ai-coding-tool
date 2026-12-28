@@ -174,6 +174,22 @@ function storeDesktop(host: ServiceDesktopHost) {
     persistTaskStore: (delta) => host.taskDatabase().persist(delta),
     loadSubagentActivity: (taskId, subagentId) => host.taskDatabase().subagentActivity(taskId, subagentId),
     loadSubagentMetadata: async (engine, subagentId, sessionId) => (await import("./engines.mjs")).engineServices[engine].subagentMetadata?.(subagentId, sessionId) ?? {},
+    savedSessions: async (engine) => {
+      const [{ engineServices }, { sessionFolder }] = await Promise.all([import("./engines.mjs"), import("./project-folder.mjs")]);
+      const sessions = await engineServices[engine].savedSessions?.() ?? [];
+      const folders = new Map<string, ReturnType<typeof sessionFolder>>();
+      return Promise.all(sessions.map(async ({ cwd, ...session }) => {
+        if (!folders.has(cwd)) folders.set(cwd, sessionFolder(cwd, host.worktreesRoots()));
+        const folder = await folders.get(cwd);
+        return folder ? { ...session, folder } : session;
+      }));
+    },
+    savedConversation: async (engine, id) => {
+      const { engineServices } = await import("./engines.mjs");
+      const messages = await engineServices[engine].savedConversation?.(id) ?? [];
+      if (!messages.length) throw new Error("That session holds no messages.");
+      return messages;
+    },
     onThreadRequest: (listener) => events.on("thread:request", listener),
     answerThreadRequest: (response) => host.runs.answerThread(response),
   } satisfies Partial<RuntimeDesktop>;

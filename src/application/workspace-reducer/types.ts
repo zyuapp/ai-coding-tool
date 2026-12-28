@@ -19,6 +19,7 @@ import type { AttachmentEffect, AttachmentEvent } from "./composer-attachments.j
 import type { AutomationEffect, AutomationEvent } from "./automations.js";
 import type { BrowserEffect, BrowserEvent } from "./browser.js";
 import type { BrowserImportEffect, BrowserImportEvent } from "./browser-import.js";
+import type { SessionImportEffect, SessionImportEvent } from "./session-import.js";
 import type { CliEffect, CliEvent } from "./cli.js";
 import type { ComputerUseEffect, ComputerUseEvent } from "./computer-use.js";
 import type { DesktopEffect, DesktopEvent } from "./desktop.js";
@@ -99,6 +100,7 @@ export type WorkspaceEvent =
   | PullRequestEvent
   | BrowserEvent
   | BrowserImportEvent
+  | SessionImportEvent
   | FindResultsEvent
   | SimulatorEvent
   | DictationEvent
@@ -167,6 +169,7 @@ type WorkspaceWork =
   | PullRequestEffect
   | BrowserEffect
   | BrowserImportEffect
+  | SessionImportEffect
   | FindEffect
   | SimulatorEffect
   | DictationEffect

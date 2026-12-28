@@ -25,7 +25,7 @@ import { byEngine, capabilitiesFor, defaultEffortFor, effortForModel, threadMode
 import { catalogOf, engineReadinessOf } from "./state/engines.js";
 import type { Subagent } from "../domain/run.js";
 import { annotationRevealFor, annotationsFor, filesFor, imagesFor, pastesFor } from "./composer-drafts.js";
-import { projectName } from "../domain/project.js";
+import { projectName, type Project } from "../domain/project.js";
 import type { Thread } from "../domain/thread.js";
 import { worktreeName, type Worktree } from "../domain/worktree.js";
 import { locationOf, projectFor, threadWorkspaceId, worktreeById } from "./thread-location.js";
@@ -100,6 +100,11 @@ function modelView(state: WorkspaceState, currentThread: Thread | undefined) {
   const role = effortRoleOf(currentThread, state.draftRole);
   const effort = currentThread ? currentThread.effort ?? defaultEffortFor(engine) : state.draftEffort;
   return { model, coordinating: role === "coordinator", effort: model === undefined ? effort : effortForModel(catalogOf(state), engine, model, effort, role) };
+}
+
+/** The project in front whose folder is gone, where nothing can be sent until the user says where it is. A checkout stands without it. */
+function missingFolderView(project: Project | undefined, inWorktree: boolean) {
+  return project?.missing && !inWorktree ? { projectId: project.id, canLocate: true } : null;
 }
 
 /** What the thread in front waits on, and what its composer offers, which is nothing while a run is going or on its way. */
@@ -222,7 +227,7 @@ function deriveOwnView(state: WorkspaceState, window: WorktreeMenuState = state,
     draftWorktreeChoices: !currentThread && currentProject ? worktreeChoices(state, currentProject.id, state.draftWorktreeId ?? undefined) : NO_WORKTREE_CHOICES,
     environment,
     /** The pull request that checkout's work belongs to, drawn only while the answer is still its own. */
-    pullRequest: pullRequestFor(state.pullRequest, workspaceId, environment),
+    missingFolder: missingFolderView(currentProject, Boolean(currentThread ? currentThread.worktreeId : draftWorktree)), pullRequest: pullRequestFor(state.pullRequest, workspaceId, environment),
     attachmentSends: state.attachmentSends,
     installedApps: state.installedApps, cli: state.cli, planUsage: state.planUsage,
     /** The limits of the account the thread on screen runs on, which is the paired computer's own for a thread there. */
@@ -276,7 +281,7 @@ function deriveOwnView(state: WorkspaceState, window: WorktreeMenuState = state,
     dockTab: dock.tab,
     browserTabs: dock.browserTabs,
     browserApproval: state.browserApproval,
-    browserOrigins: state.browserOrigins, browserImport: state.browserImport,
+    browserOrigins: state.browserOrigins, browserImport: state.browserImport, sessionImport: state.sessionImport,
     /** The simulators, and the one this dock's panel shows. */
     simulator: state.simulator, simulatorId: dock.simulatorId,
     terminals: dock.terminals,

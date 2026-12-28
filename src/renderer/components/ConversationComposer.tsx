@@ -4,6 +4,7 @@ import { DictationStrip, MicButton, useComposerTalk, type ComposerDictation } fr
 import type { PendingQuestion, QuestionAddress } from "../../domain/agent-question";
 import { QuestionPrompt } from "./QuestionPrompt";
 import { useComposerSpace } from "./use-composer-space";
+import { MISSING_FOLDER_ERROR } from "../../application/workspace-reducer/errors";
 import type { QueuedMessage, ReviewPicker as ReviewPickerState } from "../../application/workspace-state";
 import type { Annotation, AttachedFile, PastedText, RecalledMessage, StagedImage } from "../../domain/conversation";
 import { AnnotationRow } from "./AnnotationRow";
@@ -32,7 +33,7 @@ import { CommandButton, useCommandControls } from "./CommandControl";
 import { ReturnFocusContext } from "../focus";
 import type { AppCommand } from "../../contracts/commands";
 import { shortcutTip } from "./TooltipLayer";
-import { IconButton } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Notice } from "../ui/Notice";
 import "../ui/glass.css";
 
@@ -151,6 +152,16 @@ function SendNotice({ error, note, onDismiss }: { error: string | null; note: st
   );
 }
 
+/** Stands where the text would go in a project whose folder is gone, since nothing can run there. */
+function MissingFolderComposer({ onLocate }: { onLocate: (() => void) | undefined }) {
+  return (
+    <div className="glass-pane composer unopenable">
+      <p className="composer-unopenable" role="status">{MISSING_FOLDER_ERROR}</p>
+      {onLocate && <Button variant="primary" size="lg" onClick={onLocate}>Locate folder…</Button>}
+    </div>
+  );
+}
+
 /** Stands where the text would go for a thread this build cannot open, beside Stop while it runs. Offers the update once one is found, and a check for one until then. */
 function UnopenableComposer({ reason, taskId, surface, runActive, updateAvailable, onCancel }: {
   reason: string;
@@ -229,6 +240,8 @@ export type ConversationComposerProps = {
    * still take, from what waits on the user to stopping a run, stays.
    */
   unopenable?: string | null;
+  /** Set while the project's folder is gone, which stands in the same place, with the way to say where it is now. */
+  missingFolder?: { onLocate: (() => void) | undefined } | null;
   /** Set once a newer build has been found, so an unopenable thread can offer it. */
   updateAvailable?: boolean;
   /** How a thread that does not exist yet starts, drawn under the composer it is sent from. */
@@ -356,7 +369,7 @@ export function ConversationComposer({
   onCancel,
   onGoalClear = NOTHING,
   decisions,
-  unopenable = null,
+  unopenable = null, missingFolder = null,
   updateAvailable = false,
   startOptions,
 }: ConversationComposerProps) {
@@ -391,7 +404,7 @@ export function ConversationComposer({
       {planUsage && model !== undefined && <PlanUsageWarning engine={engine} engineLabel={engineLabel} model={model} {...planUsage} />}
       {surface === "main" && startOptions}
       <SendNotice error={attachments.error} note={attachments.note} onDismiss={attachments.dismissNotice} />
-      {unopenable ? <UnopenableComposer reason={unopenable} taskId={taskId} surface={surface} runActive={runActive} updateAvailable={updateAvailable} onCancel={onCancel} /> : <div className="glass-pane composer">
+      {unopenable ? <UnopenableComposer reason={unopenable} taskId={taskId} surface={surface} runActive={runActive} updateAvailable={updateAvailable} onCancel={onCancel} /> : missingFolder ? <MissingFolderComposer onLocate={missingFolder.onLocate} /> : <div className="glass-pane composer">
         {reviewPicker && (
           <ReviewPicker
             picker={reviewPicker}

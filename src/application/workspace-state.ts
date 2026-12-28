@@ -17,6 +17,7 @@ import { initialSettingsState, type SettingsState } from "./state/settings.js";
 import { initialDocksState, type DocksState } from "./state/dock.js";
 import { initialFindBarState, type FindBarState } from "./state/find.js";
 import { initialBrowserState, type BrowserState } from "./state/browser.js";
+import { initialSessionImportState, type SessionImportState } from "./state/session-import.js";
 import { initialSimulatorState, type SimulatorSliceState } from "./state/simulator.js";
 import { initialDictationState, type DictationSliceState } from "./state/dictation.js";
 import { initialGitState, type GitState } from "./state/pull-requests.js";
@@ -65,6 +66,7 @@ export type WorkspaceState =
   & DocksState
   & FindBarState
   & BrowserState
+  & SessionImportState
   & SimulatorSliceState
   & DictationSliceState
   & GitState
@@ -87,7 +89,7 @@ export type WorkspaceState =
 /** The state one slice owns: every field of the workspace belongs to exactly one of these. */
 export type SliceState =
   | ProjectAddWorkspaceState | ThreadsState | ProjectsState | WorktreesState | NavigationState | NewThreadDraftState | EnginesState
-  | ComposerState | DialogsState | SettingsState | DocksState | FindBarState | BrowserState | SimulatorSliceState | DictationSliceState
+  | ComposerState | DialogsState | SettingsState | DocksState | FindBarState | BrowserState | SessionImportState | SimulatorSliceState | DictationSliceState
   | GitState | DesktopState | CliSliceState | PlanUsageSliceState | ComputerUseSliceState | AutomationsState | RunsState | IdleCompactionState | SideChatsState
   | RemoteState | AppUpdatesState | ToastsState | ComputersSliceState | StoreState | ErrorsState;
 
@@ -106,6 +108,7 @@ export function emptyWorkspaceState(storageError: string | null = null): Workspa
     ...initialDocksState(),
     ...initialFindBarState(),
     ...initialBrowserState(),
+    ...initialSessionImportState(),
     ...initialSimulatorState(),
     ...initialDictationState(),
     ...initialGitState(),

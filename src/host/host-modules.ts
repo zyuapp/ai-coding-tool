@@ -11,6 +11,7 @@ import type { HostModule } from "./host-module.js";
 import { mobileHost } from "./mobile-bridge.js";
 import { projectHost } from "./project-effects.js";
 import { runHost } from "./run-effects.js";
+import { sessionImportHost } from "./session-import-effects.js";
 import { simulatorHost } from "./simulator-effects.js";
 import { surfaceHost } from "./surface-effects.js";
 import { systemHost } from "./system-effects.js";
@@ -20,7 +21,7 @@ import { updateHost } from "./update-effects.js";
 /** Every capability's host module, in the order their subscriptions start. */
 const MODULES = [
   engineHost, simulatorHost, runHost, mobileHost, updateHost, dictationHost, browserHost, terminalHost, findHost,
-  automationHost, projectHost, computerHost, attachmentHost, surfaceHost, systemHost,
+  automationHost, projectHost, computerHost, attachmentHost, sessionImportHost, surfaceHost, systemHost,
 ] as const;
 
 export const HOST_MODULES: readonly HostModule[] = MODULES;

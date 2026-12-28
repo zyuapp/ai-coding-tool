@@ -55,6 +55,8 @@ export type ViewPreferences = {
   browserOrigins?: string[];
   /** The import "Import again" repeats. */
   browserImport?: BrowserImportMemory;
+  /** The sessions already imported from the engines' own commands, by id. */
+  importedSessions?: string[];
   /** What the user closed toasts about, such as an engine release they chose not to install. */
   dismissedToasts?: string[];
   /** Usage warnings the user put away, by `usageWarningKey`. */

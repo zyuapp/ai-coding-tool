@@ -6,6 +6,7 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { ArchiveSettings } from "./ArchiveSettings";
 import { BrowserSettings } from "./BrowserSettings";
 import { NO_BROWSER_IMPORT_SETTINGS, type BrowserImportSettings } from "./BrowserImportSection";
+import { NO_SESSION_IMPORT_SETTINGS, type SessionImportSettings } from "./SessionImportSection";
 import { ComputerUseSettings } from "./ComputerUseSettings";
 import { EngineSettings, type EngineSettingsProps } from "./EngineSettings";
 import { GeneralSettings, type AppUpdateSettings, type DictationSettings } from "./GeneralSettings";
@@ -118,6 +119,7 @@ export type SettingsPanelProps = {
   onClearBrowserData: () => void;
   onForgetOrigin: (origin: string) => void;
   browserImport?: BrowserImportSettings;
+  sessionImport?: SessionImportSettings;
   onCaptureShortcut: (action: string | null) => void;
   onSetShortcut: (action: string, binding: string | null) => void;
   onResetShortcuts: () => void;
@@ -190,6 +192,7 @@ export function SettingsPanel({
   onClearBrowserData,
   onForgetOrigin,
   browserImport = NO_BROWSER_IMPORT_SETTINGS,
+  sessionImport = NO_SESSION_IMPORT_SETTINGS,
   onCaptureShortcut,
   onSetShortcut,
   onResetShortcuts,
@@ -239,7 +242,7 @@ export function SettingsPanel({
       </SettingsPage>
       )}
 
-      {section === "engines" && <EngineSettings reloadStatus={agentSettingsReload} reloadError={agentSettingsReloadError} onReload={onReloadAgentSettings} engineAccess={engineAccess} checking={engineChecking} updating={engineUpdating} onRefresh={onRefreshEngines} onSignIn={onSignInEngine} onUpdate={onUpdateEngine} />}
+      {section === "engines" && <EngineSettings reloadStatus={agentSettingsReload} reloadError={agentSettingsReloadError} onReload={onReloadAgentSettings} engineAccess={engineAccess} checking={engineChecking} updating={engineUpdating} onRefresh={onRefreshEngines} onSignIn={onSignInEngine} onUpdate={onUpdateEngine} sessionImport={sessionImport} />}
 
       {section === "projects" && <ProjectSettings {...projects} />}
 

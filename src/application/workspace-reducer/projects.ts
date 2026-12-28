@@ -11,7 +11,7 @@ import { reduceProjects } from "../project-commands.js";
 import type { WorkspaceState } from "../workspace-state.js";
 
 export const PROJECT_INPUTS = [
-  "project.opened", "project.edit", "project.registered", "project.register-failed", "view.edit-project",
+  "project.opened", "project.edit", "project.locate", "project.registered", "project.register-failed", "view.edit-project",
   "project.remove"
 ] as const;
 type ProjectInput = Extract<WorkspaceInput, { type: (typeof PROJECT_INPUTS)[number] }>;
@@ -20,6 +20,7 @@ export function reduceProjectCommands(state: WorkspaceState, input: ProjectInput
   switch (input.type) {
     case "project.opened":
     case "project.edit":
+    case "project.locate":
     case "project.registered":
     case "project.register-failed":
     case "view.edit-project":

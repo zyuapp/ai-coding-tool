@@ -18,7 +18,7 @@ const OWN_VIEW_KEYS = [
   "projectAdd", "projectEditor", "worktreeMove", "forkName", "archivePrompt", "sections", "subagentGroups", "theme", "themeMode", "uiFont", "monoFont", "readingSize", "terminalSize",
   "activityProjects", "sidebarOpen", "sessionPanelOpen", "captureSound", "captureFocus", "chromeBrowser", "computerUse", "browserTools", "memoryProtection", "idleCompaction", "appendedSkills", "notifications",
   "favoriteModels", "recentProjects", "shortcuts", "capturingShortcut", "desktopShortcutUnavailable", "composerFocus", "settingsOpen", "settingsSection", "settingsFocus", "usageComputer",
-  "openMenu", "jump", "zen", "remote", "remoteChecking", "appUpdate", "visibleToasts", "automationEdits", "canGoBack", "canGoForward", "browserOrigins", "browserImport",
+  "openMenu", "jump", "zen", "remote", "remoteChecking", "appUpdate", "visibleToasts", "automationEdits", "canGoBack", "canGoForward", "browserOrigins", "browserImport", "sessionImport",
   "computerLinks", "computerUsage", "computerUpkeep", "activeComputer", "computerName", "computerFilter", "computerPairing", "computersFound", "computersSearching", "computersSearchError", "threadHosts", "projectHosts",
   "home", "threadsByCoordinator", "waitingLines", "coordinatorsByComputer", "dictation",
 ] as const;
@@ -55,6 +55,8 @@ export function overlaidView(state: WorkspaceState, own: OwnWorkspaceView, remot
   return {
     ...shown,
     ...kept,
+    /** This computer's folder picker cannot reach the other one's disk. */
+    missingFolder: shown.missingFolder && { ...shown.missingFolder, canLocate: false },
     /** Drafts stay where they are typed, so the other computer never hears a keystroke. */
     ...localDraft(state, key),
     sideChats: reusedSideChats(shown.sideChats.map((chat) => ({ ...chat, ...localDraft(state, chat.id) }))),
