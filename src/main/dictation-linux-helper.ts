@@ -31,7 +31,7 @@ const FIRST_SOUND_MS = 2_500;
 const STOP_GRACE_MS = 1_000;
 
 /** Parakeet TDT 0.6B v2's ONNX export, pinned to one revision, with each file's size and checksum. */
-const MODEL_SOURCE = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/0bbb45a3365852604aef28b538a8f066f4ccaa85";
+const MODEL_SOURCE = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/adf8a747f5575a5305f17542fba5c695b2adea18";
 const MODEL_DOWNLOADS = [
   { file: PARAKEET_FILES.preprocessor, bytes: 139_764, sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f" },
   { file: PARAKEET_FILES.encoder, bytes: 652_184_014, sha256: "3e0581fda6ab843888b51e56d7ee78b6d5bc3237ec113af1f732d1d5286aa155" },
