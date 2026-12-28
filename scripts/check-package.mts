@@ -1,7 +1,7 @@
 /**
  * Starts a packaged app on an empty profile and uses it the way a person first would: adds a project,
- * works in a terminal, reads a change, sends a first message from a new worktree, and has computer use
- * fill in another app. Pictures of each step go in the output folder. Nothing it does reaches the
+ * works in a terminal, reads a change, sends a first message from a new worktree, has computer use fill
+ * in another app, and dictates on Windows. Pictures of each step go in the output folder. Nothing it does reaches the
  * profile of an app already installed.
  *
  *   node --experimental-strip-types scripts/check-package.mts <app executable> <output folder>
@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { _electron, type Page } from "playwright-core";
 import { checkComputerUse } from "./check-computer-use.mts";
+import { checkDictation } from "./check-dictation.mts";
 
 const [executable, output] = process.argv.slice(2);
 if (!executable || !output) throw new Error("Name the app's executable and a folder for the pictures.");
@@ -153,6 +154,14 @@ try {
     });
     writeFileSync(path.join(output, "7-computer-use.png"), await checkComputerUse(config, root));
   });
+  if (process.platform === "win32") {
+    await step("dictation writes down what is said", async () => {
+      await checkDictation(app, root);
+      await send(page, { type: "view.set-settings-open", open: false });
+      await page.getByRole("button", { name: /dictate/i }).first().waitFor({ timeout: WAIT_MS });
+      await picture(page, "8-dictation");
+    });
+  }
 } finally {
   await app.close();
   rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });

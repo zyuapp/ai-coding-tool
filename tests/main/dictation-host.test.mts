@@ -214,7 +214,7 @@ test("a computer with no place for the model can't dictate, and says what it nee
   hosts.push(host);
   const seen: string[] = [];
   host.onDictationModel(({ model, message }) => seen.push(`${model}: ${message}`));
-  assert.deepEqual(seen, ["unsupported: Dictation needs Linux or a Mac with Apple silicon."]);
+  assert.deepEqual(seen, ["unsupported: Dictation needs Windows, Linux or a Mac with Apple silicon."]);
   await assert.rejects(host.startDictation("x"), /Linux or a Mac/);
 });
 
@@ -224,15 +224,16 @@ test("a helper that is a script runs through its runtime, with the runtime's env
   assert.equal(await host.stopDictation("hold-1"), "through the runtime");
 });
 
-test("Linux runs the helper script beside the host, and macOS its built program", () => {
+test("Linux and Windows run the helper script beside the host, Windows with a recorder, and macOS its built program", () => {
   const linux = dictationHelper("/app/native", true, "linux");
-  assert.equal(path.basename(linux.file), "dictation-linux-helper.js");
+  assert.equal(path.basename(linux.file), "dictation-onnx-helper.js");
   assert.deepEqual(linux.runtime, { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } });
+  assert.deepEqual(dictationHelper("/app/native", true, "win32"), { ...linux, args: ["--recorder", path.join("/app/native", "aic-microphone.exe")] });
   assert.equal(dictationHelper("/app/native", true, "darwin").file, "/app/native/aic-dictation");
   assert.equal(dictationHelper("/app/native", false, "darwin").file, "/app/native/aic-dictation-dev");
 });
 
-test("the model has a place on Apple silicon and on Linux, in XDG_DATA_HOME when it is absolute", () => {
+test("the model has a place on Apple silicon, on Windows, and on Linux, in XDG_DATA_HOME when it is absolute", () => {
   const was = process.env.XDG_DATA_HOME;
   try {
     process.env.XDG_DATA_HOME = "/data";
@@ -244,7 +245,7 @@ test("the model has a place on Apple silicon and on Linux, in XDG_DATA_HOME when
     if (was === undefined) delete process.env.XDG_DATA_HOME;
     else process.env.XDG_DATA_HOME = was;
   }
+  assert.ok(dictationModelPlace("win32", "x64")?.folder.endsWith(path.join("aicodingtool", "models", "parakeet-tdt-0.6b-v2-int8")));
   assert.ok(dictationModelPlace("darwin", "arm64")?.folder.endsWith(path.join("FluidAudio", "Models", "parakeet-tdt-0.6b-v2-coreml")));
   assert.equal(dictationModelPlace("darwin", "x64"), null);
-  assert.equal(dictationModelPlace("win32", "x64"), null);
 });

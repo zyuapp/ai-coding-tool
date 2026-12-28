@@ -41,7 +41,7 @@ sudo apt install ./AICodingTool-*.deb
 1. Download the `.exe` and open it.
 2. The installer isn't signed yet, so Windows may warn you. Choose **More info**, then **Run anyway**.
 
-Window capture, dictation, and the `aic` command aren't on Windows yet.
+Window capture and the `aic` command aren't on Windows yet.
 
 ## First run
 

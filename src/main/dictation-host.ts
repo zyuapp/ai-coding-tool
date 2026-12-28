@@ -1,7 +1,7 @@
 /**
  * Holding to talk: a helper records the microphone and runs Parakeet. On macOS it is a native program
  * reading the model folder FluidAudio shares between apps, so a model another app downloaded is the one
- * used here; on Linux it is a script that runs ONNX Runtime on a model in the user's data folder.
+ * used here; on Linux and Windows it is a script that runs ONNX Runtime on a model in the user's data folder.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -20,7 +20,9 @@ import { speechWav } from "./speech-wav.js";
 const IDLE_MS = 3 * 60_000;
 const START_TIMEOUT_MS = 10_000;
 const TRANSCRIBE_TIMEOUT_MS = 120_000;
-const MICROPHONE_DENIED = "AI Coding Tool can't hear you. Allow it in System Settings → Privacy & Security → Microphone.";
+const MICROPHONE_DENIED = process.platform === "win32"
+  ? "AI Coding Tool can't hear you. Let desktop apps use the microphone in Settings → Privacy & security → Microphone."
+  : "AI Coding Tool can't hear you. Allow it in System Settings → Privacy & Security → Microphone.";
 const UNREADABLE_RECORDING = "That recording is too long or unreadable.";
 
 type HelperMessage =
@@ -32,18 +34,20 @@ type HelperMessage =
 
 type Waiter = { resolve: (value: string) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 
-/** The helper's file, on Linux the runtime that runs it as a script, and whether it stays once started. */
-type DictationHelper = { file: string; runtime?: { command: string; env: Record<string, string> }; kept?: boolean };
+/** The helper's file, what it is told, the runtime that runs it where it is a script, and whether it stays once started. */
+type DictationHelper = { file: string; args?: string[]; runtime?: { command: string; env: Record<string, string> }; kept?: boolean };
 
 /**
  * On macOS, Core ML keeps one compiled model per process name, which a differently signed helper of that name
  * replaces, so a source build's helper runs under its own name to stop it and the installed app's recompiling
  * each other's. That helper stays: it holds little memory, and macOS drops the compiled model from time to
- * time, which a fresh helper then spends half a minute compiling again. On Linux the helper is a script
- * beside this one, run by this process's own Node or Electron.
+ * time, which a fresh helper then spends half a minute compiling again. On Linux and Windows the helper is a
+ * script beside this one, run by this process's own Node or Electron; Windows hands it a recorder too.
  */
 export function dictationHelper(nativeFolder: string, packaged: boolean, platform: NodeJS.Platform = process.platform): DictationHelper {
-  if (platform === "linux") return { file: path.join(__dirname, "dictation-linux-helper.js"), runtime: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } } };
+  const script = { file: path.join(__dirname, "dictation-onnx-helper.js"), runtime: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } } };
+  if (platform === "linux") return script;
+  if (platform === "win32") return { ...script, args: ["--recorder", path.join(nativeFolder, "aic-microphone.exe")] };
   return { file: path.join(nativeFolder, packaged ? "aic-dictation" : "aic-dictation-dev"), kept: true };
 }
 
@@ -145,7 +149,8 @@ export class DictationHost {
 
   /**
    * Stopping the helper is the only way to stop FluidAudio's download. Only an incomplete folder is
-   * removed, so a model another app finished meanwhile is kept.
+   * removed, so a model another app finished meanwhile is kept. Windows holds a stopped helper's files a
+   * moment longer, so removing them is tried again.
    */
   async cancelDictationDownload() {
     if (this.status.model !== "downloading") return;
@@ -153,7 +158,7 @@ export class DictationHost {
     this.helper = null;
     child?.kill();
     const complete = this.modelComplete();
-    if (!complete) await rm(this.modelFolder(), { recursive: true, force: true });
+    if (!complete) await rm(this.modelFolder(), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     this.setStatus(complete ? { model: "ready" } : { model: "missing" });
   }
 
@@ -251,11 +256,11 @@ export class DictationHost {
 
   private ensureHelper(): ChildProcessWithoutNullStreams {
     if (this.helper) return this.helper;
-    const { file, runtime } = this.options.helper;
-    const models = this.options.models ? ["--models", this.options.models] : [];
+    const { file, args: told = [], runtime } = this.options.helper;
+    const args = [...told, ...(this.options.models ? ["--models", this.options.models] : [])];
     const child = runtime
-      ? spawn(runtime.command, [file, ...models], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...runtime.env } })
-      : spawn(file, models, { stdio: ["pipe", "pipe", "pipe"] });
+      ? spawn(runtime.command, [file, ...args], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: { ...process.env, ...runtime.env } })
+      : spawn(file, args, { stdio: ["pipe", "pipe", "pipe"] });
     this.helper = child;
     createInterface({ input: child.stdout }).on("line", (line) => {
       try {

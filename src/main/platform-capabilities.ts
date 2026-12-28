@@ -54,9 +54,9 @@ export function simulatorSupported(platform: NodeJS.Platform = process.platform)
   return platform === "darwin";
 }
 
-/** macOS asks the user before an app may use the microphone. */
-export function asksMicrophoneAccess(platform: NodeJS.Platform = process.platform) {
-  return platform === "darwin";
+/** Who lets the app hear the microphone: macOS asks the user for each app, Windows has a setting for every desktop app at once, and Linux leaves it open. */
+export function microphoneAccess(platform: NodeJS.Platform = process.platform): "asked" | "setting" | "open" {
+  return platform === "darwin" ? "asked" : platform === "win32" ? "setting" : "open";
 }
 
 /** macOS brings the app forward for any window it shows, so a capture can be marked with a flash. */

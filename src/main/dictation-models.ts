@@ -17,18 +17,22 @@ const MAC: DictationModelPlace = {
 };
 
 /** Parakeet v2 for ONNX Runtime, its encoder and decoder quantized to int8, in the user's data folder. */
-export const LINUX_MODEL_FILES: readonly string[] = Object.values(PARAKEET_FILES);
+export const ONNX_MODEL_FILES: readonly string[] = Object.values(PARAKEET_FILES);
 
 function linuxDataHome() {
   const named = process.env.XDG_DATA_HOME;
   return named && path.isAbsolute(named) ? named : path.join(os.homedir(), ".local", "share");
 }
 
+function windowsLocalData() {
+  const named = process.env.LOCALAPPDATA;
+  return named && path.isAbsolute(named) ? named : path.join(os.homedir(), "AppData", "Local");
+}
+
 /** Where this computer's model goes, or null where no helper runs. */
 export function dictationModelPlace(platform: NodeJS.Platform = process.platform, arch: string = process.arch): DictationModelPlace | null {
   if (platform === "darwin" && arch === "arm64") return MAC;
-  if (platform === "linux" && (arch === "x64" || arch === "arm64")) {
-    return { folder: path.join(linuxDataHome(), "aicodingtool", "models", "parakeet-tdt-0.6b-v2-int8"), files: LINUX_MODEL_FILES };
-  }
-  return null;
+  if ((platform !== "linux" && platform !== "win32") || (arch !== "x64" && arch !== "arm64")) return null;
+  const data = platform === "win32" ? windowsLocalData() : linuxDataHome();
+  return { folder: path.join(data, "aicodingtool", "models", "parakeet-tdt-0.6b-v2-int8"), files: ONNX_MODEL_FILES };
 }

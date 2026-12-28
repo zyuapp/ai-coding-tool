@@ -1,4 +1,4 @@
-/** Builds the dictation helper on Apple silicon Macs. Elsewhere, or without Swift, there is nothing to build. */
+/** Builds what dictation runs natively: its helper on Apple silicon Macs, and its recorder on Windows. Elsewhere, or without Swift, there is nothing to build. */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -16,6 +16,25 @@ function newest(folder: string): number {
   }));
 }
 
+/** The recorder, by the compiler every Windows carries, beside the C++ runtime ONNX Runtime needs, which a PC may not have. */
+function buildWindowsRecorder() {
+  const windows = process.env.SystemRoot ?? "C:\\Windows";
+  const native = path.join(root, "dist", "native");
+  mkdirSync(native, { recursive: true });
+  execFileSync(path.join(windows, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), [
+    "/nologo", "/optimize+", "/warnaserror+", "/target:winexe", `/out:${path.join(native, "aic-microphone.exe")}`, path.join(root, "native", "microphone", "Microphone.cs"),
+  ], { stdio: "inherit" });
+  for (const library of ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"]) {
+    const installed = path.join(windows, "System32", library);
+    if (existsSync(installed)) copyFileSync(installed, path.join(native, library));
+    else console.warn(`This build leaves out ${library}: install the Visual C++ Redistributable to include it.`);
+  }
+}
+
+if (process.platform === "win32") {
+  buildWindowsRecorder();
+  process.exit(0);
+}
 if (process.platform !== "darwin" || process.arch !== "arm64") process.exit(0);
 const sources = Math.max(newest(path.join(pkg, "Sources")), statSync(path.join(pkg, "Package.swift")).mtimeMs);
 if (existsSync(output) && statSync(output).mtimeMs >= sources) {

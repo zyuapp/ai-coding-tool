@@ -132,9 +132,10 @@
       "!**/node_modules/fast-uri/benchmark/**/*",
       "!**/node_modules/**/*.map",
       "!**/node_modules/zod/src/**/*",
-      "!**/node_modules/onnxruntime-node/bin/*/!(${os})/**",
+      "!**/node_modules/onnxruntime-node/bin/*/!(${os}|${os}32)/**",
       "!**/node_modules/onnxruntime-node/bin/*/*/!(${arch})/**",
-      "!**/node_modules/onnxruntime-node/bin/**/libonnxruntime_providers_*"
+      "!**/node_modules/onnxruntime-node/bin/**/libonnxruntime_providers_*",
+      "!**/node_modules/onnxruntime-node/bin/**/{DirectML,dxcompiler}.dll"
     ],
     "extraResources": [
       {
@@ -249,6 +250,14 @@
         {
           "from": "vendor/cua-driver/cua-driver.exe",
           "to": "cua-driver.exe"
+        },
+        {
+          "from": "dist/native",
+          "to": "native",
+          "filter": [
+            "aic-microphone.exe",
+            "*.dll"
+          ]
         },
         {
           "from": "node_modules/@trycua",

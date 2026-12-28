@@ -1,7 +1,8 @@
 /**
- * Holding to talk, on Linux: records the microphone through PipeWire, PulseAudio or ALSA, and transcribes
- * speech with Parakeet through ONNX Runtime. It runs in a process of its own and speaks the macOS helper's
- * lines (native/dictation), so DictationHost drives both alike.
+ * Holding to talk, on Linux and Windows: records the microphone and transcribes speech with Parakeet through
+ * ONNX Runtime. Linux records through PipeWire, PulseAudio or ALSA; Windows has no such command, so the app
+ * brings one (native/microphone) and names it with --recorder. It runs in a process of its own and speaks
+ * the macOS helper's lines (native/dictation), so DictationHost drives them all alike.
  *
  * In:  {"op":"status"} {"op":"download"} {"op":"start","id"} {"op":"stop","id"} {"op":"cancel","id"} {"op":"transcribe","id","path"}
  * Out: {"type":"model","state":"ready"|"downloading"|"failed","message"?,"progress"?}
@@ -20,7 +21,7 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
 import { Worker } from "node:worker_threads";
 import { audioLevel, pcm16Samples, resampled, wavSamples } from "./dictation-audio.js";
-import { LINUX_MODEL_FILES, dictationModelPlace } from "./dictation-models.js";
+import { ONNX_MODEL_FILES, dictationModelPlace } from "./dictation-models.js";
 import { PARAKEET_FILES, PARAKEET_SAMPLE_RATE as SAMPLE_RATE } from "./parakeet-onnx.js";
 
 /** Five minutes; anything past it is dropped. */
@@ -41,19 +42,30 @@ const MODEL_DOWNLOADS = [
 /** Where a download is put together, inside the model's folder so a cancelled one goes with it. */
 const STAGING = ".download";
 
+function argument(name: string) {
+  const at = process.argv.indexOf(name);
+  return at >= 0 ? process.argv[at + 1] : undefined;
+}
+
+/** The recorder the app brought. It stops once its input closes, where Linux's own stop on a signal. */
+const broughtRecorder = argument("--recorder");
+
 /** Raw 16 kHz mono 16-bit sound on stdout, from whichever sound system is there, in this order. */
-const RECORDERS = [
+const RECORDERS = broughtRecorder ? [{ command: broughtRecorder, args: [] }] : [
   { command: "pw-record", args: ["--rate", "16000", "--channels", "1", "--format", "s16", "--raw", "-"] },
   { command: "parecord", args: ["--raw", "--rate=16000", "--channels=1", "--format=s16le"] },
   { command: "arecord", args: ["-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1"] },
 ];
-const NO_RECORDER = "Dictation needs pw-record, parecord or arecord to hear the microphone.";
+const NO_RECORDER = broughtRecorder ? "This build of the app has no microphone recorder." : "Dictation needs pw-record, parecord or arecord to hear the microphone.";
+
+/** The C++ runtime ONNX Runtime needs is beside the recorder, for a PC that has none. */
+if (broughtRecorder) process.env.PATH = [process.env.PATH, path.dirname(broughtRecorder)].filter(Boolean).join(path.delimiter);
 
 type Request = { op?: unknown; id?: unknown; path?: unknown };
 
 const folder = (() => {
-  const at = process.argv.indexOf("--models");
-  if (at >= 0 && process.argv[at + 1]) return path.resolve(process.argv[at + 1]!);
+  const named = argument("--models");
+  if (named) return path.resolve(named);
   const place = dictationModelPlace();
   if (!place) throw new Error("This computer has no place for the speech model.");
   return place.folder;
@@ -81,7 +93,7 @@ function track(child: ChildProcess) {
 }
 
 function modelComplete() {
-  return LINUX_MODEL_FILES.every((file) => {
+  return ONNX_MODEL_FILES.every((file) => {
     try {
       return statSync(path.join(folder, file)).size > 0;
     } catch {
@@ -162,7 +174,7 @@ class Recording {
     let refusal: string | null = null;
     for (const { command, args } of RECORDERS) {
       const opened = await new Promise<Recording | string | null>((resolve) => {
-        const child = track(spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] }));
+        const child = track(spawn(command, args, { stdio: [broughtRecorder ? "pipe" : "ignore", "pipe", "pipe"], windowsHide: true }));
         const recording = new Recording(id, child);
         let said = "";
         let live = false;
@@ -220,7 +232,8 @@ class Recording {
           clearTimeout(timer);
           resolve();
         });
-        this.child.kill("SIGINT");
+        if (this.child.stdin) this.child.stdin.end();
+        else this.child.kill("SIGINT");
       });
     }
     return pcm16Samples(Buffer.concat(this.chunks));

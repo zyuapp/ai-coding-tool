@@ -1,4 +1,4 @@
-/** Sound as numbers: what the Linux dictation helper records, reads from a phone's WAV, and shows as a level. */
+/** Sound as numbers: what the Linux and Windows dictation helper records, reads from a phone's WAV, and shows as a level. */
 
 /** Signed 16-bit little-endian samples as floats from -1 to 1. A trailing odd byte is dropped. */
 export function pcm16Samples(bytes: Buffer): Float32Array {

@@ -1,6 +1,6 @@
 /**
  * Parakeet on a thread of its own. ONNX Runtime loads a model without yielding, which would hold up the
- * Linux dictation helper's microphone and levels for seconds on the first hold.
+ * dictation helper's microphone and levels for seconds on the first hold.
  *
  * In:  workerData {folder, threads}; messages {id, samples}
  * Out: messages {id, text} or {id, error}
