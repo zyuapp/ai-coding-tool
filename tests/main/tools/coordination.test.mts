@@ -42,12 +42,14 @@ test("a coordinator remembers, forgets and sets its purpose through its own memo
   const bridge = fakeBridge();
 
   const saved = await toolNamed(bridge, "remember").handler({ text: "Propose threads before starting them" }, {});
+  await toolNamed(bridge, "remember").handler({ text: "Start threads without proposing them", noteId: "n1" }, {});
   await toolNamed(bridge, "forget").handler({ noteId: "n3" }, {});
   await toolNamed(bridge, "set_purpose").handler({ purpose: "Ship the v2 reader" }, {});
   await toolNamed(bridge, "set_purpose").handler({ purpose: null }, {});
 
   assert.deepEqual(bridge.changes, [
     { kind: "remember", text: "Propose threads before starting them" },
+    { kind: "edit", noteId: "n1", text: "Start threads without proposing them" },
     { kind: "forget", noteId: "n3" },
     { kind: "purpose", purpose: "Ship the v2 reader" },
     { kind: "purpose", purpose: null },

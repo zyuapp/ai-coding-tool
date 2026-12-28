@@ -65,6 +65,7 @@ test("only a coordinator answers decisions, files threads away, keeps a memory a
   const coordinationToolNames = (sources: Partial<Parameters<typeof runTools>[0]>) => runTools({ channel: "main", computerUse: { status: "unavailable" }, emit: () => {}, ...sources } as Parameters<typeof runTools>[0])
     .find((set) => set.server === "aicodingtool-coordination")!.tools.map((tool) => tool.name);
   assert.deepEqual(coordinationToolNames({ coordinationRole: "coordinator", coordination }), ["raise_decision", "answer_decision", "resolve_thread", "remember", "forget", "set_purpose", "propose_threads"]);
+  assert.deepEqual(coordinationToolNames({ coordinationRole: "home", coordination }), ["raise_decision", "answer_decision", "resolve_thread", "remember", "forget", "propose_threads"]);
   assert.deepEqual(coordinationToolNames({ coordinationRole: "member", coordination }), ["report_status", "raise_decision"]);
 });
 

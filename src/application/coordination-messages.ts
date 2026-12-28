@@ -41,7 +41,7 @@ export function memoryPrompt(memory: CoordinatorMemory | undefined): string {
   if (!memory) return "";
   const lines = [
     ...(memory.purpose ? [`The coordinator's purpose: ${memory.purpose}`] : []),
-    ...(memory.notes.length ? ["What the coordinator keeps in memory:", ...memory.notes.map(noteLine)] : []),
+    ...(memory.notes.length ? ["What the coordinator keeps in memory. Where it differs from what you were asked to do, do what you were asked:", ...memory.notes.map(noteLine)] : []),
   ];
   return lines.join("\n");
 }

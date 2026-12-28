@@ -635,7 +635,7 @@ test("a thread a coordinator starts reads its purpose and memory as they stood",
   const edited = reduce(sending.state, { type: "memory.add", taskId: "lead", text: "Added after it started" }).state;
   const run = reduce(edited, { type: "run.resolved", pendingId: effectAt(sending, "resolve-run-workspace").pendingId, workspace: PROJECTLESS });
   const prompt = effectAt(run, "start-run").command.prompt;
-  assert.match(prompt, /Delivers: Pull request\n\nThe coordinator's purpose: Ship the v2 reader\nWhat the coordinator keeps in memory:\n- \[n1\] Use Sonnet for docs/, "the memory follows the brief");
+  assert.match(prompt, /Delivers: Pull request\n\nThe coordinator's purpose: Ship the v2 reader\nWhat the coordinator keeps in memory\..*do what you were asked:\n- \[n1\] Use Sonnet for docs/, "the memory follows the brief");
   assert.doesNotMatch(prompt, /Added after it started/, "later edits are not sent to a thread already started");
 
   const fromMember = started(state, { type: "task.send", text: "Check the docs", coordinatorId: "lead", from: "worker" });

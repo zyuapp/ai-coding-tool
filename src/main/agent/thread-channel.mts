@@ -71,7 +71,7 @@ export class ThreadChannel {
       decide: (request: DecisionRequest) => this.request({ taskId, op: "decision", request }) as Promise<FindingResult>,
       answer: (decisionId: string, answer: string) => this.request({ taskId, op: "answer", decisionId, answer }, this.remoteTimeout) as Promise<{ note: string }>,
       resolve: (threadId: string) => this.request({ taskId, op: "resolve", threadId }, this.remoteTimeout) as Promise<{ note: string }>,
-      remember: (change: Exclude<MemoryChange, { kind: "edit" }>) => this.request({ taskId, op: "memory", change }) as Promise<{ note: string }>,
+      remember: (change: MemoryChange) => this.request({ taskId, op: "memory", change }) as Promise<{ note: string }>,
       propose: (proposals: ProposalRequest[]) => this.request({ taskId, op: "propose", proposals }) as Promise<{ note: string }>,
     };
   }

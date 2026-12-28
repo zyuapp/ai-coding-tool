@@ -32,7 +32,7 @@ export function isThreadRequest(value: unknown): value is ThreadRequest {
   if (request.op === "decision") return isDecisionRequest(request.request);
   if (request.op === "answer") return isString(request.decisionId) && isString(request.answer, MAX_ANSWER);
   if (request.op === "resolve") return isString(request.threadId);
-  if (request.op === "memory") return isMemoryChange(request.change) && request.change.kind !== "edit";
+  if (request.op === "memory") return isMemoryChange(request.change);
   if (request.op === "propose") {
     return Array.isArray(request.proposals) && request.proposals.length > 0 && request.proposals.length <= MAX_PROPOSALS
       && request.proposals.every((proposal) => isProposalRequest(proposal) && isString(proposal.prompt, MAX_PROMPT_LENGTH)

@@ -265,6 +265,8 @@ test("a coordinator's threads appear where they began", async () => {
   assert.deepEqual(folded.entries.map((entry) => entry.id), ["m4", "m5", "threads-follow-up"], "a folded update cycle carries the threads it started");
   assert.equal(messageRows(groups).get("threads-one"), 2);
   assert.deepEqual(groupMessageIds(item(groups[2])), []);
+  const notes = [{ id: "n1", text: "Use Celsius", at: 9900, told: { at: 2600 } }];
+  assert.deepEqual(groupTimeline(messages, { running: false, coordinator: true, retells: true, starts, notes }).slice(0, 4).map((group) => group.kind), ["message", "turn", "remembered", "threads"], "a note Home saved goes under the turn that saved it");
 
   const view = (role?: "coordinator") => {
     const plain = timelineView(messages.slice(0, 4), "idle");

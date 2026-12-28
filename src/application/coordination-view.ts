@@ -11,6 +11,7 @@ import { threadCreatedAt, type Thread } from "../domain/thread.js";
 import { currentModel, type AgentEngine } from "../domain/agent-engine.js";
 import { catalogOf } from "./state/engines.js";
 import type { Project } from "../domain/project.js";
+import type { AppCommand } from "../contracts/commands.js";
 
 /** One thread under a coordinator as its Overview row and its card in the coordinator's conversation show it. */
 export type CoordinatedThreadView = CoordinatedThreadStanding & {
@@ -185,6 +186,17 @@ export function coordinationView(
   const remoteLead = remote ? { title: remote.title, computer: remote.computer, threadId: state.computers.paired.some((computer) => computer.state?.threads.some((item) => item.id === remote.threadId)) ? remote.threadId : null } : null;
   const asking = lead || remote ? waitingLine(waitingOnUser(thread, [], state.startingProposals, lead ?? undefined)) : null;
   return { ...NO_COORDINATION, lead, remoteLead, decisions, brief: thread.brief ?? null, asking };
+}
+
+/** The notes Home saved itself in the conversation that `began` then, oldest first. */
+export function notesTold(began: number | undefined, memory: Thread["memory"]): readonly MemoryNote[] {
+  const told = began === undefined ? [] : memory?.notes.filter((note) => note.told && note.told.at >= began) ?? [];
+  return told.length ? told.sort((left, right) => left.told!.at - right.told!.at) : NO_NOTES;
+}
+
+/** What takes back a note Home saved: the note as it was before, or no note at all. */
+export function undoNote(taskId: string, { id, told }: MemoryNote): AppCommand {
+  return told?.was === undefined ? { type: "memory.forget", taskId, noteId: id } : { type: "memory.edit", taskId, noteId: id, text: told.was };
 }
 
 /** The count last made while it has not moved, so the badge reading it draws nothing anew. */

@@ -243,7 +243,7 @@ test("a coordinator's start on another computer runs there at once, carrying the
   assert.ok(sent?.type === "task.send");
   assert.equal(sent.lead?.threadId, "caller");
   assert.deepEqual(sent.sender, { threadId: "caller", title: "Planner", computer: "Mac" });
-  assert.equal(sent.memory, "The coordinator's purpose: Ship v2\nWhat the coordinator keeps in memory:\n- [n1] Prefer small PRs");
+  assert.equal(sent.memory, "The coordinator's purpose: Ship v2\nWhat the coordinator keeps in memory. Where it differs from what you were asked to do, do what you were asked:\n- [n1] Prefer small PRs");
   assert.deepEqual([sent.model, sent.effort, sent.project, sent.worktree], ["opus", "high", REMOTE_PROJECT.id, false]);
   assert.deepEqual(sent.brief, BRIEF);
 

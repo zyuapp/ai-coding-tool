@@ -2,7 +2,7 @@ import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import type { IconType } from "react-icons";
 import { LuChevronDown as ChevronDown, LuFolderSymlink as FolderSymlink, LuHourglass as Hourglass } from "react-icons/lu";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { ThreadStart } from "../../application/coordination-view";
+import { notesTold, type ThreadStart } from "../../application/coordination-view";
 import type { StreamingTail } from "../../application/thread-run-state";
 import type { ReadingPoint, ThreadWait } from "../../application/workspace-state";
 import type { AnnotationReveal } from "../../application/workspace-view";
@@ -154,6 +154,13 @@ function newestPrompt(messages: Thread["messages"]) {
   return undefined;
 }
 
+/** What Home saved to memory in this conversation, held while neither it nor where the conversation began moves. */
+function useNotesTold(home: Thread | undefined) {
+  const began = home?.messages[0];
+  const memory = home?.memory;
+  return useMemo(() => notesTold(began?.at, memory), [began?.at, memory]);
+}
+
 export function ConversationTimeline({ currentThread, engine, engineLabel, folder, workspaceId, status, compacting, retrying = null, limitPause = null, waitingOn = null, blocked = false, streamingTail, scrollContainerRef, readingPoint, onReadingPointMove, empty, opening, restored = true, find, annotations = EMPTY_ANNOTATIONS, annotationReveal = null, onAnnotateAdd, onAnnotateNote, onAnnotateRemove, onAnnotateSide, threadCards = null, starts = NO_STARTS }: ConversationTimelineProps) {
   const messages = currentThread?.messages ?? [];
   const home = isHome(currentThread);
@@ -172,9 +179,10 @@ export function ConversationTimeline({ currentThread, engine, engineLabel, folde
   const coordinator = isCoordinator(currentThread);
   /** Only a coordinator's transcript, with its cards to draw, places the threads it started. */
   const placed = coordinator && threadCards ? starts : NO_STARTS;
+  const notes = useNotesTold(home ? currentThread : undefined);
   const groups = useMemo(
-    () => groupTimeline(messages, { running: status === "running", tailMessageId: streamingTail?.messageId, runEndedAt: currentThread?.runEndedAt, coordinator, retells: home, starts: placed }),
-    [messages, status, streamingTail?.messageId, currentThread?.runEndedAt, coordinator, home, placed],
+    () => groupTimeline(messages, { running: status === "running", tailMessageId: streamingTail?.messageId, runEndedAt: currentThread?.runEndedAt, coordinator, retells: home, starts: placed, notes }),
+    [messages, status, streamingTail?.messageId, currentThread?.runEndedAt, coordinator, home, placed, notes],
   );
   /** Every scroll the virtualizer makes for itself passes through here, which is how the reading view knows it is not the reader's. */
   const virtualizerScrolledAt = useRef(-Infinity);
@@ -189,6 +197,7 @@ export function ConversationTimeline({ currentThread, engine, engineLabel, folde
       const group = groups[index];
       if (group?.kind === "turn") return group.final ? 140 : 64;
       if (group?.kind === "threads") return 120;
+      if (group?.kind === "remembered") return 56;
       if (group?.kind === "updates" || (group?.kind === "message" && group.from)) return 40;
       return group?.message.kind === "user" ? 88 : 64;
     },

@@ -1,6 +1,6 @@
 import type { IconType } from "react-icons";
-import { LuAlarmClock as AlarmClock, LuBot as Bot, LuBoxes as Boxes, LuFileDiff as FileDiff, LuGitFork as GitFork, LuGlobe as Globe, LuLayoutGrid as LayoutGrid, LuSmartphone as Smartphone, LuSquareTerminal as SquareTerminal } from "react-icons/lu";
-import { CoordinatorOverview } from "./Coordination";
+import { LuAlarmClock as AlarmClock, LuBookmark as Bookmark, LuBot as Bot, LuBoxes as Boxes, LuFileDiff as FileDiff, LuGitFork as GitFork, LuGlobe as Globe, LuLayoutGrid as LayoutGrid, LuSmartphone as Smartphone, LuSquareTerminal as SquareTerminal } from "react-icons/lu";
+import { CoordinatorOverview, HomeMemory } from "./Coordination";
 import { AutomationPanel } from "./AutomationPanel";
 import { DiffPanel } from "./DiffPanel";
 import { AgentsPanel } from "./SubagentList";
@@ -118,6 +118,65 @@ function automationPanel(workspace: Workspace, scheduled: Workspace["threadTabs"
   );
 }
 
+/** What a coordinator's dock leads with: its Overview, or on Home, whose threads are followed in its conversation, its memory. */
+function leadPanel(workspace: Workspace): DockPanel[] {
+  const { coordination, currentThread: lead } = workspace;
+  if (!lead || !coordination.coordinator) return [];
+  const { purpose, notes: kept } = coordination.memory;
+  const notes = {
+    taskId: lead.id,
+    notes: kept,
+    onAdd: (text: string) => void workspace.actions.addNote(lead.id, text),
+    onEdit: (noteId: string, text: string) => void workspace.actions.editNote(lead.id, noteId, text),
+  };
+  if (isHome(lead)) return [{
+    id: OVERVIEW_PANEL,
+    title: "Memory",
+    description: "See and change what Home remembers",
+    icon: Bookmark,
+    pinned: true,
+    render: () => <HomeMemory {...notes} />,
+  }];
+  /**
+   * What waits on the user here: the threads that need them, and the threads suggested or asked for
+   * elsewhere that wait for them, counted as the sidebar counts them, so one already starting is not.
+   */
+  const needsYou = overviewGroups(coordination.members).needs.length + (coordination.waiting?.suggestions ?? 0);
+  return [{
+    id: OVERVIEW_PANEL,
+    title: "Overview",
+    description: "Follow the threads working under this coordinator",
+    icon: LayoutGrid,
+    badge: needsYou,
+    badgeLabel: `${needsYou} need${needsYou === 1 ? "s" : ""} you`,
+    badgeTone: "attention",
+    pinned: true,
+    render: () => (
+      <CoordinatorOverview
+        header={{
+          taskId: lead.id,
+          threadModel: coordination.threadModel,
+          engineAccess: workspace.engineAccess,
+          favoriteModels: workspace.favoriteModels,
+          onModelFavorite: (engine, model, favorite) => void workspace.dispatch({ type: "view.set-model-favorite", engine, model, favorite }),
+          onSetThreadModel: (engine, model, effort) => void workspace.actions.setThreadModel(lead.id, engine, model, effort),
+          onEngineRead: workspace.actions.readEngineStatus,
+          onSignIn: workspace.actions.signInEngine,
+          onOpenEngineSettings: () => void workspace.actions.openSettingsSection(workspace.engineSettingsPage.section, workspace.engineSettingsPage.settingId),
+        }}
+        memory={{ ...notes, purpose, onSetPurpose: (next) => void workspace.actions.setPurpose(lead.id, next) }}
+        members={coordination.members}
+        usage={coordination.usage}
+        worktrees={workspace.worktreesById}
+        folds={workspace.overviewFolds}
+        onSetFold={(group, change) => void workspace.actions.setOverviewGroup(lead.id, group, change)}
+        stoppable={workspace.stoppableCoordinatorIds.has(lead.id)}
+        onSelect={workspace.actions.selectThread}
+      />
+    ),
+  }];
+}
+
 /** The device this dock shows, streamed only while its tab is the one on screen. */
 function simulatorPanel(workspace: Workspace): DockPanel {
   return {
@@ -161,55 +220,8 @@ export function buildDock({ workspace, inspectedSubagent, workingSubagents, unre
   const reviewedEnvironment = reviewed ? reviewed.environment : workspace.environment;
   const reviewedWorkspaceId = reviewed ? reviewed.workspaceId : workspace.workspaceId;
 
-  /**
-   * What waits on the user here: the threads that need them, and the threads suggested or asked for
-   * elsewhere that wait for them, counted as the sidebar counts them, so one already starting is not.
-   */
-  const waiting = workspace.coordination.waiting;
-  const needsYou = overviewGroups(workspace.coordination.members).needs.length + (waiting?.suggestions ?? 0);
-  const lead = isCoordinator(workspace.currentThread) && !isHome(workspace.currentThread) ? workspace.currentThread : undefined;
-  const { coordination } = workspace;
-
   const panels: DockPanel[] = [
-    ...(lead && coordination.coordinator ? [{
-      id: OVERVIEW_PANEL,
-      title: "Overview",
-      description: "Follow the threads working under this coordinator",
-      icon: LayoutGrid,
-      badge: needsYou,
-      badgeLabel: `${needsYou} need${needsYou === 1 ? "s" : ""} you`,
-      badgeTone: "attention" as const,
-      pinned: true,
-      render: () => (
-        <CoordinatorOverview
-          header={{
-            taskId: lead.id,
-            threadModel: coordination.threadModel,
-            engineAccess: workspace.engineAccess,
-            favoriteModels: workspace.favoriteModels,
-            onModelFavorite: (engine, model, favorite) => void workspace.dispatch({ type: "view.set-model-favorite", engine, model, favorite }),
-            onSetThreadModel: (engine, model, effort) => void workspace.actions.setThreadModel(lead.id, engine, model, effort),
-            onEngineRead: workspace.actions.readEngineStatus,
-            onSignIn: workspace.actions.signInEngine,
-            onOpenEngineSettings: () => void workspace.actions.openSettingsSection(workspace.engineSettingsPage.section, workspace.engineSettingsPage.settingId),
-          }}
-          memory={{
-            ...coordination.memory,
-            taskId: lead.id,
-            onSetPurpose: (purpose) => void workspace.actions.setPurpose(lead.id, purpose),
-            onAdd: (text) => void workspace.actions.addNote(lead.id, text),
-            onEdit: (noteId, text) => void workspace.actions.editNote(lead.id, noteId, text),
-          }}
-          members={workspace.coordination.members}
-          usage={workspace.coordination.usage}
-          worktrees={workspace.worktreesById}
-          folds={workspace.overviewFolds}
-          onSetFold={(group, change) => void workspace.actions.setOverviewGroup(lead.id, group, change)}
-          stoppable={workspace.stoppableCoordinatorIds.has(lead.id)}
-          onSelect={workspace.actions.selectThread}
-        />
-      ),
-    }] : []),
+    ...leadPanel(workspace),
     ...(feedsSubagents ? [{
       id: "agents",
       title: "Subagents",

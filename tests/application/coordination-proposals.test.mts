@@ -57,7 +57,7 @@ test("a coordinator's suggestions wait for the user, and one started works under
   assert.equal(command.model, "opus");
   assert.equal(command.effort, "high");
   assert.match(command.prompt, /Message from the thread "lead" \[lead\]/, "it reads as a thread its coordinator started");
-  assert.match(command.prompt, /The user's words: fix the flaky login test[\s\S]*The coordinator's purpose: Ship the v2 reader\nWhat the coordinator keeps in memory:\n- \[n1\] Use Sonnet for docs/);
+  assert.match(command.prompt, /The user's words: fix the flaky login test[\s\S]*The coordinator's purpose: Ship the v2 reader\nWhat the coordinator keeps in memory\..*:\n- \[n1\] Use Sonnet for docs/);
   assert.deepEqual(started.state.startingProposals, []);
   assert.deepEqual(coordinator(started.state).proposals?.map((item) => item.id), ["p2"], "its row goes once the thread exists");
 

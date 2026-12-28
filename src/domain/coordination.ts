@@ -160,7 +160,13 @@ export type OverviewFold = { open?: boolean; all?: true };
 export type OverviewFolds = Partial<Record<OverviewSection, OverviewFold>>;
 
 /** One thing the user wants a coordinator, and every thread it starts, to keep in mind. */
-export type MemoryNote = { id: string; text: string; at: number };
+export type MemoryNote = {
+  id: string;
+  text: string;
+  at: number;
+  /** When the coordinator itself last saved it, and what it said before if that changed it, which is what undoing goes back to. */
+  told?: { at: number; was?: string };
+};
 
 /**
  * What a coordinator keeps for the user: what it is for, and notes on how they want it to work.
@@ -177,7 +183,7 @@ export type CoordinatorMemory = {
   heard?: number;
 };
 
-/** One change to a coordinator's memory. Only the user edits a note in place; a coordinator forgets and remembers. */
+/** One change to a coordinator's memory. */
 export type MemoryChange =
   | { kind: "purpose"; purpose: string | null }
   | { kind: "remember"; text: string }
@@ -582,7 +588,7 @@ export function withMemoryChange(thread: Thread, change: MemoryChange, at: numbe
       if ("error" in text) return text;
       if (notes.length >= MAX_MEMORY_NOTES) return { error: `Memory holds at most ${MAX_MEMORY_NOTES} notes. Forget one first.` };
       noteId = `n${revision}`;
-      notes = [...notes, { id: noteId, text: text.text, at }];
+      notes = [...notes, { id: noteId, text: text.text, at, ...(heard ? { told: { at } } : {}) }];
       break;
     }
     case "edit": {
@@ -590,9 +596,12 @@ export function withMemoryChange(thread: Thread, change: MemoryChange, at: numbe
       if (!note) return { error: `No note has the ID ${change.noteId}.` };
       const text = noteText(change.text);
       if ("error" in text) return text;
-      if (text.text === note.text) return { thread };
       noteId = note.id;
-      notes = notes.map((item) => item === note ? { ...item, text: text.text, at } : item);
+      if (text.text === note.text) return { thread, noteId };
+      const { told: before, ...kept } = note;
+      /** A note put back as it was before the coordinator changed it is the user's again. */
+      const told = heard ? { at, was: note.text } : before?.was === text.text ? undefined : before;
+      notes = notes.map((item) => item === note ? { ...kept, text: text.text, at, ...(told ? { told } : {}) } : item);
       break;
     }
     case "forget": {

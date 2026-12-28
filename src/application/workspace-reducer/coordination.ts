@@ -7,7 +7,7 @@ import { proposalFailure } from "./proposals.js";
 import { now, settled, targetId } from "./shared.js";
 import { afterward, andThen, failed, inTurn, type SliceTransition } from "./slice.js";
 import { dismissedIn, editThread, newsQuietedIn, threadsOf, type ThreadPatch, type ThreadsEdit } from "./thread-edits.js";
-import { ASKED_ALREADY, DECISIONS_FULL, NO_COORDINATOR, NO_MEMORY, OUTSIDE_COORDINATION } from "./errors.js";
+import { ASKED_ALREADY, DECISIONS_FULL, NO_COORDINATOR, NO_MEMORY, NOT_THE_USERS, OUTSIDE_COORDINATION } from "./errors.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
 import { coordinationMembers, coordinationRole, coordinatorRoster, coordinatorWork, dueNotes, unheardWork, waitingLine } from "../coordination.js";
@@ -292,13 +292,25 @@ function stopAll(state: WorkspaceState, leadId: string): CoordinationTransition 
   return inTurn(state, { ...outstanding, effects: [...cancels, ...outstanding.effects ?? []] }, then);
 }
 
+/** Whether the user wrote anything themselves since the last turn was answered. */
+function userSpoke(thread: Thread): boolean {
+  for (let index = thread.messages.length - 1; index >= 0; index -= 1) {
+    const message = thread.messages[index]!;
+    if (message.answer) return false;
+    if (message.kind === "user" && !message.origin && !message.withdrawn) return true;
+  }
+  return false;
+}
+
 /**
  * Only a coordinator keeps a memory; a change that alters nothing writes nothing. The coordinator's
  * own change, which its session hears as it makes it, is answered rather than refused to the user.
+ * Home reads text from everywhere, so its own changes also need the user to have written in this turn.
  */
 function remembered(state: WorkspaceState, taskId: string, change: MemoryChange, heard: boolean): CoordinationTransition {
   const lead = state.threads.find((item) => item.id === taskId);
   if (!lead || !isCoordinator(lead)) return heard ? declinedWith(NO_MEMORY) : {};
+  if (heard && isHome(lead) && !userSpoke(lead)) return declinedWith(NOT_THE_USERS);
   const at = now();
   const changed = withMemoryChange(lead, change, at, { heard });
   if ("error" in changed) return heard ? declinedWith(changed.error) : { refusal: changed.error };

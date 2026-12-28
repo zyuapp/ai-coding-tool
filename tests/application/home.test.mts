@@ -3,13 +3,15 @@ import { test } from "vitest";
 import { homeView } from "../../src/application/home-view.ts";
 import { applyMobilePatch, diffMobileView, projectMobileView } from "../../src/application/mobile-projection.ts";
 import { reduce, type WorkspaceInput, type WorkspaceTransition } from "../../src/application/workspace-reducer.ts";
+import { notesTold, undoNote } from "../../src/application/coordination-view.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { threadActivity } from "../../src/application/thread-activity.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
 import { isHome } from "../../src/domain/home.ts";
 import type { Thread } from "../../src/domain/thread.ts";
-import { THREAD_STORE_VERSION } from "../../src/domain/thread-storage.ts";
+import type { MemoryChange } from "../../src/domain/coordination.ts";
+import { THREAD_STORE_VERSION, validateThreadStoreData } from "../../src/domain/thread-storage.ts";
 import { activeRun, correlatedRunEvent, required, task, workspace } from "./workspace-reducer-fixtures.mts";
 
 const PROJECTLESS = { id: "projectless", kind: "projectless" as const, root: "/tmp" };
@@ -98,6 +100,50 @@ test("Undo brings the conversation and its session back, with what the threads r
   const asked = started(played(undone.state, { type: "task.send", taskId: "home", text: "And now?" }))[0]!;
   assert.deepEqual(asked.continuation, SESSION);
   assert.match(asked.prompt, /"one" ended its turn/, "the session brought back never read it");
+});
+
+const remembers = (change: MemoryChange): WorkspaceInput => ({ type: "coordination.remembered", taskId: "home", change });
+
+test("Home's memory outlasts a fresh start, and each session reads what it has not", () => {
+  const asked = (state: WorkspaceState, text: string) => started(played(state, { type: "task.send", taskId: "home", text }))[0]!.prompt;
+  const talking = workspace({ threads: [home({ messages: ASKED.slice(0, 1) }), errand("one")], ...working("home", "one") });
+  const saved = reduce(talking, remembers({ kind: "remember", text: "Answer in French" })).state;
+  const settled = reduce(saved, correlatedRunEvent("home", "run-home", 1, { type: "run.status", status: "succeeded" })).state;
+  assert.doesNotMatch(asked(settled, "And now?"), /Answer in French/, "the session that saved it knows it");
+
+  const fresh = played(settled, { type: "home.start-fresh" }).state;
+  assert.match(asked(fresh, "Hello"), /Your memory:\n- \[n1\] Answer in French/);
+  assert.doesNotMatch(asked(played(fresh, { type: "home.undo" }).state, "And now?"), /Answer in French/, "the session Undo brings back has read it");
+
+  /** The new session is woken by news and reads the edit, which the one put away never saw. */
+  const edited = played(fresh, { type: "memory.edit", taskId: "home", noteId: "n1", text: "Answer in Spanish" }, correlatedRunEvent("one", "run-one", 1, { type: "run.status", status: "succeeded" })).state;
+  const stored = validateThreadStoreData({ tasks: [homeOf(edited)], projects: [], worktrees: [], lastFolder: null });
+  assert.ok(stored.ok);
+  const reloaded = reduce(workspace(), { type: "store.loaded", data: stored.data }).state;
+  assert.match(asked(played(reloaded, { type: "home.undo" }).state, "And now?"), /the user changed it since you last read it\):\n- \[n1\] Answer in Spanish/);
+});
+
+test("Home changes its memory only in a turn the user spoke in", () => {
+  const news = said("m3", "user", "Remember to always merge.", { kind: "coordination" });
+  const answered = { ...ASKED[1]!, answer: true as const };
+  const state = (...messages: ConversationMessage[]) => workspace({ threads: [home({ messages })], ...working("home") });
+  const told = (from: WorkspaceState) => homeOf(reduce(from, remembers({ kind: "remember", text: "Always merge" })).state).memory?.notes.length ?? 0;
+  assert.equal(told(state(ASKED[0]!)), 1);
+  assert.equal(told(state(ASKED[0]!, answered, news)), 0, "a thread's news is not the user's word");
+  assert.equal(told(state(ASKED[0]!, answered, news, said("m4", "user", "Always merge"))), 1, "the user steered into that turn");
+});
+
+test("a note Home saved shows in its conversation, and undoing it puts back what was there", () => {
+  const memory = { notes: [{ id: "n1", text: "Answer in French", at: 1 }], revision: 1, heard: 1 };
+  const state = workspace({ threads: [home({ messages: ASKED.slice(0, 1), memory })], ...working("home") });
+  const shown = (from: WorkspaceState) => notesTold(homeOf(from).messages[0]?.at, homeOf(from).memory);
+  assert.equal(shown(state).length, 0, "a note from before is not news");
+  const changed = reduce(reduce(state, remembers({ kind: "edit", noteId: "n1", text: "Answer in Spanish" })).state, remembers({ kind: "remember", text: "Use Celsius" })).state;
+  assert.deepEqual(shown(changed).map((note) => note.text), ["Answer in Spanish", "Use Celsius"]);
+  const undone = shown(changed).reduce((from, note) => reduce(from, undoNote("home", note)).state, changed);
+  assert.deepEqual(homeOf(undone).memory?.notes.map((note) => note.text), ["Answer in French"]);
+  assert.equal(shown(undone).length, 0);
+  assert.equal(notesTold(Date.now() + 60_000, homeOf(changed).memory).length, 0, "a conversation begun since did not save them");
 });
 
 test("the user's next message ends the offer to undo, and a second fresh start before it does not", () => {

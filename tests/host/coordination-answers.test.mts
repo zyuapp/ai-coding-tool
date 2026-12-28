@@ -164,13 +164,14 @@ test("a coordinator's memory change is answered with what the window saved, and 
   assert.equal(refusal(await memory("ghost", { kind: "remember", text: "Remember this" })), "Only a coordinator keeps a memory.");
   assert.deepEqual(result(await memory("lead", { kind: "remember", text: "  Keep updates short  " })), { note: `Saved as [n3]. ${READ_FROM_NOW}` });
   assert.equal(refusal(await memory("lead", { kind: "remember", text: "   " })), "A note needs some text.");
+  for (const text of ["Keep updates to a line", "Keep updates to a line"]) assert.deepEqual(result(await memory("lead", { kind: "edit", noteId: "n3", text })), { note: `Saved as [n3]. ${READ_FROM_NOW}` });
   assert.deepEqual(result(await memory("lead", { kind: "purpose", purpose: "Ship the v2 reader" })), { note: `Purpose set. ${READ_FROM_NOW}` });
   assert.deepEqual(result(await memory("lead", { kind: "purpose", purpose: "Ship the v2 reader" })), { note: `Purpose set. ${READ_FROM_NOW}` });
   assert.deepEqual(result(await memory("lead", { kind: "purpose", purpose: "" })), { note: "Purpose cleared." });
   assert.deepEqual(result(await memory("lead", { kind: "forget", noteId: "n1" })), { note: "Forgot [n1]." });
   assert.equal(refusal(await memory("lead", { kind: "forget", noteId: "n1" })), "No note has the ID n1.");
   const lead: Thread = host.state().threads[0];
-  assert.deepEqual(lead.memory?.notes.map((note) => [note.id, note.text]), [["n3", "Keep updates short"]]);
+  assert.deepEqual(lead.memory?.notes.map((note) => [note.id, note.text]), [["n3", "Keep updates to a line"]]);
   assert.equal(host.state().actionError, null);
 });
 

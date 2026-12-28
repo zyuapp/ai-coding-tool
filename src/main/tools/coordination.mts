@@ -19,7 +19,7 @@ export type CoordinationBridge = {
   /** A coordinator filing one of its threads away. It rejects with what to tell the coordinator when it cannot. */
   resolve(threadId: string): Promise<{ note: string }>;
   /** A coordinator's own memory. It rejects with what to tell the coordinator when the change cannot be made. */
-  remember(change: Exclude<MemoryChange, { kind: "edit" }>): Promise<{ note: string }>;
+  remember(change: MemoryChange): Promise<{ note: string }>;
   /** A coordinator's suggested threads, kept for the user to start. It rejects with what to tell the coordinator when none could be. */
   propose(proposals: ProposalRequest[]): Promise<{ note: string }>;
 };
@@ -100,12 +100,13 @@ const RESOLVE_THREAD = defineTool({
 /** A blank note is refused here, on its own field, as the window would refuse it unnamed. */
 const REMEMBER = defineTool({
   name: "remember",
-  description: "Save a note to your memory: something the user asked you to remember, or how they want you to work. You and every thread you start from now on read it.",
+  description: "Save a note to your memory: something the user asked you to remember, or how they want you to work. You and every thread you start from now on read it. Pass noteId to change a note you already have, when a new one replaces or contradicts it.",
   input: {
     text: z.string().trim().min(1).max(MAX_MEMORY_NOTE).describe("The note, in one or two sentences."),
+    noteId: z.string().trim().min(1).max(MAX_MEMORY_NOTE_ID).optional().describe("The ID of the note this replaces, such as n3. Omit to save a new one."),
   },
   readOnly: false,
-  run: (bridge: CoordinationBridge, args) => answered(() => bridge.remember({ kind: "remember", text: args.text })),
+  run: (bridge: CoordinationBridge, args) => answered(() => bridge.remember(args.noteId ? { kind: "edit", noteId: args.noteId, text: args.text } : { kind: "remember", text: args.text })),
 });
 
 const FORGET = defineTool({
@@ -149,11 +150,11 @@ const PROPOSE_THREADS = defineTool({
 
 /**
  * A coordinator reports to no one, so it raises decisions and answers its threads', files them away,
- * keeps its memory, and suggests threads. Home keeps none, since what it kept would outlive starting fresh.
+ * keeps its memory, and suggests threads. Home serves every purpose, so it has none to set.
  */
 const ROLE_TOOLS: Readonly<Record<CoordinationRole, readonly ToolDefinition<CoordinationBridge>[]>> = {
   coordinator: [RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, REMEMBER, FORGET, SET_PURPOSE, PROPOSE_THREADS],
-  home: [RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, PROPOSE_THREADS],
+  home: [RAISE_DECISION, ANSWER_DECISION, RESOLVE_THREAD, REMEMBER, FORGET, PROPOSE_THREADS],
   member: [REPORT_STATUS, RAISE_DECISION],
 };
 

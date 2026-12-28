@@ -168,7 +168,7 @@ export class ClaudeAgentProvider extends PooledProvider<ClaudeSession> implement
         ...claudeProcess(),
         spawnClaudeCodeProcess: (options: Parameters<NonNullable<Options["spawnClaudeCodeProcess"]>>[0]) => spawnClaudeProcess(options, text => session.recordProcessStderr(text)),
         disallowedTools: [...withheldTools(input.channel), ...(leadsThreads(input.coordinationRole) ? COORDINATOR_WITHHELD_TOOLS : [])],
-        /** Home that starts fresh knows nothing of before, so its session keeps no memories of its own. */
+        /** The app keeps Home's memory, the same one for every engine, so its session keeps none of its own. */
         ...(input.coordinationRole === "home" ? { settings: { autoMemoryEnabled: false } } : {}),
         resume: continuation,
         ...(input.forkContinuation && continuation ? { forkSession: true } : {}),

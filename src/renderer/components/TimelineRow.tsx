@@ -16,7 +16,7 @@ import { PasteRow } from "./PasteRow";
 import { StreamingText } from "./StreamingText";
 import { SystemNotice } from "./SystemNotice";
 import { Fold, SettledSteps, TurnSegments } from "./TurnWork";
-import { ThreadCards } from "./Coordination";
+import { RememberedNote, ThreadCards } from "./Coordination";
 import { pathName } from "../../domain/paths";
 
 let clockFormatter: Intl.DateTimeFormat | undefined;
@@ -103,6 +103,7 @@ type Entry = Exclude<TimelineGroup, { kind: "updates" }>;
 
 function TimelineEntry({ engine, entry, streamingTail, onViewAttachment }: { engine: AgentEngine; entry: Entry; streamingTail?: StreamingTail | null; onViewAttachment: (source: string, gallery: string[]) => void }) {
   if (entry.kind === "threads") return <ThreadCards threadIds={entry.threadIds} />;
+  if (entry.kind === "remembered") return <RememberedNote note={entry.note} />;
   if (entry.kind === "turn") {
     return (
       <article className="message assistant turn">

@@ -87,6 +87,7 @@ const features: { name: string; on: Settings; told?: RegExp; offered?: string }[
   { name: "coordinated member", on: { coordinationRole: "member", coordination }, told: /Before you end the turn in which you finish your brief, get blocked, or fail, call report_status as done, blocked, or failed: your closing message is not a report\./, offered: "report_status" },
   { name: "a coordinator hearing a thread end its turn without reporting", on: { coordinationRole: "coordinator", coordination }, told: /A thread that ends its turn without reporting tells you where it stands only in its last reply/ },
   { name: "coordinator memory", on: { coordinationRole: "coordinator", coordination }, told: /Your memory holds/, offered: "remember" },
+  { name: "Home's memory", on: { coordinationRole: "home", coordination }, told: /It outlasts this conversation/, offered: "remember" },
   { name: "suggested threads", on: { coordinationRole: "coordinator", coordination }, told: /call propose_threads/, offered: "propose_threads" },
   { name: "a member that cannot reach something", on: { coordinationRole: "member", coordination }, told: /say exactly what's missing and stop\. Don't substitute, mock, or guess\. Say it with report_status as blocked\./ },
   { name: "a member in a checkout of its own", on: { coordinationRole: "member", coordination, workspaceRoot: "/worktrees/repo-1", projectRoot: "/repo" }, told: /You work in your own checkout, \/worktrees\/repo-1\. The project's main checkout, \/repo, is the user's: never change anything there\./ },

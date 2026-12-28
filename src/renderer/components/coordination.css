@@ -491,3 +491,25 @@ textarea.coordination-note-text, .coordination-note-add { display: block; width:
 .home-thread > .list-row { width: 100%; padding: 8px 10px; border-radius: 9px; }
 .home-thread .list-row-trail { color: var(--quiet); }
 .home-thread .coordination-row-host { max-width: 140px; color: var(--muted); font-size: var(--text-meta); }
+
+/* What Home keeps in memory: the tab that lists it, and the quiet line under the turn that saved a note. */
+.home-memory-about { margin: 2px 11px 8px; color: var(--muted); font-size: var(--text-menu); line-height: 1.5; }
+.home-memory .coordination-note-text { padding-left: 10px; }
+.home-memory .coordination-note-add { padding-left: 34px; }
+.home-memory .coordination-note-plus { left: 10px; }
+.home-remembered { display: flex; align-items: baseline; gap: 2px; min-width: 0; margin-top: -14px; font-size: var(--text-menu); }
+.home-remembered-lead, .home-remembered-undo {
+  flex: none;
+  border: 0;
+  border-radius: 7px;
+  padding: 3px 7px;
+  background: transparent;
+  color: var(--quiet);
+  font: inherit;
+  cursor: pointer;
+}
+.home-remembered-lead { display: inline-flex; align-items: center; gap: 6px; margin-left: -7px; }
+:is(.home-remembered-lead, .home-remembered-undo):hover:not(:disabled) { background: var(--surface-hover); color: var(--ink-dim); }
+.home-remembered .coordination-note-text { flex: 0 1 auto; padding: 3px 7px; min-height: 0; color: var(--muted); font-size: inherit; }
+.home-remembered textarea.coordination-note-text { flex: 1; }
+.home-remembered:has(.editing) .home-remembered-undo { display: none; }

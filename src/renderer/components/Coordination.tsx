@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
-import { LuArrowUpRight as ArrowUpRight, LuCheck as Check, LuChevronRight as ChevronRight, LuCircleCheck as Resolved, LuFolderOpen as FolderOpen, LuFolderSymlink as FolderSymlink, LuPencil as Pencil, LuPlus as Plus, LuTrash2 as Trash, LuUndo2 as Reopen, LuX as X } from "react-icons/lu";
+import { LuArrowUpRight as ArrowUpRight, LuBookmark as Bookmark, LuCheck as Check, LuChevronRight as ChevronRight, LuCircleCheck as Resolved, LuFolderOpen as FolderOpen, LuFolderSymlink as FolderSymlink, LuPencil as Pencil, LuPlus as Plus, LuTrash2 as Trash, LuUndo2 as Reopen, LuX as X } from "react-icons/lu";
 import { deliveryLabel, MAX_MEMORY_NOTE, MAX_MEMORY_NOTES, MAX_PURPOSE, nextStepOf, OVERVIEW_GROUPS, type MemoryNote, type OverviewFold, type OverviewFolds, type OverviewGroup, type OverviewSection, type ThreadBrief, type ThreadModelChoice } from "../../domain/coordination";
 import { engineHasModel, modelLabel, type AgentEngine, type AgentModel, type EngineModel, type EngineReadiness } from "../../domain/agent-engine";
 import { useModelCatalog } from "../model-catalog";
@@ -8,7 +8,7 @@ import { worktreeHue, worktreeName, type Worktree } from "../../domain/worktree"
 import type { PullRequestState } from "../../domain/pull-request";
 import type { Thread } from "../../domain/thread";
 import { canResolve, coordinationStatusLine, pullRequestLine, type CoordinatedThreadStatus } from "../../application/coordinated-thread-status";
-import { overviewGroups, type CoordinationUsage, type CoordinatedThreadView, type CoordinationView, type CoordinatorMemoryView } from "../../application/coordination-view";
+import { overviewGroups, undoNote, type CoordinationUsage, type CoordinatedThreadView, type CoordinationView, type CoordinatorMemoryView } from "../../application/coordination-view";
 import type { ThreadHost } from "../../application/computers";
 import type { MemberWorktree } from "../../application/member-worktrees";
 import { ThreadEngineIcon } from "./ThreadEngineIcon";
@@ -16,10 +16,11 @@ import { CommandButton, CommandGate, useCommandControls } from "./CommandControl
 import { compactTokens } from "./ContextUsageMeter";
 import { ModelMenu } from "./ComposerSettings";
 import { HostMark } from "./HostMark";
-import { useMessageLinks, WebLink } from "./MarkdownMessage";
+import { MessageArtifactScope, useMessageLinks, WebLink } from "./MarkdownMessage";
 import { PULL_REQUEST_ICONS } from "./SessionPanel";
 import { platformCapabilities } from "../platform";
 import { ConfirmAction } from "../ui/ConfirmAction";
+import { OVERVIEW_PANEL } from "../../application/workspace-dock";
 import { REMOTE_UNSUPPORTED } from "../../contracts/computer-capabilities";
 import { placeOf, useKeyboardPlace } from "../focus";
 import { Button, IconButton } from "../ui/Button";
@@ -58,9 +59,13 @@ type OverviewHeaderProps = {
 };
 
 /** What the Overview shows of a coordinator's memory, and the edits the user makes to it. */
-type OverviewMemoryProps = CoordinatorMemoryView & {
-  taskId: string;
+type OverviewMemoryProps = NotesProps & Pick<CoordinatorMemoryView, "purpose"> & {
   onSetPurpose: (purpose: string | null) => void;
+};
+
+/** The notes a coordinator keeps, and the edits the user makes to them. */
+type NotesProps = Pick<CoordinatorMemoryView, "notes"> & {
+  taskId: string;
   onAdd: (text: string) => void;
   onEdit: (noteId: string, text: string) => void;
 };
@@ -252,17 +257,61 @@ function MemorySection({ memory, fold, onSetFold }: { memory: OverviewMemoryProp
   return (
     <section className="coordination-group coordination-memory" aria-label="Memory">
       <FoldHead label="Memory" count={memory.notes.length} open={open} onToggle={() => onSetFold("memory", { open: !open })} />
-      {open && <div className="subagent-list">
-        {memory.notes.map((note) => (
-          <div key={note.id} className="coordination-note">
-            {/** Forget is how a note goes, so one emptied while editing is not saved. */}
-            <InlineEdit value={note.text} label="Note" className="coordination-note-text" maxLength={MAX_MEMORY_NOTE} multiline required onSave={(text) => memory.onEdit(note.id, text)} />
-            <ForgetNote taskId={memory.taskId} note={note} />
-          </div>
-        ))}
-        <NoteInput notes={memory.notes} onAdd={memory.onAdd} />
-      </div>}
+      {open && <NoteList {...memory} />}
     </section>
+  );
+}
+
+function NoteList({ taskId, notes, onAdd, onEdit }: NotesProps) {
+  return (
+    <div className="subagent-list">
+      {notes.map((note) => (
+        <div key={note.id} className="coordination-note">
+          <NoteText note={note} onEdit={onEdit} />
+          <ForgetNote taskId={taskId} note={note} />
+        </div>
+      ))}
+      <NoteInput notes={notes} onAdd={onAdd} />
+    </div>
+  );
+}
+
+/** Forget is how a note goes, so one emptied while editing is not saved. */
+function NoteText({ note, onEdit }: { note: MemoryNote; onEdit: (noteId: string, text: string) => void }) {
+  return <InlineEdit value={note.text} label="Note" className="coordination-note-text" maxLength={MAX_MEMORY_NOTE} multiline required onSave={(text) => onEdit(note.id, text)} />;
+}
+
+const NO_GROUPS = overviewGroups([]);
+
+/** Everything Home remembers, in the tab an ordinary coordinator's Overview takes. */
+export function HomeMemory(notes: NotesProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const keepPlace = useKeyboardPlace(root, rememberOverviewPlace, (place, at) => overviewFocus(place, at, NO_GROUPS));
+  return (
+    <div ref={root} className="coordination-overview home-memory" role="region" aria-label="What Home remembers" onClickCapture={keepPlace}>
+      <p className="home-memory-about">Home and the threads it starts follow these. Starting fresh keeps them.</p>
+      <CommandGate command={{ type: "memory.add", taskId: notes.taskId, text: "" }}>
+        <NoteList {...notes} />
+      </CommandGate>
+    </div>
+  );
+}
+
+/** A note Home just saved, where it saved it: edited in place, taken back, or followed to the rest. */
+export function RememberedNote({ note }: { note: MemoryNote }) {
+  const { taskId } = useContext(MessageArtifactScope);
+  const { dispatch } = useCommandControls();
+  if (!taskId) return null;
+  return (
+    <div className="home-remembered" role="group" aria-label="Remembered">
+      <CommandButton className="home-remembered-lead" data-tip="See everything Home remembers" command={{ type: "view.open-dock-panel", panel: OVERVIEW_PANEL }}>
+        <Bookmark size={12} aria-hidden="true" />Remembered
+      </CommandButton>
+      <CommandGate command={{ type: "memory.edit", taskId, noteId: note.id, text: note.text }}>
+        <NoteText note={note} onEdit={(noteId, text) => dispatch({ type: "memory.edit", taskId, noteId, text })} />
+      </CommandGate>
+      <CommandButton className="home-remembered-undo" aria-label={`Undo remembering: ${noteName(note.text)}`} command={undoNote(taskId, note)}>Undo</CommandButton>
+    </div>
   );
 }
 

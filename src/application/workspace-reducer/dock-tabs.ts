@@ -4,7 +4,6 @@ import type { Step } from "./slice.js";
 import type { WorkspaceEffect, WorkspaceTransition } from "./types.js";
 import { viewPreferences } from "../view-preferences.js";
 import { isCoordinator, type OverviewFold, type OverviewSection } from "../../domain/coordination.js";
-import { isHome } from "../../domain/home.js";
 import { DOCK_PICKER, DRAFT_DOCK, OVERVIEW_PANEL, WORKFLOW_PANEL, diffFor, dockFor, dockTabAfterClosing, withDock, type DiffState, type ThreadDock, type WorkspaceState } from "../workspace-state.js";
 import { workflowById } from "../state/runs.js";
 import type { DocksState } from "../state/dock.js";
@@ -209,11 +208,12 @@ const checkedOverviews = new WeakMap<WorkspaceState["docks"], WeakSet<WorkspaceS
  * A coordinator's dock leads with its Overview, where its threads are followed and what they run on
  * is chosen. Threads usually arrive from an agent while the user is elsewhere, so the dock is never
  * opened or switched for it: a closed dock with nothing chosen just opens on the Overview next time.
+ * Home's threads are followed in its conversation, so its own holds only its memory.
  * A thread that stops coordinating loses the tab.
  */
 export function withOverviewPanels(state: WorkspaceState): WorkspaceState {
   if (checkedOverviews.get(state.docks)?.has(state.threads)) return state;
-  const leads = new Set(state.threads.filter((thread) => isCoordinator(thread) && !isHome(thread)).map((thread) => thread.id));
+  const leads = new Set(state.threads.filter(isCoordinator).map((thread) => thread.id));
   let next = state;
   for (const owner of leads) {
     const dock = dockFor(next, owner);

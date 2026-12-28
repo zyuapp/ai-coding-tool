@@ -48,6 +48,7 @@ export const OUTSIDE_COORDINATION = "Only a coordinator and the threads working 
 export const DECISIONS_FULL = `This thread already has ${MAX_OPEN_DECISIONS} decisions waiting on the user, so this one was not raised. Wait for their answers, or ask in your reply instead.`;
 export const ASKED_ALREADY = "Your open decision already says you wait, so this was not passed on. If something else stops you too, raise that as well. Otherwise end your turn.";
 export const NO_MEMORY = "Only a coordinator keeps a memory.";
+export const NOT_THE_USERS = "Your memory changes only on the user's own words, and nothing they wrote started this turn, so nothing was changed.";
 
 export const CHECKOUT_RUNNING_ERROR = "Stop the threads running in this project before starting one on another branch.";
 export const SWITCH_RUNNING_ERROR = "Stop the threads running in this checkout before switching it to another branch.";

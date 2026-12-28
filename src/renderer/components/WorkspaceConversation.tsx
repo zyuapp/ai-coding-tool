@@ -74,7 +74,7 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
           }}
           scrollContainerRef={transcriptRef}
           restored={workspace.restored}
-          {...(home && workspace.home ? { opening: <HomeEmptyState home={workspace.home} /> } : {})}
+          {...(home && workspace.home ? { opening: <HomeEmptyState home={workspace.home} remembers={Boolean(coordination.memory?.notes.length)} /> } : {})}
           annotations={workspace.annotations}
           annotationReveal={workspace.annotationReveal}
           onAnnotateAdd={({ quote, note, anchor }) => void workspace.dispatch({ type: "annotation.add", quote, note, anchor })}

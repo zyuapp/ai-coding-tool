@@ -574,6 +574,7 @@ function isSetAside(value: unknown): boolean {
     (value.handoff === undefined || isHandoff(value.handoff)) &&
     (value.inheritedContinuation === undefined || value.inheritedContinuation === true) &&
     (value.decisions === undefined || Array.isArray(value.decisions) && value.decisions.every(isDecision)) &&
+    (value.heard === undefined || finiteNumber(value.heard)) &&
     (value.since === undefined || finiteNumber(value.since));
 }
 

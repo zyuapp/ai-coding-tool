@@ -4,7 +4,7 @@
  */
 import type { AgentEngine, AgentModel } from "./agent-engine.js";
 import type { ConversationMessage } from "./conversation.js";
-import type { Decision } from "./coordination.js";
+import { withMemoryUnheard, type Decision } from "./coordination.js";
 import type { AgentEffort, ExecutionPolicy } from "./run.js";
 import type { RunThread } from "./thread-run.js";
 import type { Thread } from "./thread.js";
@@ -20,6 +20,8 @@ export type SetAsideConversation = Pick<RunThread, "continuation" | "continuatio
   executionPolicy: ExecutionPolicy;
   fastMode?: boolean;
   decisions?: Decision[];
+  /** The memory revision its session last read, since the next conversation's session reads for itself. */
+  heard?: number;
   /** When the conversation put away began, if it followed another. */
   since?: number;
 };
@@ -67,8 +69,9 @@ export function startedFresh(home: Thread, at: number): Thread {
     messages, continuation, continuationStatus, contextUsage, parkedSessions, handoff, inheritedContinuation, decisions,
     outcome: _outcome, outcomeUnread: _unread, runEndedAs: _ended, runOpen: _open, limitPause: _pause, report: _report, resourceStop: _stop,
     ...rest
-  } = whole;
+  } = withMemoryUnheard(whole);
   const since = whole.home?.since;
+  const heard = whole.memory?.heard;
   return {
     ...rest,
     messages: [],
@@ -89,6 +92,7 @@ export function startedFresh(home: Thread, at: number): Thread {
         ...(handoff ? { handoff } : {}),
         ...(inheritedContinuation ? { inheritedContinuation } : {}),
         ...(decisions?.length ? { decisions } : {}),
+        ...(heard === undefined ? {} : { heard }),
         ...(since === undefined ? {} : { since }),
       },
     },
@@ -103,8 +107,8 @@ export function undone(home: Thread, at: number): Thread {
   const {
     continuation: _continuation, contextUsage: _usage, parkedSessions: _parked, handoff: _handoff, inheritedContinuation: _inherited,
     model: _model, effort: _effort, fastMode: _fast, decisions: raised, ...rest
-  } = home;
-  const { since, messages, decisions, handoff, ...session } = setAside;
+  } = withMemoryUnheard(home);
+  const { since, heard, messages, decisions, handoff, ...session } = setAside;
   const last = messages.at(-1)?.id;
   /** The session brought back never read what came in since, so its next prompt carries it. */
   const owed = handoff ?? (home.messages.length ? last === undefined ? {} : { after: last } : undefined);
@@ -115,6 +119,7 @@ export function undone(home: Thread, at: number): Thread {
     messages: [...messages, ...home.messages],
     ...(owed ? { handoff: owed } : {}),
     ...(kept.length ? { decisions: kept } : {}),
+    ...(rest.memory && heard !== undefined ? { memory: { ...rest.memory, heard } } : {}),
     home: since === undefined ? {} : { since },
     updatedAt: at,
   };

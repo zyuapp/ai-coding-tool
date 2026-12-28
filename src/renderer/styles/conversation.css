@@ -54,7 +54,8 @@
 .conversation > .empty-state.empty-place h2 { margin: 0; color: var(--ink); font-size: var(--text-hero); font-weight: 600; line-height: 1.2; letter-spacing: -0.025em; text-wrap: balance; }
 .conversation > .empty-state.home-empty { padding-inline: 24px; }
 .conversation > .empty-state.home-empty h2 { margin-top: 0; }
-.home-undo { margin-top: 18px; }
+.conversation > .empty-state.home-empty p { text-wrap: balance; }
+.home-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
 /* Held back a moment, so a quick restore never flashes it. */
 .empty-state > .empty-loading { font-size: var(--text-control); animation: empty-loading-in 200ms ease-out 400ms both; }
 @keyframes empty-loading-in { from { opacity: 0; } }
