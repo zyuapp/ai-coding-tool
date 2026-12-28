@@ -5,7 +5,10 @@ const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const DATE = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const DATE_YEAR = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-function dayStart(moment: number) {
+const DAY = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+/** When the day `moment` falls on began, on this computer's clock. */
+export function dayStart(moment: number) {
   const day = new Date(moment);
   day.setHours(0, 0, 0, 0);
   return day.getTime();
@@ -22,4 +25,12 @@ export function recencyLabel(at: number, now: number): string {
   if (days === 1) return "Yesterday";
   if (days < 7) return WEEKDAY.format(at);
   return (new Date(at).getFullYear() === new Date(now).getFullYear() ? DATE : DATE_YEAR).format(at);
+}
+
+/** The day `at` falls on, named in full where a time of day says nothing: today, yesterday, or its date. */
+export function dayLabel(at: number, now: number): string {
+  const days = Math.round((dayStart(now) - dayStart(at)) / DAY_MS);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return (new Date(at).getFullYear() === new Date(now).getFullYear() ? DAY : DATE_YEAR).format(at);
 }

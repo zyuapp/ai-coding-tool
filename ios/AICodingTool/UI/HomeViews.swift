@@ -44,10 +44,8 @@ struct HomeRow: View {
     }
 }
 
-/// Home before anything has been said: what it is for, or, just after a fresh start, what became of the last conversation.
+/// Home before anything has been said: what it is for.
 struct HomeWelcome: View {
-    var home: MobileHome
-    var onUndo: () -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -57,12 +55,9 @@ struct HomeWelcome: View {
                     .font(.title.weight(.semibold))
                     .tracking(-0.4)
                     .foregroundStyle(palette.ink)
-                Text(home.undoable ? home.forgotten : "Ask for anything, in any project, on any of your computers. Home starts the threads for you.")
+                Text("Ask for anything, in any project, on any of your computers. Home starts the threads for you.")
                     .font(.body)
                     .foregroundStyle(palette.muted)
-                if home.undoable {
-                    UndoFresh(action: onUndo).padding(.top, Space.xs)
-                }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -72,42 +67,6 @@ struct HomeWelcome: View {
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
-    }
-}
-
-/// Offered above a conversation that began with news of its threads, while the one before it can still come back.
-struct FreshStrip: View {
-    var onUndo: () -> Void
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        HStack(spacing: Space.s) {
-            Text("Started fresh").font(.subheadline).foregroundStyle(palette.muted)
-            Spacer(minLength: 0)
-            UndoFresh(action: onUndo)
-        }
-        .padding(.leading, Space.page)
-        .padding(.trailing, Space.card)
-    }
-}
-
-private struct UndoFresh: View {
-    var action: () -> Void
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Button(action: action) {
-            Label("Undo", systemImage: "arrow.uturn.backward")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(palette.ink)
-                .padding(.horizontal, Space.l)
-                .frame(minHeight: 36)
-                .background(palette.raised, in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.press)
-        .accessibilityHint("Brings back the last conversation")
     }
 }
 

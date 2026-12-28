@@ -196,7 +196,7 @@ export function App() {
       >
         {workspace.zen ? <ZenTitlebar tip={zenTip(workspace, "Leave zen mode")} onLeave={() => void workspace.dispatch({ type: "view.set-zen", zen: false })} /> : <PartBoundary name="header" className={`topbar ${sidebarOpen ? "" : "traffic-inset"}`.trimEnd()} resetKey={shownKey}>
           <WorkspaceHeader
-            currentThread={workspace.currentThread}
+            currentThread={workspace.currentThread} homeDay={workspace.homeDay}
             folder={workspace.folder}
             folderLabel={workspace.folderLabel}
             host={workspace.activeComputer && { id: workspace.activeComputer.id, name: workspace.activeComputer.name, offline: workspace.activeComputer.status !== "connected", reconnecting: workspace.activeComputer.status === "connecting" }}

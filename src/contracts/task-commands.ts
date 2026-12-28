@@ -17,13 +17,6 @@ import { sendStaysInReach } from "./task-send.js";
 
 export type TaskDropTarget = ThreadDropTarget;
 
-/** Home belongs to the computer that takes the command. */
-export type HomeCommand =
-  /** Empties Home's conversation and what its agent remembers of it. Its threads carry on. */
-  | { type: "home.start-fresh" }
-  /** Brings back the conversation the last fresh start put away. */
-  | { type: "home.undo" };
-
 /** Commands that carry no `taskId` act on the task the user is looking at, read from `currentId`. */
 /** Where a new thread starts and what it runs as, carried by the send that starts it. */
 export type ThreadStart = { project?: string; worktree?: boolean; worktreeId?: string; branch?: StartBranch; engine?: AgentEngine; model?: AgentModel; effort?: AgentEffort; role?: ThreadRole; policy?: ExecutionPolicy; fastMode?: boolean };
@@ -405,11 +398,6 @@ export const taskCommands = {
   "task.drop-queued": { fields: { taskId: optionalText, messageId: text, ifWaiting: optional(literals(true)) }, at: "thread", phone: namesQueued },
   "task.edit-queued": { fields: { taskId: optionalText, messageId: text }, at: "own", phone: namesQueued },
 } satisfies Declarations<TaskCommand>;
-
-export const homeCommands = {
-  "home.start-fresh": { fields: {}, at: "local", phone: phone.always },
-  "home.undo": { fields: {}, at: "local", phone: phone.always },
-} satisfies Declarations<HomeCommand>;
 
 const namesSideChat: phone.PhoneRule = (command) => phone.isString(command.chatId);
 const opensSideChat: phone.PhoneRule = (command) => phone.namesThread(command) && namesSideChat(command);

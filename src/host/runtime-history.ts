@@ -4,7 +4,6 @@ import { inputScope } from "../application/input-scope.js";
 import { shortcutCommands, type WorkspaceInput } from "../application/workspace-reducer.js";
 import { resolveScope, threadSummaries } from "../application/thread-projection.js";
 import type { ConversationMessage } from "../domain/conversation.js";
-import { isHome } from "../domain/home.js";
 import type { ThreadFilter, ThreadRequest } from "../contracts/threads.js";
 import { adoptPersistedMessages, type PersistenceQueue } from "./workspace-persistence.js";
 import { resolveThreadRead, type PreparedThreadRequest } from "./thread-reads.js";
@@ -70,10 +69,6 @@ export function createRuntimeHistory(host: HistoryHost) {
       case "run.compact":
       case "review.start":
         add(input.taskId ?? state.currentId);
-        break;
-      case "home.start-fresh":
-      case "home.undo":
-        add(state.threads.find(isHome)?.id);
         break;
       case "view.move-worktree":
         if (input.worktree !== null) add(state.currentId);

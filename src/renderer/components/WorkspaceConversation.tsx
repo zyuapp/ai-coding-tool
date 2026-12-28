@@ -1,10 +1,11 @@
 import { useMemo, useRef, type ReactNode } from "react";
 import { ApprovalCard } from "./ApprovalCard";
 import { ConversationTimeline } from "./ConversationTimeline";
-import { CoordinationBar, type ThreadCardsView } from "./Coordination";
+import { CoordinationBar, ThreadCards, ThreadCardsContext, type ThreadCardsView } from "./Coordination";
 import { HomeEmptyState } from "./HomeEmptyState";
 import { isHome } from "../../domain/home";
 import { isCoordinator } from "../../domain/coordination";
+import { useHomePage } from "../home-page";
 import { usePullRequestReads } from "../task-workspace/pull-request-reads";
 import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
 import type { FindView } from "../../application/workspace-find";
@@ -42,6 +43,9 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
     onSelect: actions.selectThread,
     ...(home ? { listedOn: computerName } : {}),
   }, [coordination.coordinator, coordination.members, worktreesById, actions, home, computerName]);
+  /** Home shows one day of its conversation, and what it is doing now only where that belongs. */
+  const page = useHomePage(workspace);
+  const live = page?.live ?? true;
   return (
     <div className={`work-area ${asking ? "coordination-bar-on" : ""}`}>
       {isCoordinator(workspace.currentThread) && !home && <CoordinatorReads
@@ -55,26 +59,30 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
       </div>}
       <div className="conversation" ref={transcriptRef}>
         <ConversationTimeline
+          key={page?.day}
           find={mine}
-          currentThread={workspace.currentThread}
+          currentThread={page?.thread ?? workspace.currentThread}
           engine={workspace.engine}
           engineLabel={workspace.engineLabel}
           folder={workspace.folder}
           {...(workspace.workspaceId ? { workspaceId: workspace.workspaceId } : {})}
-          status={workspace.status}
+          status={live ? workspace.status : "idle"}
           compacting={workspace.compacting}
           retrying={workspace.retrying}
-          limitPause={workspace.limitPause}
-          waitingOn={workspace.waitingOn}
+          limitPause={live ? workspace.limitPause : null}
+          waitingOn={live ? workspace.waitingOn : null}
           blocked={workspace.approval !== undefined}
-          streamingTail={workspace.streamingTail}
-          readingPoint={workspace.readingPoint}
-          onReadingPointMove={(point) => {
+          streamingTail={live ? workspace.streamingTail : null}
+          /** The place kept is today's; an earlier day opens at its end each time. */
+          readingPoint={page?.earlier ? null : workspace.readingPoint}
+          onReadingPointMove={page?.earlier ? undefined : (point) => {
             if (workspace.currentThread) void workspace.dispatch({ type: "view.reading-point", taskId: workspace.currentThread.id, point });
           }}
           scrollContainerRef={transcriptRef}
           restored={workspace.restored}
-          {...(home && workspace.home ? { opening: <HomeEmptyState home={workspace.home} remembers={Boolean(coordination.memory?.notes.length)} /> } : {})}
+          {...(page ? { span: page, opening: <HomeEmptyState remembers={Boolean(coordination.memory?.notes.length)}>
+            {page.starts.length > 0 && <ThreadCardsContext.Provider value={threadCards}><ThreadCards threadIds={page.starts.map((start) => start.id)} /></ThreadCardsContext.Provider>}
+          </HomeEmptyState> } : {})}
           annotations={workspace.annotations}
           annotationReveal={workspace.annotationReveal}
           onAnnotateAdd={({ quote, note, anchor }) => void workspace.dispatch({ type: "annotation.add", quote, note, anchor })}
@@ -82,7 +90,7 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
           onAnnotateRemove={(annotationId) => void workspace.dispatch({ type: "annotation.remove", annotationId })}
           onAnnotateSide={onAnnotateSide}
           threadCards={threadCards}
-          starts={coordination.starts}
+          starts={page?.starts ?? coordination.starts}
         />
         {/** A coordinator's own approval waits in its Needs-you card beside its threads'. */}
         {workspace.approval && !coordination.approvals.some(({ approval }) => approval.approvalId === workspace.approval?.approvalId) && (

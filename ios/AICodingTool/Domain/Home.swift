@@ -59,12 +59,4 @@ extension TranscriptBlock {
 
 extension MobileHome {
     static let title = "Home"
-
-    /// What a fresh start left going, so forgetting the conversation never reads as dropping its work.
-    var forgotten: String {
-        let left = running == 0 ? "" : running == 1
-            ? " Your thread is still running, and Home will tell you when it finishes."
-            : " Your \(running) threads are still running, and Home will tell you when they finish."
-        return "Home has forgotten the last conversation.\(left)"
-    }
 }

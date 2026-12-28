@@ -19,8 +19,6 @@ export type TaskStoreDelta = {
   tasks: Array<{
     task: PersistedTask;
     messages: Array<{ index: number; message: ConversationMessage }>;
-    /** The conversation stored before is not the one the thread has now, so it goes first. */
-    replaces?: true;
     subagents?: Array<{ index: number; subagent: PersistedSubagent }>;
     activity?: Array<{ subagentId: string; index: number; item: SubagentActivity }>;
   }>;

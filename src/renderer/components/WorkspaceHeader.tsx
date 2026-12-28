@@ -1,9 +1,11 @@
-import { LuChevronLeft as ChevronLeft, LuChevronRight as ChevronRight, LuClipboardList as ClipboardList, LuEraser as Eraser, LuFocus as Focus, LuFolderOpen as FolderOpen, LuPanelLeft as PanelLeft, LuPanelRight as PanelRight, LuPencil as Pencil } from "react-icons/lu";
+import { LuChevronLeft as ChevronLeft, LuChevronRight as ChevronRight, LuClipboardList as ClipboardList, LuFocus as Focus, LuFolderOpen as FolderOpen, LuPanelLeft as PanelLeft, LuPanelRight as PanelRight, LuPencil as Pencil } from "react-icons/lu";
 import type { InstalledApp } from "../../contracts/ipc";
 import type { Thread } from "../../domain/thread";
 import { isHome } from "../../domain/home";
-import { CommandButton, CommandIconButton } from "./CommandControl";
+import type { HomeDay } from "../../domain/home-days";
+import { CommandButton } from "./CommandControl";
 import type { DockLauncher } from "./dock-registry";
+import { HomeDayPicker } from "./HomeDayPicker";
 import { HostMark } from "./HostMark";
 import { OpenInMenu } from "./OpenInMenu";
 import { PopoverMenu } from "./PopoverMenu";
@@ -18,6 +20,8 @@ const FORWARD_TIP = shortcutTip("Forward", "Mod+]");
 
 type WorkspaceHeaderProps = {
   currentThread?: Thread;
+  /** The earlier day Home is open on, or null for today. */
+  homeDay: HomeDay | null;
   folder: string;
   /** What the folder is called, which is the project's name rather than the directory's. */
   folderLabel: string;
@@ -66,8 +70,8 @@ type WorkspaceHeaderProps = {
 type HeadingProps = Pick<WorkspaceHeaderProps, "currentThread" | "folder" | "folderLabel" | "host" | "openMenu" | "onSetOpenMenu" | "onRenameThread" | "onForkThread" | "onArchiveThread" | "onSetPinned" | "onSetThreadRole" | "coordinators" | "onSetCoordinator" | "notifications" | "onSetMuted" | "stoppable" | "onStopAll">;
 
 function ThreadHeading(props: HeadingProps) {
-  /** Home keeps its name and its place, so its heading offers neither renaming nor the thread's menu. */
-  if (isHome(props.currentThread)) return <h1><span className="heading-thread">{props.currentThread!.title}</span></h1>;
+  /** Home is a place rather than a thread, so only a screen reader is told its name here. */
+  if (isHome(props.currentThread)) return <h1 className="visually-hidden">{props.currentThread!.title}</h1>;
   return <NamedHeading {...props} />;
 }
 
@@ -130,10 +134,8 @@ function NamedHeading({ currentThread, folder, folderLabel, host, openMenu, onSe
   );
 }
 
-export function WorkspaceHeader({ currentThread, folder, folderLabel, host, sidebarOpen, canGoBack, canGoForward, onGoBack, onGoForward, sessionPanelOpen, rightDockOpen, dockKeys, zen, workingSubagents, openMenu, canOpenFolder, apps, onListApps, onSetOpenMenu, onOpenInApp, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll, onToggleSidebar, onToggleSessionPanel, onToggleRightDock, onChooseFolder }: WorkspaceHeaderProps) {
+export function WorkspaceHeader({ currentThread, homeDay, folder, folderLabel, host, sidebarOpen, canGoBack, canGoForward, onGoBack, onGoForward, sessionPanelOpen, rightDockOpen, dockKeys, zen, workingSubagents, openMenu, canOpenFolder, apps, onListApps, onSetOpenMenu, onOpenInApp, onRenameThread, onForkThread, onArchiveThread, onSetPinned, onSetThreadRole, coordinators, onSetCoordinator, notifications, onSetMuted, stoppable, onStopAll, onToggleSidebar, onToggleSessionPanel, onToggleRightDock, onChooseFolder }: WorkspaceHeaderProps) {
   const working = workingSubagents > 0 ? `${workingSubagents} ${workingSubagents === 1 ? "agent" : "agents"} working` : "";
-  /** What it starts over is this computer's Home, so another's offers nothing here. */
-  const startsFresh = isHome(currentThread) && !host && currentThread!.messages.length > 0;
   const openIn = { blocked: canOpenFolder ? null : "Worktree is still being created", apps, onListApps, onOpenInApp };
   return (
     <header className={`topbar ${sidebarOpen ? "" : "traffic-inset"}`.trimEnd()}>
@@ -173,13 +175,8 @@ export function WorkspaceHeader({ currentThread, folder, folderLabel, host, side
           {!folder && !isHome(currentThread) && <Button variant="soft" className="heading-choose-folder" data-tip="Choose a project folder" aria-label="Choose a project folder" icon={<FolderOpen size={14} aria-hidden="true" />} onClick={onChooseFolder}><span>Choose a project folder</span></Button>}
         </div>
       </div>
-      {startsFresh && currentThread!.home?.setAside && <CommandButton variant="soft" pill command={{ type: "home.undo" }}>Undo</CommandButton>}
       <div className="toolbar-group glass-pane">
-        {startsFresh && (
-          <CommandIconButton label="Start fresh" command={{ type: "home.start-fresh" }}>
-            <Eraser size={18} aria-hidden="true" />
-          </CommandIconButton>
-        )}
+        {isHome(currentThread) && <HomeDayPicker messages={currentThread!.messages} picked={homeDay} openMenu={openMenu} onSetOpenMenu={onSetOpenMenu} />}
         {folder && <OpenInMenu {...openIn} openMenu={openMenu} onSetOpenMenu={onSetOpenMenu} />}
         {folder && zen.available && (
           <IconButton className="zen-toggle" label="Enter zen mode" tip={zen.tip} onClick={zen.onEnter}>

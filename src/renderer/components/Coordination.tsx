@@ -289,7 +289,7 @@ export function HomeMemory(notes: NotesProps) {
   const keepPlace = useKeyboardPlace(root, rememberOverviewPlace, (place, at) => overviewFocus(place, at, NO_GROUPS));
   return (
     <div ref={root} className="coordination-overview home-memory" role="region" aria-label="What Home remembers" onClickCapture={keepPlace}>
-      <p className="home-memory-about">Home and the threads it starts follow these. Starting fresh keeps them.</p>
+      <p className="home-memory-about">Home and the threads it starts follow these.</p>
       <CommandGate command={{ type: "memory.add", taskId: notes.taskId, text: "" }}>
         <NoteList {...notes} />
       </CommandGate>

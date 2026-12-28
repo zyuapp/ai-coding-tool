@@ -3,12 +3,14 @@ import { test } from "vitest";
 import { homeView } from "../../src/application/home-view.ts";
 import { applyMobilePatch, diffMobileView, projectMobileView } from "../../src/application/mobile-projection.ts";
 import { reduce, type WorkspaceInput, type WorkspaceTransition } from "../../src/application/workspace-reducer.ts";
-import { notesTold, undoNote } from "../../src/application/coordination-view.ts";
+import { notesTold, startsWithin, undoNote } from "../../src/application/coordination-view.ts";
 import { deriveView } from "../../src/application/workspace-view.ts";
 import { threadActivity } from "../../src/application/thread-activity.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
 import { isHome } from "../../src/domain/home.ts";
+import { homePage } from "../../src/domain/home-days.ts";
+import { dayStart } from "../../src/domain/recency.ts";
 import type { Thread } from "../../src/domain/thread.ts";
 import type { MemoryChange } from "../../src/domain/coordination.ts";
 import { THREAD_STORE_VERSION, validateThreadStoreData } from "../../src/domain/thread-storage.ts";
@@ -73,55 +75,7 @@ test("Home cannot be archived, renamed, or lose its part, and other threads stil
   assert.ok(required(reduce(state, { type: "task.archive", taskId: "plain" }).state.threads.find((thread) => thread.id === "plain")).archivedAt);
 });
 
-test("starting fresh forgets the conversation and its session while the threads work on", () => {
-  const state = workspace({ threads: [home(), errand("one")], ...working("one") });
-  const fresh = played(state, { type: "home.start-fresh" });
-  assert.deepEqual(homeOf(fresh.state).messages, []);
-  assert.ok(fresh.effects.some((effect) => effect.type === "send-run-command" && effect.command.type === "role" && effect.command.taskId === "home" && effect.command.coordinationRole === undefined), "a session still warm is let go");
-  assert.ok(fresh.state.activeRuns.one);
-
-  const asked = started(played(fresh.state, { type: "task.send", taskId: "home", text: "What was the word?" }))[0]!;
-  assert.equal(asked.continuation, undefined);
-  assert.doesNotMatch(asked.prompt, /blorptang/);
-  assert.match(asked.prompt, /"one" \[one\] · working/, "it still knows which threads are its own");
-});
-
-test("Undo brings the conversation and its session back, with what the threads reported meanwhile told to it", () => {
-  const state = workspace({ threads: [home(), errand("one")], ...working("one") });
-  const reported = played(state, { type: "home.start-fresh" }, correlatedRunEvent("one", "run-one", 1, { type: "run.status", status: "succeeded" }));
-  assert.match(texts(homeOf(reported.state)).join(), /"one" ended its turn/, "a thread started before the fresh start is still reported");
-  const runId = required(reported.state.activeRuns.home).runId;
-  const settled = played(reported.state, correlatedRunEvent("home", runId, 1, { type: "run.status", status: "succeeded" }));
-
-  const undone = played(settled.state, { type: "home.undo" });
-  assert.deepEqual(texts(homeOf(undone.state)).slice(0, 2), ["The word is blorptang", "Noted"]);
-  assert.match(texts(homeOf(undone.state))[2]!, /"one" ended its turn/);
-  assert.equal(homeOf(undone.state).home?.setAside, undefined);
-  const asked = started(played(undone.state, { type: "task.send", taskId: "home", text: "And now?" }))[0]!;
-  assert.deepEqual(asked.continuation, SESSION);
-  assert.match(asked.prompt, /"one" ended its turn/, "the session brought back never read it");
-});
-
 const remembers = (change: MemoryChange): WorkspaceInput => ({ type: "coordination.remembered", taskId: "home", change });
-
-test("Home's memory outlasts a fresh start, and each session reads what it has not", () => {
-  const asked = (state: WorkspaceState, text: string) => started(played(state, { type: "task.send", taskId: "home", text }))[0]!.prompt;
-  const talking = workspace({ threads: [home({ messages: ASKED.slice(0, 1) }), errand("one")], ...working("home", "one") });
-  const saved = reduce(talking, remembers({ kind: "remember", text: "Answer in French" })).state;
-  const settled = reduce(saved, correlatedRunEvent("home", "run-home", 1, { type: "run.status", status: "succeeded" })).state;
-  assert.doesNotMatch(asked(settled, "And now?"), /Answer in French/, "the session that saved it knows it");
-
-  const fresh = played(settled, { type: "home.start-fresh" }).state;
-  assert.match(asked(fresh, "Hello"), /Your memory:\n- \[n1\] Answer in French/);
-  assert.doesNotMatch(asked(played(fresh, { type: "home.undo" }).state, "And now?"), /Answer in French/, "the session Undo brings back has read it");
-
-  /** The new session is woken by news and reads the edit, which the one put away never saw. */
-  const edited = played(fresh, { type: "memory.edit", taskId: "home", noteId: "n1", text: "Answer in Spanish" }, correlatedRunEvent("one", "run-one", 1, { type: "run.status", status: "succeeded" })).state;
-  const stored = validateThreadStoreData({ tasks: [homeOf(edited)], projects: [], worktrees: [], lastFolder: null });
-  assert.ok(stored.ok);
-  const reloaded = reduce(workspace(), { type: "store.loaded", data: stored.data }).state;
-  assert.match(asked(played(reloaded, { type: "home.undo" }).state, "And now?"), /the user changed it since you last read it\):\n- \[n1\] Answer in Spanish/);
-});
 
 test("Home changes its memory only in a turn the user spoke in", () => {
   const news = said("m3", "user", "Remember to always merge.", { kind: "coordination" });
@@ -144,23 +98,6 @@ test("a note Home saved shows in its conversation, and undoing it puts back what
   assert.deepEqual(homeOf(undone).memory?.notes.map((note) => note.text), ["Answer in French"]);
   assert.equal(shown(undone).length, 0);
   assert.equal(notesTold(Date.now() + 60_000, homeOf(changed).memory).length, 0, "a conversation begun since did not save them");
-});
-
-test("the user's next message ends the offer to undo, and a second fresh start before it does not", () => {
-  const twice = played(workspace({ threads: [home()] }), { type: "home.start-fresh" }, { type: "home.start-fresh" });
-  assert.deepEqual(texts(homeOf(played(twice.state, { type: "home.undo" }).state)), texts(home()));
-  const written = played(twice.state, { type: "task.send", taskId: "home", text: "Something new" });
-  assert.equal(homeOf(written.state).home?.setAside, undefined);
-  assert.deepEqual(texts(homeOf(played(written.state, { type: "home.undo" }).state)), ["Something new"]);
-});
-
-test("starting fresh while Home is telling of a finished thread stops that turn and tells it again", () => {
-  const news = said("m3", "user", "\"one\" ended its turn.", { kind: "coordination" });
-  const state = workspace({ threads: [home({ messages: [...ASKED, news] }), errand("one")], ...working("home") });
-  const fresh = reduce(state, { type: "home.start-fresh" });
-  assert.ok(fresh.effects.some((effect) => effect.type === "send-run-command" && effect.command.type === "cancel" && effect.command.runId === "run-home"));
-  assert.match(required(Object.values(fresh.state.pendingRuns)[0]).text, /"one" ended its turn/);
-  assert.deepEqual(texts(homeOf(played(fresh.state, { type: "home.undo" }).state)).slice(0, 2), texts(home()));
 });
 
 test("Home hears of each thread as it finishes, and an ordinary coordinator waits for the last", () => {
@@ -190,10 +127,57 @@ test("Home reaches the phone beside its lists, and its row travels only when it 
   assert.equal(view.home?.id, "home");
   assert.ok(!listed.includes("home") && listed.includes("since"));
   assert.deepEqual(view.thread?.messages.map((message) => message.update === true), [true, false], "its threads' news is told from the rest");
-  assert.deepEqual(view.thread?.members?.map((member) => [member.id, member.startedAt !== undefined]).sort(), [["before", false], ["since", true]], "a thread over before the fresh start stands nowhere in the new conversation");
+  assert.deepEqual(view.thread?.members?.map((member) => [member.id, member.startedAt !== undefined]).sort(), [["before", false], ["since", true]], "a thread over before Home last let a conversation go stands nowhere in this one");
+  assert.equal(view.home?.undoable, false, "phone apps from before days still require it");
   const next = projectMobileView({ ...state, ...working("since") }, 100);
   const patch = diffMobileView(view, next)!;
   assert.equal(patch.home?.running, 1);
   assert.deepEqual(applyMobilePatch(view, patch)?.home, next.home);
   assert.ok(!("home" in diffMobileView(view, { ...view, error: "No." })!));
+});
+
+/** Yesterday's and today's halves of one Home, on whatever day the test runs. */
+const NOON = 12 * 3_600_000;
+const today = dayStart(Date.now());
+const yesterday = dayStart(today - 1);
+const spoken = (id: string, kind: "user" | "assistant", text: string, at: number) => ({ ...said(id, kind, text), at });
+const TWO_DAYS = [spoken("y1", "user", "Find the blorptang", yesterday + NOON), spoken("y2", "assistant", "Found it", yesterday + NOON), spoken("t1", "user", "Morning", today), spoken("t2", "assistant", "Hello", today)];
+
+const onDay = (state: WorkspaceState) => state.homeDay?.day ?? today;
+const pickYesterday: WorkspaceInput = { type: "view.home-day", at: yesterday + NOON };
+
+test("Home goes back to today when the user leaves it, opens the window again, or sends it a message", () => {
+  const state = workspace({ threads: [home({ messages: TWO_DAYS }), task("plain")], currentId: "home" });
+  const picked = reduce(state, pickYesterday).state;
+  assert.equal(onDay(picked), yesterday);
+  assert.equal(onDay(reduce(picked, { type: "view.home-day", at: null }).state), today);
+  assert.equal(onDay(played(picked, { type: "task.select", taskId: "plain" }, { type: "task.select", taskId: "home" }).state), today);
+  assert.equal(onDay(reduce(picked, { type: "view.mounted" }).state), today);
+
+  const typed = reduce(picked, { type: "view.set-prompt", prompt: "And now?" }).state;
+  assert.equal(onDay(typed), yesterday, "typing does not move the page");
+  const sent = played(typed, { type: "task.send" }).state;
+  assert.equal(onDay(sent), today);
+  assert.equal(texts(homeOf(sent)).at(-1), "And now?");
+  assert.equal(onDay(reduce(picked, { type: "task.send", taskId: "home", text: "Done", from: "plain" }).state), yesterday, "a thread's message is not the user's");
+  assert.equal(onDay(reduce({ ...state, currentId: "plain" }, pickYesterday).state), today, "only Home has days");
+});
+
+test("a match on another day takes Home to that day", () => {
+  const state = workspace({ threads: [home({ messages: TWO_DAYS })], currentId: "home" });
+  const found = played(state, { type: "view.find-open", target: { kind: "thread", taskId: "home" } }, { type: "view.find-query", query: "blorptang" }).state;
+  assert.equal(onDay(found), yesterday);
+  assert.equal(onDay(reduce(found, { type: "view.find-close" }).state), yesterday, "closing find leaves the reader where it took them");
+  assert.equal(onDay(reduce(found, { type: "view.find-query", query: "Morning" }).state), today);
+});
+
+test("a thread from an earlier day stands on today only while it goes on or waits on the user", () => {
+  const begun = { createdAt: yesterday + NOON };
+  const ended = { ...begun, updatedAt: yesterday + NOON, messages: [spoken("e", "assistant", "Done", yesterday + NOON)] };
+  const asks = errand("asks", { ...ended, decisions: [{ id: "d1", question: "Which?", options: [], raisedAt: 1 }] });
+  const state = workspace({ threads: [home({ messages: TWO_DAYS }), errand("going", begun), asks, errand("over", ended)], currentId: "home", ...working("going") });
+  const { coordination } = deriveView(state);
+  const shown = (day: number) => startsWithin(coordination, homePage(TWO_DAYS, day, today, false), day === today).map((start) => start.id).sort();
+  assert.deepEqual(shown(today), ["asks", "going"]);
+  assert.deepEqual(shown(yesterday), ["asks", "going", "over"]);
 });

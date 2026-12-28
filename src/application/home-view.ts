@@ -17,8 +17,6 @@ export type HomeView = {
   unread: boolean;
   /** How many of its threads are working. */
   running: number;
-  /** The conversation the last fresh start put away can still come back. */
-  undoable: boolean;
 };
 
 /** Home as the window shows it, or null before the workspace has one. */
@@ -39,6 +37,5 @@ export function homeView(state: Pick<WorkspaceState, "threads" | "computers" | "
     working,
     unread: hasUnreadAttention(home),
     running,
-    undoable: home.home?.setAside !== undefined,
   };
 }

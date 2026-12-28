@@ -560,11 +560,15 @@ const DROPPABLE_ITEMS: Readonly<Record<string, (value: unknown) => boolean>> = {
   proposals: isThreadProposal,
 };
 
-/** What Start fresh put away, held to what a thread's own conversation and session are. */
-function isSetAside(value: unknown): boolean {
-  return isRecord(value) &&
-    Array.isArray(value.messages) && value.messages.every(isConversationMessage) &&
-    isAgentEngine(value.engine) && isExecutionPolicy(value.executionPolicy) &&
+/**
+ * The conversation that versions with Start fresh put away inside Home's record: its messages, the
+ * session that still knows them, and what that session ran on.
+ */
+type SetAside = Pick<Thread, "continuation" | "continuationStatus" | "contextUsage" | "parkedSessions" | "handoff" | "inheritedContinuation" | "engine" | "model" | "effort" | "fastMode" | "decisions"> & { since?: number; heard?: number };
+
+/** Held to what a thread's own session is. Its messages are read apart, so one bad field never costs them. */
+function isSetAsideSession(value: Record<string, unknown>): value is SetAside {
+  return isAgentEngine(value.engine) &&
     (value.model === undefined || isModelId(value.model)) &&
     (value.effort === undefined || isAgentEffort(value.effort)) &&
     (value.fastMode === undefined || typeof value.fastMode === "boolean") &&
@@ -578,10 +582,44 @@ function isSetAside(value: unknown): boolean {
     (value.since === undefined || finiteNumber(value.since));
 }
 
+/** A stored Home with the conversation it had set aside taken out of its record: `messages` go before the `followed` ones it has now. */
+export function withSetAsideRejoined<Home extends Omit<Thread, "messages">>(home: Home, followed: boolean): { home: Home; messages: ConversationMessage[] } {
+  const { setAside, ...state } = home.home as HomeState & { setAside?: unknown };
+  const messages = isRecord(setAside) && Array.isArray(setAside.messages) ? setAside.messages.filter(isConversationMessage) : [];
+  if (!isRecord(setAside) || !isSetAsideSession(setAside)) return { home: { ...home, home: state }, messages };
+  const {
+    continuation: _continuation, contextUsage: _usage, parkedSessions: _parked, handoff: _handoff, inheritedContinuation: _inherited,
+    decisions: raised, memory, ...rest
+  } = home;
+  const { continuation, continuationStatus, contextUsage, parkedSessions, handoff, inheritedContinuation, engine, model, effort, fastMode, decisions, since, heard } = setAside;
+  const last = messages.at(-1)?.id;
+  /** The session brought back never read what came in since, so its next prompt carries it. */
+  const owed = handoff ?? (followed ? last === undefined ? {} : { after: last } : undefined);
+  const open = [...decisions ?? [], ...raised ?? []];
+  const { heard: _read, ...unheard } = memory ?? {};
+  /** What Home runs on stays as it is now, unless its session belongs to another engine. */
+  const { model: _model, effort: _effort, fastMode: _fast, ...plain } = rest;
+  const runs = engine === home.engine ? rest : { ...plain, engine, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fastMode === undefined ? {} : { fastMode }) };
+  return {
+    messages,
+    home: {
+      ...runs,
+      continuationStatus,
+      ...(continuation ? { continuation } : {}),
+      ...(contextUsage ? { contextUsage } : {}),
+      ...(parkedSessions ? { parkedSessions } : {}),
+      ...(owed ? { handoff: owed } : {}),
+      ...(inheritedContinuation ? { inheritedContinuation } : {}),
+      ...(open.length ? { decisions: open } : {}),
+      ...(memory ? { memory: { ...unheard, ...(heard === undefined ? {} : { heard }) } } : {}),
+      home: since === undefined ? {} : { since },
+    } as Home,
+  };
+}
+
 /** Home stays Home whatever of its state this build cannot read, so a workspace never gains a second one. */
 function readHome(home: unknown): HomeState {
-  if (!isRecord(home)) return {};
-  return { ...(finiteNumber(home.since) ? { since: home.since } : {}), ...(isSetAside(home.setAside) ? { setAside: home.setAside } : {}) };
+  return isRecord(home) && finiteNumber(home.since) ? { since: home.since } : {};
 }
 
 /** Whether every field and list item a thread can do without is one this build reads, which the tables alone say. */

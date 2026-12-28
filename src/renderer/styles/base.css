@@ -26,6 +26,8 @@
 ::-webkit-scrollbar-thumb:horizontal { background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04) 70%); }
 /* Under the pointer it swells and clears, as the system's own does. */
 ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { border-width: 3px; background-color: rgb(from var(--p-fg-0) r g b / 0.26); }
+/** Words only a screen reader needs. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 html, body, #root { height: 100%; margin: 0; }
 body { overflow: hidden; font-size: var(--text-content); }
 button, textarea, select { font: inherit; }

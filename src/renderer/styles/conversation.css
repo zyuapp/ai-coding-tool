@@ -55,7 +55,10 @@
 .conversation > .empty-state.home-empty { padding-inline: 24px; }
 .conversation > .empty-state.home-empty h2 { margin-top: 0; }
 .conversation > .empty-state.home-empty p { text-wrap: balance; }
-.home-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+.home-empty-memory { margin-top: 18px; }
+/** Work from an earlier day that still goes on stands under the question, and a long list scrolls rather than losing its top. */
+.conversation > .empty-state.home-empty:has(> .home-threads) { height: auto; min-height: 100%; }
+.home-empty > .home-threads { max-width: 560px; margin-top: 24px; text-align: left; }
 /* Held back a moment, so a quick restore never flashes it. */
 .empty-state > .empty-loading { font-size: var(--text-control); animation: empty-loading-in 200ms ease-out 400ms both; }
 @keyframes empty-loading-in { from { opacity: 0; } }

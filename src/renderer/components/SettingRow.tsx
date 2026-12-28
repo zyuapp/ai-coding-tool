@@ -45,7 +45,7 @@ export function SettingStatus({ done, quiet, children }: { done: boolean; quiet?
   return (
     <span className={`setting-status ${done ? "granted" : quiet ? "blank" : "pending"}`} aria-hidden={quiet || undefined}>
       {children ?? (done && <Check size={14} aria-hidden="true" />)}
-      {!quiet && <span className="setting-status-label">{done ? "Done" : "Not done"}</span>}
+      {!quiet && <span className="visually-hidden">{done ? "Done" : "Not done"}</span>}
     </span>
   );
 }

@@ -5,7 +5,7 @@ import { isAutomation, type Automation } from "../domain/automation.js";
 import type { Subagent, SubagentActivity } from "../domain/run.js";
 import type { ConversationMessage } from "../domain/conversation.js";
 import type { Project } from "../domain/project.js";
-import { parseStoredConversationMessages, validateThreadStoreData, type ThreadStoreData } from "../domain/thread-storage.js";
+import { parseStoredConversationMessages, validateThreadStoreData, withSetAsideRejoined, type ThreadStoreData } from "../domain/thread-storage.js";
 import type { Thread } from "../domain/thread.js";
 import type { LoadedTaskStore } from "../contracts/ipc.js";
 import { isWorktree, type Worktree } from "../domain/worktree.js";
@@ -87,6 +87,7 @@ export class TaskDatabase {
     `);
     this.liftEmbeddedSubagents();
     this.liftEmbeddedWorktrees();
+    this.rejoinSetAside();
   }
 
   /** Counts and indexed timestamps let the thread list load without reading conversation bodies. */
@@ -185,6 +186,31 @@ export class TaskDatabase {
       this.database.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  /** Home could once start fresh, which put its conversation away inside its own record. Those messages go back to rows of their own, before whatever was said since. */
+  private rejoinSetAside() {
+    const stale = this.database.prepare("SELECT id, data, message_count AS said FROM tasks WHERE json_valid(data) AND json_type(data, '$.home.setAside') IS NOT NULL").all() as Array<{ id: string; data: string; said: number }>;
+    if (!stale.length) return;
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const shift = this.database.prepare("UPDATE messages SET position = position + ? WHERE task_id = ?");
+      for (const { id, data, said } of stale) {
+        const { home, messages } = withSetAsideRejoined(JSON.parse(data) as Omit<Thread, "messages">, said > 0);
+        shift.run(messages.length, id);
+        messages.forEach((message, index) => this.writeMessage(id, index, message));
+        this.saveTask.run(id, JSON.stringify(home));
+      }
+      this.database.exec("COMMIT");
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  private writeMessage(taskId: string, index: number, message: ConversationMessage) {
+    const withdrawn = message.withdrawn ?? (message as ConversationMessage & { quiet?: boolean }).quiet;
+    this.saveMessage.run(taskId, message.id, index, JSON.stringify(message), message.at, withdrawn ? 0 : 1, message.attachments?.length ? 1 : 0);
   }
 
   private writeSubagent(taskId: string, index: number, subagent: Subagent) {
@@ -311,15 +337,10 @@ export class TaskDatabase {
     return result;
   }
 
-  /** Every image a stored message still names, those Home set aside among them, as the absolute paths the messages carry. */
+  /** Every image a stored message still names, as the absolute paths the messages carry. */
   attachmentPaths(): string[] {
     return Array.from(
-      this.database.prepare(`
-        SELECT value FROM messages, json_each(json_extract(messages.data, '$.attachments')) WHERE messages.has_attachment = 1 AND type = 'text'
-        UNION
-        SELECT named.value FROM tasks, json_each(json_extract(tasks.data, '$.home.setAside.messages')) AS message, json_each(json_extract(message.value, '$.attachments')) AS named
-          WHERE json_type(tasks.data, '$.home.setAside') = 'object' AND named.type = 'text'
-      `).iterate() as Iterable<{ value: string }>,
+      this.database.prepare("SELECT DISTINCT value FROM messages, json_each(json_extract(messages.data, '$.attachments')) WHERE messages.has_attachment = 1 AND type = 'text'").iterate() as Iterable<{ value: string }>,
       ({ value }) => value,
     );
   }
@@ -376,28 +397,21 @@ export class TaskDatabase {
       if (delta.lastFolder !== undefined && writesLastFolder) {
         this.database.prepare("INSERT INTO settings (key, value) VALUES ('lastFolder', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(delta.lastFolder));
       }
-      const replaced = delta.tasks.flatMap((change) => change.replaces ? [change.task.id] : []);
-      const emptied = [...delta.removedTasks ?? [], ...replaced];
-      if (emptied.length) {
+      if (delta.removedTasks?.length) {
+        const dropTask = this.database.prepare("DELETE FROM tasks WHERE id = ?");
         const dropMessages = this.database.prepare("DELETE FROM messages WHERE task_id = ?");
         const dropSubagents = this.database.prepare("DELETE FROM subagents WHERE task_id = ?");
         const dropActivity = this.database.prepare("DELETE FROM subagent_activity WHERE task_id = ?");
-        for (const id of emptied) {
+        for (const id of delta.removedTasks) {
           dropMessages.run(id);
           dropActivity.run(id);
           dropSubagents.run(id);
+          dropTask.run(id);
         }
-      }
-      if (delta.removedTasks?.length) {
-        const dropTask = this.database.prepare("DELETE FROM tasks WHERE id = ?");
-        for (const id of delta.removedTasks) dropTask.run(id);
       }
       for (const change of delta.tasks) {
         this.saveTask.run(change.task.id, JSON.stringify(change.task));
-        for (const { index, message } of change.messages) {
-          const withdrawn = message.withdrawn ?? (message as ConversationMessage & { quiet?: boolean }).quiet;
-          this.saveMessage.run(change.task.id, message.id, index, JSON.stringify(message), message.at, withdrawn ? 0 : 1, message.attachments?.length ? 1 : 0);
-        }
+        for (const { index, message } of change.messages) this.writeMessage(change.task.id, index, message);
         for (const { index, subagent } of change.subagents ?? []) this.saveSubagent.run(change.task.id, subagent.id, index, JSON.stringify(subagent));
         for (const { subagentId, index, item } of change.activity ?? []) this.saveActivity.run(change.task.id, subagentId, item.id, index, JSON.stringify(item));
       }

@@ -10,9 +10,10 @@ import { shownPageEffects } from "./workspace-reducer/browser-tabs.js";
 import { prunedWorkflowPanels, TAKE_KEYS, withOverviewPanels } from "./workspace-reducer/dock-tabs.js";
 import { prunedFind } from "./workspace-reducer/find.js";
 import { settledZen, zenAllowed } from "./workspace-zen.js";
+import { settledHomeDay } from "./home-day.js";
 import { settledUnlisted } from "./project-commands.js";
 import { settledArchivePrompt } from "./workspace-dialogs.js";
-import { rejected, settled } from "./workspace-reducer/shared.js";
+import { now, rejected, settled } from "./workspace-reducer/shared.js";
 import { askedByThread, computerOfThread, leavesComputer, routeInput, type InputRoute } from "./computers.js";
 import { activeComputer, selectedComputer } from "./state/computers.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
@@ -37,7 +38,7 @@ export { AUTOMATION_PANEL, DIFF_PANEL, OVERVIEW_PANEL, SIMULATOR_PANEL } from ".
  * driving the app); events report what the outside world did back. Nothing here touches Electron.
  */
 export function reduce(state: WorkspaceState, input: WorkspaceInput): WorkspaceTransition {
-  const transition = reduceInput(state, input);
+  const transition = settledHomeDay(state, input, reduceInput(state, input), now());
   const next = settledArchivePrompt(settledZen(state, transition.state));
   return next === transition.state ? transition : { ...transition, state: next };
 }

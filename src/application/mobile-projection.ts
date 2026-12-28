@@ -38,7 +38,7 @@ import { projectBeside, projectDock } from "./mobile-dock.js";
 import { projectSession } from "./mobile-session.js";
 import { projectMobileSettings } from "./mobile-settings.js";
 import { isPhoneCommand } from "../contracts/workspace-view-input.js";
-import type {
+import type { MobileHome,
   MobileActivity,
   MobileArchivedThread,
   MobileDecision,
@@ -175,6 +175,11 @@ export function mobileEngineView(engines: MobileEngines | undefined): MobileEngi
  */
 export type PhoneSight = { shown: WorkspaceState; starting?: string; unsent?: { id: string; text: string } };
 
+function projectMobileHome(state: WorkspaceState): MobileHome | null {
+  const { home } = workspaceViewCollections(state);
+  return home && { ...home, undoable: false };
+}
+
 /** Everything a phone reads, derived from workspace state alone. With no sight given it reads the window's own thread and draft. */
 export function projectMobileView(state: WorkspaceState, at: number, sight?: PhoneSight): MobileView {
   const shown = sight?.shown ?? state;
@@ -242,7 +247,7 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
     usage: projectMobileUsage(shown, view, at),
     archived: workspaceViewCollections(state).archivedThreads.length,
     settings: projectMobileSettings(state),
-    home: workspaceViewCollections(state).home,
+    home: projectMobileHome(state),
     thread,
     draft: thread ? null : projectMobileDraft(shown, view, sight ? sight.starting : draftStarting(state), sight?.unsent),
     error: state.actionError,

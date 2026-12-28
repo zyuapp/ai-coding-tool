@@ -10,7 +10,7 @@ import type { Automation } from "../../src/domain/automation.ts";
 import type { Subagent } from "../../src/domain/run.ts";
 import type { ConversationMessage } from "../../src/domain/conversation.ts";
 import type { ThreadStoreData } from "../../src/domain/thread-storage.ts";
-import { homeThread, startedFresh, undone } from "../../src/domain/home.ts";
+import { homeThread } from "../../src/domain/home.ts";
 import { threadLastOutputAt, threadCreatedAt, type Thread } from "../../src/domain/thread.ts";
 import { persistenceDelta, type PersistenceState } from "../../src/host/workspace-persistence.ts";
 
@@ -195,34 +195,59 @@ test("SQLite task storage appends and updates messages without rewriting the tra
   }
 });
 
-test("a Home that starts fresh keeps its old conversation set aside across restarts, and Undo stores it back", async () => {
+/** What versions with Start fresh left on disk: the old conversation inside Home's record, and what was said since in rows. */
+async function storedSetAside(setAside: Record<string, unknown>, check: (database: TaskDatabase, reopen: () => TaskDatabase) => void) {
   const directory = await mkdtemp(path.join(tmpdir(), "aicodingtool-home-"));
   const file = path.join(directory, "tasks.sqlite");
-  let database = new TaskDatabase(file);
-  const message = (id: string): ConversationMessage => ({ id, kind: "user", text: id, at: 1 });
-  const home: Thread = { ...homeThread("home", { engine: "claude", executionPolicy: "confirm" }, 1), messages: [message("old-1"), message("old-2")], continuation: { provider: "claude", value: "session" }, continuationStatus: "available" };
-  const state = (thread: Thread): PersistenceState => ({ threads: [thread], subagents: {}, sideChats: [], projects: [], worktrees: [], lastFolder: null });
-  const reopened = () => {
+  const open = () => new TaskDatabase(file);
+  let database = open();
+  const reopen = () => {
     database.close();
-    database = new TaskDatabase(file);
-    return loadDatabase(database).tasks[0];
+    return database = open();
   };
   try {
-    database.persist(persistenceDelta(null, state(home)));
-    const fresh = { ...startedFresh(home, 5), messages: [message("report")] };
-    database.persist(persistenceDelta(state(home), state(fresh)));
-    const stored = reopened();
-    assert.deepEqual(stored.messages.map(({ id }) => id), ["report"]);
-    assert.equal(stored.continuation, undefined);
-    assert.deepEqual(stored.home?.setAside?.messages.map(({ id }) => id), ["old-1", "old-2"]);
-    database.persist(persistenceDelta(state(fresh), state(undone({ ...stored, rankedAt: 5 }, 6))));
-    const restored = reopened();
-    assert.deepEqual(restored.messages.map(({ id }) => id), ["old-1", "old-2", "report"]);
-    assert.deepEqual(restored.continuation, home.continuation);
+    const { messages: _none, ...home } = homeThread("home", { engine: "claude", model: "opus", executionPolicy: "confirm" }, 1);
+    const stored = { ...home, continuation: { provider: "claude", value: "since" }, continuationStatus: "available", home: { since: 50, setAside } } as PersistedTask;
+    database.persist({ tasks: [{ task: stored, messages: [{ index: 0, message: homeSaid("new-1", 60) }, { index: 1, message: homeSaid("new-2", 70) }] }] });
+    check(reopen(), reopen);
   } finally {
     database.close();
     await rm(directory, { recursive: true });
   }
+}
+
+function homeSaid(id: string, at: number, attachment?: string): ConversationMessage {
+  return { id, kind: "user", text: id, at, ...(attachment ? { attachments: [attachment] } : {}) };
+}
+
+const OLD_SESSION = { provider: "claude" as const, value: "old" };
+
+test("a conversation Home had set aside goes back before what was said since, with the session that knows it", async () => {
+  const setAside = { messages: [homeSaid("old-1", 10, "/tmp/old.png"), homeSaid("old-2", 20)], engine: "claude", model: "sonnet", executionPolicy: "bypass", continuation: OLD_SESSION, continuationStatus: "available", since: 5 };
+  await storedSetAside(setAside, (database, reopen) => {
+    const [home] = loadDatabase(database).tasks;
+    const ids = ["old-1", "old-2", "new-1", "new-2"];
+    assert.deepEqual(home.messages.map(({ id }) => id), ids);
+    assert.deepEqual(home.messages.map(({ at }) => at), [10, 20, 60, 70]);
+    assert.deepEqual(home.home, { since: 5 });
+    assert.deepEqual(home.continuation, OLD_SESSION);
+    assert.deepEqual(home.handoff, { after: "old-2" }, "that session is told what it missed");
+    assert.deepEqual([home.model, home.executionPolicy], ["opus", "confirm"], "what the user has Home run on since stays");
+    assert.deepEqual(database.attachmentPaths(), ["/tmp/old.png"]);
+    assert.equal(database.load({ summariesOnly: true })?.tasks[0].historySummary?.messageCount, 4);
+
+    const before: PersistenceState = { threads: [{ ...home, rankedAt: 1 }], subagents: {}, sideChats: [], projects: [], worktrees: [], lastFolder: null };
+    database.persist(persistenceDelta(before, { ...before, threads: [{ ...before.threads[0], messages: [...home.messages, homeSaid("new-3", 80)] }] }));
+    assert.deepEqual(loadDatabase(reopen()).tasks[0].messages.map(({ id }) => id), [...ids, "new-3"]);
+  });
+});
+
+test("a set-aside session this build cannot read never costs the messages set aside with it", async () => {
+  await storedSetAside({ messages: [homeSaid("old-1", 10)], engine: "unknown-engine", continuationStatus: "available" }, (database) => {
+    const [home] = loadDatabase(database).tasks;
+    assert.deepEqual(home.messages.map(({ id }) => id), ["old-1", "new-1", "new-2"]);
+    assert.equal(home.continuation?.value, "since");
+  });
 });
 
 test("SQLite task storage keeps subagent activity in rows of its own", async () => {

@@ -65,12 +65,7 @@ struct ThreadScreen: View {
                 if settled, let thread, PanelMenu.offered(thread) {
                     ToolbarItem(placement: .topBarTrailing) { PanelMenu(model: model, thread: thread, onAutomation: { sheet = .automation }, onBackground: { sheet = .background }) }
                 }
-                if atHome {
-                    if let thread, settled, !thread.messages.isEmpty {
-                        if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
-                        ToolbarItem(placement: .topBarTrailing) { startFreshButton }
-                    }
-                } else if let thread, thread.computer == nil, thread.beside == nil {
+                if !atHome, let thread, thread.computer == nil, thread.beside == nil {
                     ToolbarItem(placement: .topBarTrailing) { newThreadButton(thread) }
                 }
             }
@@ -94,12 +89,6 @@ struct ThreadScreen: View {
                 if let archiving, archiving.id != model.view.thread?.id { self.archiving = nil }
                 if let stopping, stopping.id != model.view.thread?.id { self.stopping = nil }
             }
-    }
-
-    private var startFreshButton: some View {
-        Button("Start Fresh") { model.send(.homeStartFresh()) }
-            .tint(palette.ink)
-            .accessibilityHint("Empties the conversation. Its threads carry on, and it can be undone.")
     }
 
     /// A new thread where this one works: its project and its worktree.
@@ -252,20 +241,20 @@ struct ThreadScreen: View {
                 if let source = thread.beside {
                     BesideStrip(title: source.title) { model.openThread(source.id, title: source.title, project: thread.projectName) }
                 }
-                if atHome {
-                    if model.view.home?.undoable == true, !blank(thread) { FreshStrip { model.send(.homeUndo()) } }
-                } else if thread.settings.coordinating == true, let members = thread.members {
-                    CoordinatorStrip(members: members) { sheet = .members }
-                } else if let place = thread.place, !model.isHome(place.lead?.id) {
-                    PlaceStrip(place: place) { sheet = .place }
+                if !atHome {
+                    if thread.settings.coordinating == true, let members = thread.members {
+                        CoordinatorStrip(members: members) { sheet = .members }
+                    } else if let place = thread.place, !model.isHome(place.lead?.id) {
+                        PlaceStrip(place: place) { sheet = .place }
+                    }
                 }
                 if let background = thread.background, background.contains(where: \.live) {
                     BackgroundStrip(items: background) { sheet = .background }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 ZStack {
-                    if atHome, let home = model.view.home, blank(thread) {
-                        HomeWelcome(home: home) { model.send(.homeUndo()) }
+                    if atHome, blank(thread) {
+                        HomeWelcome()
                     } else {
                         ConversationView(thread: thread, model: model)
                     }

@@ -30,6 +30,8 @@ export type ViewCommand =
    * thread is opened again.
    */
   | { type: "view.reading-point"; taskId: string; point: ReadingPoint }
+  /** Shows Home the day `at` falls on, on this computer's clock; null, or a time today, shows today. */
+  | { type: "view.home-day"; at: number | null }
   | { type: "view.dismiss-action-error" }
   /** Closes the notice about threads this build cannot read. It returns on the next launch. */
   | { type: "view.dismiss-hidden-tasks" }
@@ -205,6 +207,7 @@ export const viewCommands = {
   "view.mounted": { fields: {}, at: "local" },
   "view.set-prompt": { fields: { taskId: optionalText, prompt: text }, at: "local", phone: setsPrompt },
   "view.reading-point": { fields: { taskId: text, point: readingPoint }, at: "local" },
+  "view.home-day": { fields: { at: nullable(number) }, at: "local" },
   "view.dismiss-action-error": { fields: {}, at: "local" },
   "view.dismiss-hidden-tasks": { fields: {}, at: "local" },
   "view.dismiss-toast": { fields: { id: number }, at: "local" },

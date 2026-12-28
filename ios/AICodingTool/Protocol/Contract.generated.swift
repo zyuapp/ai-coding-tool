@@ -1005,8 +1005,6 @@ struct MobileHome: Codable, Equatable, Sendable {
     var unread: Bool
     /// How many of its threads are working.
     var running: Int
-    /// Whether `home.undo` can bring back the conversation `home.start-fresh` put away.
-    var undoable: Bool
 }
 
 /// What a phone sees: the thread list grouped by project, and the one conversation it has open. It is

@@ -13,7 +13,7 @@ function headerProps(overrides: Partial<React.ComponentProps<typeof WorkspaceHea
       id: "codex-thread", title: "Codex thread", engine: "codex", executionPolicy: "confirm", messages: [],
       continuationStatus: "none", lastChangeSnapshot: { files: [], capturedAt: 1 }, rankedAt: 1, updatedAt: 1,
     } satisfies Thread,
-    folder: "/project", folderLabel: "project", sidebarOpen: true, sessionPanelOpen: false, rightDockOpen: false,
+    folder: "/project", folderLabel: "project", homeDay: null, sidebarOpen: true, sessionPanelOpen: false, rightDockOpen: false,
     canGoBack: false, canGoForward: false, onGoBack() {}, onGoForward() {}, dockKeys: [],
     zen: { available: true, tip: "Zen mode", onEnter: () => {} },
     workingSubagents: 0, openMenu: null, canOpenFolder: true, apps: null,
@@ -136,7 +136,7 @@ test("the heading names the paired computer a thread lives on, ahead of its fold
     folder: "/home/me/just-speak-linux",
     folderLabel: "just-speak-linux",
     canGoBack: false, canGoForward: false, onGoBack() {}, onGoForward() {}, dockKeys: [],
-    sidebarOpen: false, sessionPanelOpen: false, rightDockOpen: false, zen: { available: false, tip: "Zen mode", onEnter: () => {} }, workingSubagents: 0, openMenu: null, canOpenFolder: true, apps: null,
+    homeDay: null, sidebarOpen: false, sessionPanelOpen: false, rightDockOpen: false, zen: { available: false, tip: "Zen mode", onEnter: () => {} }, workingSubagents: 0, openMenu: null, canOpenFolder: true, apps: null,
     onListApps: () => {}, onSetOpenMenu: () => {}, onOpenInApp: () => {}, onRenameThread: () => {}, onForkThread: () => {}, onSetThreadRole: () => {}, onArchiveThread: () => {}, onSetPinned: () => {},
     coordinators: [], onSetCoordinator: () => {}, notifications: true, onSetMuted: () => {}, stoppable: false, onStopAll: () => {},
     onToggleSidebar: () => {}, onToggleSessionPanel: () => {}, onToggleRightDock: () => {}, onChooseFolder: () => {},
@@ -176,5 +176,34 @@ test("an offline computer says so in the heading and reconnects from there", asy
     const reconnecting = query(view.container, ".heading-host-state");
     assert.equal(reconnecting.getAttribute("role"), "status");
     assert.equal(reconnecting.textContent, "Reconnecting…");
+  } finally { await view.unmount(); }
+});
+
+test("Home's days are picked from its header, which names an earlier one and leads back to today", async () => {
+  const { CommandControlsProvider } = await import("../../src/renderer/components/CommandControl.tsx");
+  const { dayStart } = await import("../../src/domain/recency.ts");
+  const today = dayStart(Date.now());
+  const yesterday = dayStart(today - 1);
+  const sent: unknown[] = [];
+  const said = (id: string, at: number) => ({ id, kind: "user" as const, text: id, at });
+  const header = (messages: Thread["messages"], overrides: Partial<React.ComponentProps<typeof WorkspaceHeader>> = {}) => React.createElement(CommandControlsProvider, { value: { available: () => true, dispatch: (command: unknown) => { sent.push(command); } } },
+    React.createElement(WorkspaceHeader, headerProps({ currentThread: { ...headerProps().currentThread!, title: "Home", home: {}, messages }, folder: "", ...overrides })));
+  const both = [said("before", yesterday + 1), said("now", today)];
+  const view = await mount(header([said("now", today)]));
+  const key = () => view.container.querySelector<HTMLButtonElement>('button[aria-label="Choose a day"]');
+  try {
+    assert.equal(key(), null, "nothing earlier to pick");
+    await view.render(header(both));
+    assert.ok(key());
+    assert.equal(view.container.querySelector(".home-day-name"), null);
+    await view.render(header(both, { openMenu: "workspace:home-day" }));
+    const days = [...view.container.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')];
+    assert.deepEqual(days.map((day) => [day.textContent, day.getAttribute("aria-checked")]), [["Today", "true"], ["Yesterday", "false"]]);
+    await act(async () => { days[1]!.click(); });
+    await view.render(header(both, { homeDay: { day: yesterday, today } }));
+    assert.equal(query(view.container, ".home-day-name").textContent, "Yesterday");
+    await act(async () => { query<HTMLButtonElement>(view.container, 'button[aria-label="Back to today"]').click(); });
+    assert.deepEqual(sent, [{ type: "view.home-day", at: yesterday }, { type: "view.home-day", at: null }]);
+    assert.equal(document.activeElement?.getAttribute("aria-label"), "Choose a day", "the keyboard is not left on a key that goes away");
   } finally { await view.unmount(); }
 });

@@ -185,13 +185,18 @@ export const GROUP_OF: Record<CoordinatedThreadStatus, OverviewGroup> = {
 };
 
 /**
- * Whether a thread was over before its Home last started fresh, so it belongs to the conversation put
- * away. One still going, or needing the user, is Home's whatever the conversation.
+ * Whether a thread was over before its Home last let a conversation go, as versions that could start
+ * fresh did, so it belongs to that one. One still going, or needing the user, is Home's whatever the conversation.
  */
 export function isBygone(lead: Thread, thread: Thread, status: CoordinatedThreadStatus): boolean {
   const since = lead.home?.since;
+  return since !== undefined && isOver(status) && threadLastOutputAt(thread) < since;
+}
+
+/** Whether nothing of a thread is going or waiting on the user. */
+export function isOver(status: CoordinatedThreadStatus): boolean {
   const group = GROUP_OF[status];
-  return since !== undefined && (group === "done" || group === "resolved") && threadLastOutputAt(thread) < since;
+  return group === "done" || group === "resolved";
 }
 
 /** The last thing the thread said, from the message at `from` on, so a turn's reply is only ever its own. */

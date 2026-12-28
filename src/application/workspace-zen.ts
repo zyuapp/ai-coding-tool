@@ -10,7 +10,8 @@ export function zenAllowed(state: WorkspaceState): boolean {
   return Boolean(thread && thread.messages.length > 0);
 }
 
-function shownThread(state: WorkspaceState): string {
+/** Whose computer, and which thread or draft there, the window shows. */
+export function shownScreen(state: WorkspaceState): string {
   return `${state.computers.active ?? ""}\u0000${state.currentId ?? ""}\u0000${selectedComputer(state)?.state?.currentId ?? ""}`;
 }
 
@@ -25,7 +26,7 @@ function dockOpen(state: WorkspaceState): boolean {
  */
 export function settledZen(before: WorkspaceState, after: WorkspaceState): WorkspaceState {
   if (!after.zen || !before.zen) return after;
-  const left = shownThread(before) !== shownThread(after);
+  const left = shownScreen(before) !== shownScreen(after);
   const revealed = (!before.sidebarOpen && after.sidebarOpen)
     || (!before.sessionPanelOpen && after.sessionPanelOpen)
     || (!dockOpen(before) && dockOpen(after));

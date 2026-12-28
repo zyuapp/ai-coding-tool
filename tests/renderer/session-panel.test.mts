@@ -434,6 +434,7 @@ test("workspace header keeps session summary and right panel controls separate",
   let rightPanelToggles = 0;
   let zenEntries = 0;
   const view = await mount(React.createElement(WorkspaceHeader, {
+    homeDay: null,
     currentThread: {
       id: "codex-thread", title: "Codex thread", engine: "codex", executionPolicy: "confirm", messages: [],
       continuationStatus: "none", lastChangeSnapshot: { files: [], capturedAt: 1 }, rankedAt: 1, updatedAt: 1,

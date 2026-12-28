@@ -53,7 +53,7 @@ const CONFIG: Config = {
   /** Plain numbers outside this contract that the phone reads as whole. */
   integers: ["DiffFileSummary.additions", "DiffFileSummary.deletions", "DiffSummaryResult.available.additions", "DiffSummaryResult.available.deletions", ...["TerminalSeen", "TerminalPage"].flatMap((type) => ["sequence", "top", "cols"].map((field) => `${type}.${field}`)), "TerminalPage.rows", "TerminalPage.from", "TerminalCursor.line", "TerminalCursor.column", "MobileTerminal.exitCode", "TerminalRun.cells", "BrowserFit.width", "BrowserFit.height", "TerminalFit.cols", "TerminalFit.rows"],
   /** Fields the phone has no use for, which it neither reads nor requires. */
-  ignored: ["DiffSummaryResult.available.ignoreWhitespace", "DiffSummaryResult.unknown.workspaceId", "DiffPatchResult.too-large.limit"],
+  ignored: ["MobileHome.undoable", "DiffSummaryResult.available.ignoreWhitespace", "DiffSummaryResult.unknown.workspaceId", "DiffPatchResult.too-large.limit"],
   /** Fields a phone's command may never carry, which its rule on the computer refuses. */
   unsent: [
     "task.send.attachments", "task.send.annotations", "task.send.files", "task.send.model", "task.send.engine", "task.send.effort", "task.send.role", "task.send.coordinatorId",

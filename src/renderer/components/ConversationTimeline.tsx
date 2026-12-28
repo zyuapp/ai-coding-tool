@@ -82,6 +82,8 @@ export type ConversationTimelineProps = {
   /** On a coordinator's own transcript: the threads it started, drawn as cards where each began. */
   threadCards?: ThreadCardsView | null;
   starts?: readonly ThreadStart[];
+  /** On a page of Home, when it begins and ends, which says which saved notes it shows. */
+  span?: { from: number; until: number };
 };
 
 /** What each wait is called, in the thread the wait is happening in. */
@@ -154,14 +156,15 @@ function newestPrompt(messages: Thread["messages"]) {
   return undefined;
 }
 
-/** What Home saved to memory in this conversation, held while neither it nor where the conversation began moves. */
-function useNotesTold(home: Thread | undefined) {
-  const began = home?.messages[0];
+/** What Home saved to memory in what is shown, held while neither it nor where that begins and ends moves. */
+function useNotesTold(home: Thread | undefined, span: ConversationTimelineProps["span"]) {
+  const from = span?.from ?? home?.messages[0]?.at;
+  const until = span?.until;
   const memory = home?.memory;
-  return useMemo(() => notesTold(began?.at, memory), [began?.at, memory]);
+  return useMemo(() => notesTold(from, memory, until), [from, until, memory]);
 }
 
-export function ConversationTimeline({ currentThread, engine, engineLabel, folder, workspaceId, status, compacting, retrying = null, limitPause = null, waitingOn = null, blocked = false, streamingTail, scrollContainerRef, readingPoint, onReadingPointMove, empty, opening, restored = true, find, annotations = EMPTY_ANNOTATIONS, annotationReveal = null, onAnnotateAdd, onAnnotateNote, onAnnotateRemove, onAnnotateSide, threadCards = null, starts = NO_STARTS }: ConversationTimelineProps) {
+export function ConversationTimeline({ currentThread, engine, engineLabel, folder, workspaceId, status, compacting, retrying = null, limitPause = null, waitingOn = null, blocked = false, streamingTail, scrollContainerRef, readingPoint, onReadingPointMove, empty, opening, restored = true, find, annotations = EMPTY_ANNOTATIONS, annotationReveal = null, onAnnotateAdd, onAnnotateNote, onAnnotateRemove, onAnnotateSide, threadCards = null, starts = NO_STARTS, span }: ConversationTimelineProps) {
   const messages = currentThread?.messages ?? [];
   const home = isHome(currentThread);
   const artifactScope = useMemo(() => ({ root: folder, taskId: currentThread?.id, workspaceId, captioned: home }), [folder, currentThread?.id, workspaceId, home]);
@@ -179,7 +182,7 @@ export function ConversationTimeline({ currentThread, engine, engineLabel, folde
   const coordinator = isCoordinator(currentThread);
   /** Only a coordinator's transcript, with its cards to draw, places the threads it started. */
   const placed = coordinator && threadCards ? starts : NO_STARTS;
-  const notes = useNotesTold(home ? currentThread : undefined);
+  const notes = useNotesTold(home ? currentThread : undefined, span);
   const groups = useMemo(
     () => groupTimeline(messages, { running: status === "running", tailMessageId: streamingTail?.messageId, runEndedAt: currentThread?.runEndedAt, coordinator, retells: home, starts: placed, notes }),
     [messages, status, streamingTail?.messageId, currentThread?.runEndedAt, coordinator, home, placed, notes],
@@ -224,7 +227,7 @@ export function ConversationTimeline({ currentThread, engine, engineLabel, folde
   useEffect(() => () => paintMatches(painter, [], null), [painter]);
 
   /** Whether the transcript itself is drawn, rather than its loading or empty state. */
-  const drawn = !currentThread?.historySummary && (messages.length > 0 || !!streamingTail);
+  const drawn = !currentThread?.historySummary && (messages.length > 0 || !!streamingTail || status === "running");
   const { atBottom, scrollToFoot } = useReadingView({
     scrollContainerRef, timelineRef, drawn, virtualizer, virtualizerScrolledAt, threadId: currentThread?.id, rowOfMessage,
     hit, answerId, toolId, promptId, readingPoint, onReadingPointMove, setScrollMargin,

@@ -12,7 +12,7 @@ import type { ProjectCommand } from "./project-commands.js";
 import type { PullRequestCommand } from "./pull-request-commands.js";
 import type { RemoteCommand } from "./remote-commands.js";
 import type { ReviewCommand, RunControlCommand } from "./run-commands.js";
-import type { HomeCommand, SideChatCommand, TaskCommand } from "./task-commands.js";
+import type { SideChatCommand, TaskCommand } from "./task-commands.js";
 import type { SessionImportCommand } from "./session-import-commands.js";
 import type { SimulatorCommand } from "./simulator-commands.js";
 import type { TerminalCommand } from "./terminal-commands.js";
@@ -20,7 +20,7 @@ import type { PlanUsageCommand } from "./usage-commands.js";
 import type { ViewCommand } from "./view-commands.js";
 import type { WorktreeCommand } from "./worktree-commands.js";
 
-export type { ExternalAppCommand, AnnotationCommand, FileCommand, ImageCommand, ImageViewCommand, PasteCommand, AutomationCommand, BrowserCommand, BrowserImportCommand, SessionImportCommand, CliCommand, ComputerCommand, ComputerUseAccessCommand, DictationCommand, DiffCommand, EngineCommand, ProjectCommand, PullRequestCommand, RemoteCommand, ReviewCommand, RunControlCommand, HomeCommand, SideChatCommand, TaskCommand, SimulatorCommand, TerminalCommand, PlanUsageCommand, ViewCommand, WorktreeCommand };
+export type { ExternalAppCommand, AnnotationCommand, FileCommand, ImageCommand, ImageViewCommand, PasteCommand, AutomationCommand, BrowserCommand, BrowserImportCommand, SessionImportCommand, CliCommand, ComputerCommand, ComputerUseAccessCommand, DictationCommand, DiffCommand, EngineCommand, ProjectCommand, PullRequestCommand, RemoteCommand, ReviewCommand, RunControlCommand, SideChatCommand, TaskCommand, SimulatorCommand, TerminalCommand, PlanUsageCommand, ViewCommand, WorktreeCommand };
 export type { TaskDropTarget } from "./task-commands.js";
 export type { ReadingPoint } from "./view-commands.js";
 
@@ -32,4 +32,4 @@ export type { ReadingPoint } from "./view-commands.js";
  *
  * Each feature declares its commands, and the table that validates them, in its own `*-commands.ts`.
  */
-export type AppCommand = TaskCommand | HomeCommand | AnnotationCommand | PasteCommand | ImageCommand | ImageViewCommand | CliCommand | ComputerUseAccessCommand | PlanUsageCommand | ProjectCommand | PullRequestCommand | RunControlCommand | ReviewCommand | WorktreeCommand | SideChatCommand | AutomationCommand | BrowserCommand | BrowserImportCommand | SessionImportCommand | SimulatorCommand | DictationCommand | DiffCommand | FileCommand | ExternalAppCommand | TerminalCommand | RemoteCommand | ComputerCommand | EngineCommand | ViewCommand;
+export type AppCommand = TaskCommand | AnnotationCommand | PasteCommand | ImageCommand | ImageViewCommand | CliCommand | ComputerUseAccessCommand | PlanUsageCommand | ProjectCommand | PullRequestCommand | RunControlCommand | ReviewCommand | WorktreeCommand | SideChatCommand | AutomationCommand | BrowserCommand | BrowserImportCommand | SessionImportCommand | SimulatorCommand | DictationCommand | DiffCommand | FileCommand | ExternalAppCommand | TerminalCommand | RemoteCommand | ComputerCommand | EngineCommand | ViewCommand;

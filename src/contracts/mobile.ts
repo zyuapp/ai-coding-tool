@@ -418,8 +418,8 @@ export type MobileHome = {
   unread: boolean;
   /** How many of its threads are working. */
   running: Count;
-  /** Whether `home.undo` can bring back the conversation `home.start-fresh` put away. */
-  undoable: boolean;
+  /** Always false. A phone app from when Home could start fresh still requires it. */
+  undoable: false;
 };
 
 /**

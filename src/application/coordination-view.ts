@@ -4,7 +4,7 @@ import type { ApprovalView } from "./thread-run-state.js";
 import { threadHostOf, type ThreadHost } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import { coordinationMembers, memberActivity, waitingLine, type CoordinationMember } from "./coordination.js";
-import { checkoutAnswer, coordinatedThreadStatus, GROUP_OF, isBygone, nextSteps, ownPullRequest, type CoordinatedThreadStanding, type OwnPullRequest, type StandingActivity } from "./coordinated-thread-status.js";
+import { checkoutAnswer, coordinatedThreadStatus, GROUP_OF, isBygone, isOver, nextSteps, ownPullRequest, type CoordinatedThreadStanding, type OwnPullRequest, type StandingActivity } from "./coordinated-thread-status.js";
 import { coordinationDecisions, coordinatorOf, isCoordinator, openDecisions, remoteLeadOf, threadModelOf, usersDecisions, waitingOnUser, type Decision, type MemoryNote, type NextStep, type OverviewGroup, type ThreadBrief, type ThreadModelChoice, type ThreadProposal, type WaitingOnUser } from "../domain/coordination.js";
 import { isHome } from "../domain/home.js";
 import { threadCreatedAt, type Thread } from "../domain/thread.js";
@@ -188,9 +188,19 @@ export function coordinationView(
   return { ...NO_COORDINATION, lead, remoteLead, decisions, brief: thread.brief ?? null, asking };
 }
 
-/** The notes Home saved itself in the conversation that `began` then, oldest first. */
-export function notesTold(began: number | undefined, memory: Thread["memory"]): readonly MemoryNote[] {
-  const told = began === undefined ? [] : memory?.notes.filter((note) => note.told && note.told.at >= began) ?? [];
+/**
+ * The threads one page of Home shows: those that began while it was going and, on `today`, any from
+ * before that is still going or waiting on the user.
+ */
+export function startsWithin({ starts, members }: Pick<CoordinationView, "starts" | "members">, { from, until }: { from: number; until: number }, today: boolean): readonly ThreadStart[] {
+  const standing = new Set(today ? members.flatMap(({ thread, status }) => isOver(status) ? [] : [thread.id]) : []);
+  const within = starts.filter((start) => (start.at >= from && start.at < until) || standing.has(start.id));
+  return within.length === starts.length ? starts : within;
+}
+
+/** The notes Home saved itself in what was said since `began` and before `until`, oldest first. */
+export function notesTold(began: number | undefined, memory: Thread["memory"], until = Infinity): readonly MemoryNote[] {
+  const told = began === undefined ? [] : memory?.notes.filter((note) => note.told && note.told.at >= began && note.told.at < until) ?? [];
   return told.length ? told.sort((left, right) => left.told!.at - right.told!.at) : NO_NOTES;
 }
 
