@@ -10,7 +10,7 @@ import type { PullRequestAnswer, PullRequestChecks, PullRequestLink, PullRequest
 /** Where a thread under a coordinator stands, in the words its card shows. */
 export type CoordinatedThreadStatus = "approval" | "asking" | "screening" | "working" | "resolved" | "blocked" | "failed" | "needs-work" | "review" | "monitoring" | "done" | "idle";
 
-const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
+export const STATUS_LABELS: Record<CoordinatedThreadStatus, string> = {
   approval: "Needs approval",
   asking: "Needs you",
   screening: "With coordinator",

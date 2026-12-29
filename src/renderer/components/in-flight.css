@@ -1,0 +1,68 @@
+/** What is going on now stands on the composer, over the foot of the conversation rather than in it. */
+.in-flight {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: -4px;
+  left: 0;
+  padding-inline: var(--page-inset);
+  pointer-events: none;
+}
+.workspace.summary-open .in-flight { right: 282px; }
+.in-flight-column { max-width: 860px; margin: 0 auto; }
+.in-flight-list {
+  --glass-radius: 13px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 3px;
+  pointer-events: auto;
+  animation: glass-in var(--touch-time) var(--touch-ease);
+}
+.in-flight-list.full { width: 100%; }
+.in-flight-rows { flex: 1; min-width: 0; display: flex; gap: 2px; }
+.in-flight-row { flex: 0 1 auto; max-width: 280px; min-width: 0; }
+.in-flight-list.full .in-flight-row { flex: 1 1 0; max-width: none; }
+.in-flight-row > .list-row { padding: 4px 10px 4px 6px; border-radius: 10px; }
+.in-flight-row .list-row-text { gap: 0; }
+.in-flight-row .host-mark { display: inline; font: inherit; color: inherit; vertical-align: baseline; }
+.in-flight-row .host-mark > svg { margin-right: 4px; vertical-align: -2px; }
+.in-flight-row:is(.approval, .asking, .blocked) .in-flight-status { color: var(--accent-text); font-weight: 600; }
+.in-flight-row.blocked .coordination-dot { background: var(--accent); }
+.in-flight-row:is(.approval, .asking, .blocked) small { color: var(--muted-soft); }
+.in-flight-more {
+  flex: none;
+  min-width: 34px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.in-flight-more:hover { background: var(--surface-hover); color: var(--ink-soft); }
+/** Opened, the rows stack upward over the conversation from the line they stood on. */
+.in-flight-list.open .in-flight-rows { flex-direction: column; max-height: min(46vh, 400px); overflow-y: auto; overscroll-behavior: contain; }
+.in-flight-list.open .in-flight-row { flex: none; }
+.in-flight-on > .conversation > .timeline { margin-bottom: 52px; }
+.in-flight-on .scroll-to-end { bottom: 62px; }
+@media (max-width: 1100px) {
+  .in-flight { padding-inline: 24px; }
+  .workspace.summary-open .in-flight { right: 264px; }
+}
+@media (max-width: 620px) {
+  .in-flight { padding-inline: 14px; }
+  .workspace.summary-open .in-flight { right: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .in-flight-list { animation: none; } }

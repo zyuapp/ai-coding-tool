@@ -29,6 +29,7 @@ import { ListHeading, ListRow } from "../ui/List";
 import { Meter } from "../ui/Meter";
 import "../ui/glass.css";
 import "./coordination.css";
+import type { RowsInView } from "../rows-in-view";
 import { SweepBand } from "./SweepBand";
 import { WorkingMark } from "./WorkingMark";
 
@@ -541,6 +542,8 @@ export type ThreadCardsView = {
   onSelect: (threadId: string) => void;
   /** Home lists its threads rather than laying out cards, and names every one's computer, this being the one its own are on. */
   listedOn?: string;
+  /** Told of each row Home draws, so its list of what is going on leaves out what the reader can see. */
+  inView?: RowsInView;
 };
 
 /** Held by the coordinator's own transcript, so only its rows of cards redraw when one of its threads moves. */
@@ -572,7 +575,7 @@ export function ThreadCards({ threadIds }: { threadIds: readonly string[] }) {
   if (listedOn !== undefined) {
     return (
       <div className="glass-chip home-threads" role="list" aria-label={views.length === 1 ? "Thread started here" : "Threads started here"}>
-        {views.map((view) => <HomeThread key={view.thread.id} view={view} computer={listedOn} onSelect={shown.onSelect} />)}
+        {views.map((view) => <HomeThread key={view.thread.id} view={view} computer={listedOn} inView={shown.inView} onSelect={shown.onSelect} />)}
       </div>
     );
   }
@@ -591,11 +594,13 @@ export function ThreadCards({ threadIds }: { threadIds: readonly string[] }) {
 }
 
 /** One of Home's threads: how it stands, what it last said of itself, and where it runs. The row opens it. */
-const HomeThread = memo(function HomeThread({ view: { thread, status, summary, host, lastHeard }, computer, onSelect }: { view: CoordinatedThreadView; computer: string; onSelect: (threadId: string) => void }) {
+const HomeThread = memo(function HomeThread({ view: { thread, status, summary, host, lastHeard }, computer, inView, onSelect }: { view: CoordinatedThreadView; computer: string; inView: RowsInView | undefined; onSelect: (threadId: string) => void }) {
   const line = coordinationStatusLine(status, summary, lastHeard);
   const lineId = useId();
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => inView?.watch(thread.id, row.current!), [inView, thread.id]);
   return (
-    <div className={`coordination-item home-thread ${status}`} role="listitem" data-thread-id={thread.id}>
+    <div ref={row} className={`coordination-item home-thread ${status}`} role="listitem" data-thread-id={thread.id}>
       <ListRow
         aria-label={`Open ${thread.title}`}
         aria-describedby={lineId}

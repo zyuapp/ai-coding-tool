@@ -6,6 +6,8 @@ import { HomeEmptyState } from "./HomeEmptyState";
 import { isHome } from "../../domain/home";
 import { isCoordinator } from "../../domain/coordination";
 import { useHomePage } from "../home-page";
+import { InFlightList } from "./InFlightList";
+import { useRowsInView } from "../rows-in-view";
 import { usePullRequestReads } from "../task-workspace/pull-request-reads";
 import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
 import type { FindView } from "../../application/workspace-find";
@@ -29,6 +31,8 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
   onAnnotateSide: (quote: string) => void;
 }) {
   const transcriptRef = useRef<HTMLDivElement>(null);
+  const workAreaRef = useRef<HTMLDivElement>(null);
+  const inView = useRowsInView(workAreaRef);
   /** A side chat is a thread too, so the main transcript only claims the bar when it is the one named. */
   const mine = find?.target.kind === "thread" && find.target.taskId === (workspace.currentThread?.id ?? null) ? find : null;
   const { coordination, worktreesById, actions } = workspace;
@@ -41,13 +45,15 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
     cards: new Map(coordination.members.map((view) => [view.thread.id, view])),
     worktrees: worktreesById,
     onSelect: actions.selectThread,
-    ...(home ? { listedOn: computerName } : {}),
-  }, [coordination.coordinator, coordination.members, worktreesById, actions, home, computerName]);
+    ...(home ? { listedOn: computerName, inView } : {}),
+  }, [coordination.coordinator, coordination.members, worktreesById, actions, home, computerName, inView]);
   /** Home shows one day of its conversation, and what it is doing now only where that belongs. */
   const page = useHomePage(workspace);
   const live = page?.live ?? true;
+  /** What goes on now belongs to today, whose foot always keeps the room for it, so a thread starting or ending moves nothing. */
+  const listing = page !== null && !page.earlier;
   return (
-    <div className={`work-area ${asking ? "coordination-bar-on" : ""}`}>
+    <div ref={workAreaRef} className={`work-area ${asking ? "coordination-bar-on" : ""} ${listing ? "in-flight-on" : ""}`}>
       {isCoordinator(workspace.currentThread) && !home && <CoordinatorReads
         asking={workspace.memberPullRequests.asking}
         settled={workspace.memberPullRequests.settled}
@@ -97,6 +103,14 @@ export function WorkspaceConversation({ workspace, find, findBar, onAnnotateSide
           <ApprovalCard approval={workspace.approval} onDecide={workspace.actions.decideApproval} />
         )}
       </div>
+      {listing && <InFlightList
+        threads={workspace.inFlight}
+        answered={coordination}
+        inView={inView}
+        openMenu={workspace.openMenu}
+        onSetOpenMenu={workspace.actions.setOpenMenu}
+        onSelect={workspace.actions.selectThread}
+      />}
     </div>
   );
 }

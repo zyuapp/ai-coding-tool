@@ -20,7 +20,9 @@ import { threadActivity, threadLists } from "./thread-activity.js";
 import { worktreeSettingsPage, worktreeSettingsViews } from "./worktree-settings.js";
 import { computerUsage, sameComputerUsage } from "./plan-limits.js";
 import { computerUpkeep, sameComputerUpkeep } from "./computer-updates.js";
-import { sameFields } from "./view-reuse.js";
+import { heldViews, sameFields } from "./view-reuse.js";
+import { inFlightThreads, questionedThreads, type InFlightThread } from "./in-flight.js";
+import { isHome } from "../domain/home.js";
 
 /**
  * A selector retains one projection while its immutable input references stay unchanged. A new one
@@ -156,6 +158,15 @@ function createViewCollections() {
   );
 
   const home = selector((state) => [state.threads, state.computers.paired, busy(state), blocked(state), monitoring(state), state.startingProposals], (state) => homeView(state, threadActivity(state)), sameHome);
+  /** What Home lists as going on now, gathered only while Home is open. */
+  const questioned = selector((state) => [state.activeRuns], questionedThreads, sameIds);
+  const heldInFlight = heldViews<InFlightThread>();
+  const inFlight = selector(
+    (state) => isHome(state.threads.find((thread) => thread.id === state.currentId))
+      ? [state.threads, state.sideChats, state.projects, state.computers.paired, busy(state), blocked(state), monitoring(state), ranked(state), questioned(state)]
+      : [null],
+    (state) => heldInFlight(isHome(state.threads.find((thread) => thread.id === state.currentId)) ? inFlightThreads(state) : []),
+  );
   /** The pull requests the open coordinator's threads work on. */
   const memberPullRequests = selector(
     (state) => [state.threads, state.currentId, state.projects, state.worktrees, state.computers.paired, state.environments, state.memberPullRequests],
@@ -289,6 +300,7 @@ function createViewCollections() {
       coordinatorsByComputer: coordinatorsByComputer(state),
       coordination: coordination(state),
       home: home(state),
+      inFlight: inFlight(state),
       memberPullRequests: memberPullRequests(state),
       memberWorktrees: memberWorktrees(state),
     };
