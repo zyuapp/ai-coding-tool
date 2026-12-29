@@ -433,7 +433,7 @@ async function startThread(host: MobileBridgeHost, phone: PhoneView, request: Mo
     ...(draft.draftRole ? { role: draft.draftRole } : {}),
   };
   const execution = host.execute(command.type === "task.send"
-    ? { type: "task.send", text, typed: true, ...start, ...placeOf(command) }
+    ? { type: "task.send", text, ...start, ...placeOf(command) }
     : { type: "attachments.send", attachments: command.attachments, ...(command.files ? { files: command.files } : {}), ...(command.annotations ? { annotations: command.annotations } : {}), text, start });
   const accepted = await execution.accepted;
   if (!accepted.ok) return accepted;
@@ -509,7 +509,6 @@ async function addProject(host: MobileBridgeHost, phone: PhoneView, request: Mob
 
 /** A phone's images leave its composer at once, so a send to a thread carries its words, even none. */
 function threadCommand(command: AppCommand): AppCommand {
-  if (command.type === "task.send") return command.text === undefined ? command : { ...command, typed: true };
   if (command.type === "attachments.send") return command.text === undefined ? { ...command, text: "" } : command;
   return command;
 }

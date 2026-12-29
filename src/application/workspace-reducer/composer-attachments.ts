@@ -60,7 +60,7 @@ function sent(state: WorkspaceState, input: Carrier, attachments: RunAttachment[
     ...(taskId === undefined ? {} : { taskId }),
     attachments,
     ...(steer && !start ? { steer } : {}),
-    ...(text !== undefined || start ? { text: text ?? "", typed: true as const, ...(annotations ? { annotations } : {}), ...(files.length ? { files } : {}) } : {}),
+    ...(text !== undefined || start ? { text: text ?? "", ...(annotations ? { annotations } : {}), ...(files.length ? { files } : {}) } : {}),
     ...start,
   });
 }

@@ -361,7 +361,6 @@ export function drained(state: WorkspaceState, taskId: string, intent: QueueInte
     ...(next.annotations ? { annotations: next.annotations } : {}),
     ...(next.pastes ? { pastes: next.pastes } : {}),
     ...(next.files ? { files: next.files } : {}),
-    ...(next.skills ? { skills: next.skills } : {}),
     ...(origin ? { messageOrigin: origin } : {}),
     ...(next.answers ? { answers: next.answers } : {}),
     ...(next.usersOwn ? { usersOwn: true as const } : {}),

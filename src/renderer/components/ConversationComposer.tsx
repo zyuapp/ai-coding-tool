@@ -10,7 +10,6 @@ import type { Annotation, AttachedFile, PastedText, RecalledMessage, StagedImage
 import { AnnotationRow } from "./AnnotationRow";
 import { FileRow } from "./FileRow";
 import { PasteRow } from "./PasteRow";
-import { ComposerSkills, type ComposerSkillsProps } from "./ComposerSkills";
 import type { ThreadHandleOption } from "../../domain/thread-handles";
 import type { AgentEngine, AgentModel, EngineModel, EngineReadiness } from "../../domain/agent-engine";
 import type { AgentEffort, ExecutionPolicy } from "../../domain/run";
@@ -253,8 +252,6 @@ export type ConversationComposerProps = {
   pastes?: PastedText[];
   /** Files and folders dropped or pasted in, waiting to ride the next send. */
   files?: AttachedFile[];
-  /** The skills every message carries. A surface that sends none passes none. */
-  skills?: ComposerSkillsProps;
   /** Bumped whenever something asks for the caret, which is all the composer needs to take it. */
   focusToken?: number;
   /** Dictation. Only the main composer offers it. */
@@ -334,7 +331,7 @@ export function ConversationComposer({
   queuedMessages,
   annotations = [],
   pastes = [],
-  files = [], skills,
+  files = [],
   focusToken = 0,
   images = [],
   dictation,
@@ -443,7 +440,7 @@ export function ConversationComposer({
         <div className={`composer-bar${dictating ? " dictating" : ""}${handsFree ? " hands-free" : ""}`}>
           {dictating && <DictationStrip phase={dictating} away={talk.away} handsFree={handsFree} />}
           <AttachButton disabled={disabled} onFilesAdd={onFilesAdd} />
-          <ComposerSettings taskId={taskId} mode={mode} engine={engine} engineLabel={engineLabel} engineLocked={engineLocked} engineAccess={engineAccess} model={model} effort={effort} coordinating={coordinating} fastMode={fastMode} onFastModeChange={onFastModeChange} onModeChange={onModeChange} favoriteModels={favoriteModels} onModelFavorite={onModelFavorite} onModelChange={onModelChange} onEffortChange={onEffortChange} onEngineRead={onEngineRead} onSignIn={onSignIn} {...(onOpenEngineSettings ? { onOpenEngineSettings } : {})}>{skills && <ComposerSkills {...skills} engine={engine} commands={menus.commands} engineLabel={engineLabel} prompt={prompt} />}</ComposerSettings>
+          <ComposerSettings taskId={taskId} mode={mode} engine={engine} engineLabel={engineLabel} engineLocked={engineLocked} engineAccess={engineAccess} model={model} effort={effort} coordinating={coordinating} fastMode={fastMode} onFastModeChange={onFastModeChange} onModeChange={onModeChange} favoriteModels={favoriteModels} onModelFavorite={onModelFavorite} onModelChange={onModelChange} onEffortChange={onEffortChange} onEngineRead={onEngineRead} onSignIn={onSignIn} {...(onOpenEngineSettings ? { onOpenEngineSettings } : {})} />
           <div className="composer-actions">
             {planUsage && model !== undefined && <PlanUsageMeter engine={engine} engineLabel={engineLabel} model={model} usage={planUsage.usage} {...(planUsage.onOpen ? { onOpen: planUsage.onOpen } : {})} />}
             {contextUsage && <ContextUsageMeter usage={contextUsage} {...(onCompact ? { onCompact } : {})} />}

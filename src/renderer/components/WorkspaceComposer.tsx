@@ -119,7 +119,6 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
       annotations={workspace.annotations}
       pastes={workspace.pastes}
       files={workspace.files}
-      skills={{ appended: workspace.appendedSkills, onToggle: (engine, name, on) => void workspace.dispatch({ type: "view.set-appended-skill", engine, name, on }) }}
       history={sentPrompts(workspace.currentThread?.messages ?? [])}
       actions={[...compact, ...review, ...actions]}
       reviewPicker={workspace.reviewPicker}

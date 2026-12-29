@@ -8,7 +8,6 @@ import { andThen, type Step } from "./slice.js";
 import { nudgedIn, restoredIn, threadsOf, unsnoozedIn, type ThreadsEdit } from "./thread-edits.js";
 import type { WorkspaceInput } from "./types.js";
 import { annotationsFor, clearedDraftIn, composerOf, filesFor, focusComposerIn, handedBackIn, pastesFor } from "../composer-drafts.js";
-import { skillsForMessage } from "../../domain/skills.js";
 import { docksOf, focusedTabIn } from "./dock-tabs.js";
 import { tabHolderOf } from "../workspace-dock.js";
 import { queueHolder } from "../computers.js";
@@ -80,7 +79,7 @@ export function reduceSending(state: WorkspaceState, input: SendInput, coordinat
       const steering = { edits: [...thread ? [unsnoozed(threadsOf(state), thread)] : [], queuedIn(runsOf(state), taskId, queued.map((item) => item.id === message.id ? { ...item, steering: true } : item))] };
       return andThen(state, steering, (next) => ({
         ...attendedRun(next, taskId),
-        effects: [{ type: "send-run-command", command: { type: "steer", taskId, runId: active.runId, messageId: message.id, prompt: sideChatPrompt(state, taskId, message.prompt), ...(message.skills?.length ? { skills: message.skills } : {}) } }],
+        effects: [{ type: "send-run-command", command: { type: "steer", taskId, runId: active.runId, messageId: message.id, prompt: sideChatPrompt(state, taskId, message.prompt) } }],
       }));
     }
 
@@ -175,8 +174,6 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   const runModel = thread ? threadModel(catalog, thread) : input.model ?? state.draftModel;
   if (runModel === undefined) return refuse(noModel(thread?.engine ?? state.draftEngine));
   if (!runEngine || !engineOffersModel(state, runEngine, runModel)) return refuse(unknownModel(runModel));
-  /** The engine's skills go with what the user typed, in the composer or on a phone, never with what a thread or the app sends. */
-  const skills = draftKey === undefined && !input.typed ? [] : skillsForMessage(state.appendedSkills, runEngine, text);
   const local = input.from === undefined || input.from === thread?.id ? undefined : state.threads.find((item) => item.id === input.from);
   /** A thread on another computer names itself, since this computer may not hold it. */
   const sender: { id: string; title: string; computer?: string } | undefined = local ? { id: local.id, title: local.title } : input.sender ? { id: input.sender.threadId, title: input.sender.title, computer: input.sender.computer } : undefined;
@@ -204,7 +201,6 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
       ...(annotations.length ? { annotations } : {}),
       ...(pastes.length ? { pastes } : {}),
       ...(files.length ? { files } : {}),
-      ...(skills.length ? { skills } : {}),
     };
     const sent = unsnoozed(threadsOf(state), thread);
     const waiting: Step = {
@@ -250,7 +246,6 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
     ...(annotations.length ? { annotations } : {}),
     ...(pastes.length ? { pastes } : {}),
     ...(files.length ? { files } : {}),
-    ...(skills.length ? { skills } : {}),
   };
   /** Only a thread being created here reads the draft answers; an existing one keeps its own. */
   /**

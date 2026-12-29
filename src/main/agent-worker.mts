@@ -96,7 +96,7 @@ const runCommands: RunCommandHandlers = {
   cancel: (command) => whichever((coordinator) => coordinator.cancel(command.taskId, command.runId)),
   "answer-question": (command) => whichever((coordinator) => coordinator.answerQuestion(command.taskId, command.runId, command.requestId, command.questionId, command.text)),
   "dismiss-question": (command) => whichever((coordinator) => coordinator.dismissQuestion(command.taskId, command.runId, command.requestId, command.questionId)),
-  steer: (command) => whichever((coordinator) => coordinator.steer(command.taskId, command.runId, command.messageId, command.prompt, command.skills)),
+  steer: (command) => whichever((coordinator) => coordinator.steer(command.taskId, command.runId, command.messageId, command.prompt)),
   "stop-process": (command) => whichever((coordinator) => coordinator.stopProcess(command.taskId, command.processId)),
   label: (command) => whichever((coordinator) => coordinator.labelThread(command.taskId, command.title)),
   archive: (command) => coordinators[command.channel].archiveThread(command.taskId, command.continuation, command.archived),

@@ -65,16 +65,7 @@ function LibraryPopover({ anchor, heading, onKeyDown, children }: { anchor: HTML
   return <div ref={surface} className="glass-popover model-library" style={placed} role="dialog" aria-label={heading} onKeyDown={onKeyDown}>{children}</div>;
 }
 
-/** A long list placed against the window, so it opens toward whichever side has room and scrolls within it. */
-function AnchoredSettingList({ anchor, heading, onKeyDown, children }: { anchor: HTMLElement | null; heading: string; onKeyDown: (event: KeyboardEvent<HTMLElement>) => void; children: ReactNode }) {
-  const surface = useRef<HTMLDivElement>(null);
-  const placed = useMenuAnchor(anchor, surface, { align: "end" });
-  return <MenuSurface ref={surface} anchored scroll checkable className="setting-list-popover" style={placed} role="listbox" aria-label={heading} onKeyDown={onKeyDown}>
-    <MenuGroup label={heading}>{children}</MenuGroup>
-  </MenuSurface>;
-}
-
-export function SettingMenu({ label, axis, heading, value, detail, danger = false, onOpen, onKeyDown, library = false, anchored = false, className, tip, children }: {
+function SettingMenu({ label, axis, heading, value, detail, danger = false, onOpen, onKeyDown, library = false, children }: {
   /** The menu's name with its current value, as a screen reader says the chip. */
   label: string;
   /** The axis named before the value; a chip that carries several settings goes without one. */
@@ -88,11 +79,6 @@ export function SettingMenu({ label, axis, heading, value, detail, danger = fals
   onOpen?: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
   library?: boolean;
-  /** Places a long list against the window instead of above the chip. */
-  anchored?: boolean;
-  className?: string;
-  /** Said on hover, for a chip whose value is too short to name it. A chip with one draws no chevron. */
-  tip?: string;
   /** The options, handed the menu's own close so a pick can shut it. */
   children: (close: () => void) => ReactNode;
 }) {
@@ -103,15 +89,14 @@ export function SettingMenu({ label, axis, heading, value, detail, danger = fals
   const close = () => { if (details.current) details.current.open = false; };
   useDismissibleLayer(open, [details], close, summary);
 
-  return <details ref={details} className={`setting-menu${danger ? " danger" : ""}${className ? ` ${className}` : ""}`} onToggle={(event) => { setOpen(event.currentTarget.open); if (event.currentTarget.open) onOpen?.(); }}>
-    <MenuTrigger as="summary" variant="ghost" ref={summary} aria-label={label} tone={danger ? "danger" : undefined} {...(tip ? { "data-tip": tip, chevron: false } : {})}>
+  return <details ref={details} className={`setting-menu${danger ? " danger" : ""}`} onToggle={(event) => { setOpen(event.currentTarget.open); if (event.currentTarget.open) onOpen?.(); }}>
+    <MenuTrigger as="summary" variant="ghost" ref={summary} aria-label={label} tone={danger ? "danger" : undefined}>
       {axis && <span className="setting-axis">{axis}</span>}
       <span className="setting-value" {...(typeof value === "string" ? { "data-tip": value, "data-tip-overflow": true } : {})}>{value}</span>
       {detail !== undefined && <span className="setting-detail"><span aria-hidden="true">·</span>{detail}</span>}
     </MenuTrigger>
     {open && (library
       ? <LibraryPopover anchor={summary.current} heading={heading} {...(onKeyDown ? { onKeyDown } : {})}>{children(close)}</LibraryPopover>
-      : anchored ? <AnchoredSettingList anchor={summary.current} heading={heading} onKeyDown={onKeyDown ?? listKeys}>{children(close)}</AnchoredSettingList>
       : <MenuSurface checkable className="setting-popover" role="listbox" aria-label={heading} onKeyDown={onKeyDown ?? listKeys}>
         <MenuGroup label={heading}>{children(close)}</MenuGroup>
       </MenuSurface>)}
@@ -393,7 +378,7 @@ export function ModelMenu({ onOpen, ...props }: ModelLibraryProps & { onOpen: ()
   </SettingMenu>;
 }
 
-export function ComposerSettings({ taskId, mode, engine, engineLabel, engineLocked, engineAccess, model, effort, coordinating = false, fastMode, onFastModeChange, onModeChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onEngineRead, onSignIn, onOpenEngineSettings, children }: {
+export function ComposerSettings({ taskId, mode, engine, engineLabel, engineLocked, engineAccess, model, effort, coordinating = false, fastMode, onFastModeChange, onModeChange, favoriteModels, onModelFavorite, onModelChange, onEffortChange, onEngineRead, onSignIn, onOpenEngineSettings }: {
   taskId?: string;
   mode: ExecutionPolicy;
   engine: AgentEngine;
@@ -416,8 +401,6 @@ export function ComposerSettings({ taskId, mode, engine, engineLabel, engineLock
   onSignIn: (engine: AgentEngine) => void;
   /** Opens the Engines page, where the same trouble is shown with a button that checks again. */
   onOpenEngineSettings?: () => void;
-  /** More chips, after the engine's own. */
-  children?: ReactNode;
 }) {
   const controls = useCommandControls();
   const modeControl: ModeControl | undefined = controls.available({ type: "task.set-policy", taskId, policy: mode })
@@ -431,7 +414,6 @@ export function ComposerSettings({ taskId, mode, engine, engineLabel, engineLock
       {!controls.available({ type: "task.set-model", taskId, engine, model }) && modeControl && <ChoiceMenu label="Permission mode" axis="Mode" heading={`How should ${engineLabel} actions be approved?`} choices={modeControl.choices} value={mode} onChange={onModeChange} />}
       <CommandGate command={{ type: "task.set-model", taskId, engine, model }}><ModelMenu engine={engine} engineLocked={engineLocked} engineAccess={engineAccess} model={model} favoriteModels={favoriteModels} onModelFavorite={onModelFavorite} onChange={onModelChange} onOpen={onEngineRead} onSignIn={onSignIn} {...(effortControl ? { effort: effortControl } : {})} {...(modeControl ? { mode: modeControl } : {})} {...(onOpenEngineSettings ? { onOpenEngineSettings } : {})} /></CommandGate>
       {capabilitiesFor(engine).fastMode && <CommandButton command={{ type: "task.set-fast-mode", taskId, fastMode: !fastMode }} variant="ghost" pill data-toggle="accent" className="fast-mode-toggle" aria-label="Fast mode" aria-pressed={fastMode} data-tip={`Fast mode ${fastMode ? "on" : "off"} · faster responses use more of your plan`} onClick={() => onFastModeChange(!fastMode)}><Zap size={14} fill={fastMode ? "currentColor" : "none"} aria-hidden="true" /><span aria-hidden="true">Fast</span></CommandButton>}
-      {children}
     </div>
   );
 }

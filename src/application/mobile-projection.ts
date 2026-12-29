@@ -336,7 +336,7 @@ function rankGroup(entries: MobileThreadEntry[], threadsById: Map<string, Thread
 
 /** What a thread or the draft runs as, with the skills its engine's messages carry. */
 function mobileSettings(state: WorkspaceState, view: ReturnType<typeof deriveView>): MobileThreadSettings {
-  return { engine: view.engine, model: view.model, effort: view.effort, fastMode: view.fastMode, policy: view.policy, ...(view.coordinating ? { coordinating: true as const } : {}), skills: state.appendedSkills[view.engine] ?? [] };
+  return { engine: view.engine, model: view.model, effort: view.effort, fastMode: view.fastMode, policy: view.policy, ...(view.coordinating ? { coordinating: true as const } : {}) };
 }
 
 /** What the desktop's empty composer is pointed at, which is all a thread yet to exist amounts to. */
@@ -598,7 +598,7 @@ function linksImages(message: ConversationMessage): boolean {
 
 const MAX_QUOTE = 400;
 const MAX_PASTE = 2_000;
-const carriedBy = new WeakMap<ConversationMessage, Pick<MobileMessage, "id" | "images" | "files" | "quotes" | "pastes" | "skills">>();
+const carriedBy = new WeakMap<ConversationMessage, Pick<MobileMessage, "id" | "images" | "files" | "quotes" | "pastes">>();
 
 /** What a message carried beside its words, held per stored message so an unchanged one stays the same object. */
 function carried(message: ConversationMessage) {
@@ -609,7 +609,6 @@ function carried(message: ConversationMessage) {
       ...(message.files?.length ? { files: message.files.map(({ name, path, folder }) => ({ name, path, ...(folder ? { folder } : {}) })) } : {}),
       ...(message.annotations?.length ? { quotes: message.annotations.map(({ quote, note }) => ({ quote: clipText(quote, MAX_QUOTE), note })) } : {}),
       ...(message.pastes?.length ? { pastes: message.pastes.map(({ text }) => clipText(text, MAX_PASTE)) } : {}),
-      ...(message.skills?.length ? { skills: message.skills } : {}),
     };
     carriedBy.set(message, held);
   }

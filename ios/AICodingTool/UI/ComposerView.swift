@@ -196,7 +196,7 @@ struct ComposerView<Above: View>: View {
                             for image in UIPasteboard.general.images ?? [] { add(image) }
                         }, onClose: closeTray)
                     case .settings:
-                        SettingsTray(settings: settings, catalog: model.catalog, quick: quick, usage: usage, skills: commandScope.flatMap { model.commands(for: $0) }?.filter { $0.skill == true }, favorites: model.view.settings?.favorites, onSkill: { name, on in model.send(.setSkill(engine: settings.engine, name: name, on: on)) }, onFavorite: { model.send(.viewSetModelFavorite(engine: $0, model: $1, favorite: $2)) }, onClose: closeTray)
+                        SettingsTray(settings: settings, catalog: model.catalog, quick: quick, usage: usage, favorites: model.view.settings?.favorites, onFavorite: { model.send(.viewSetModelFavorite(engine: $0, model: $1, favorite: $2)) }, onClose: closeTray)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -215,10 +215,6 @@ struct ComposerView<Above: View>: View {
         .animation(.touch, value: commandToken == nil)
         .animation(.touch, value: mentionToken == nil)
         .onChange(of: commandToken == nil || !model.live ? nil : commandScope) { _, scope in
-            if let scope { model.readCommands(for: scope) }
-        }
-        /// The tray lists the engine's skills, so they are read when it opens and again when the engine changes.
-        .onChange(of: tray != .settings || settings.skills == nil || !model.live ? nil : commandScope) { _, scope in
             if let scope { model.readCommands(for: scope) }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -840,26 +836,16 @@ struct SettingsTray: View {
     var catalog: EngineCatalog
     var quick: QuickSettings
     var usage: MobileComposerUsage?
-    /// The engine's skills in this checkout, or nil while they are being read.
-    var skills: [SlashCommand]?
     /// The pinned models, or nil on a computer that keeps none a phone can change.
     var favorites: [EngineModel]?
-    var onSkill: (String, Bool) -> Void
     var onFavorite: (String, String, Bool) -> Void
     var onClose: () -> Void
     @Environment(\.palette) private var palette
     @State private var page: Page?
-    @State private var skillQuery = ""
-    @FocusState private var searchingSkills: Bool
 
     private enum Page {
-        case effort, mode, skills
+        case effort, mode
     }
-
-    /// Mirrors the computer's own limit on skills per engine.
-    private static let maxSkills = 12
-    /// Lists past this many skills get a search field, as on the computer.
-    private static let searchSkillsFrom = 8
 
     /// One choice on a page: its name, what it means, and its id.
     private struct Choice: Identifiable {
@@ -881,8 +867,6 @@ struct SettingsTray: View {
                 case .mode:
                     choices("Mode", catalog.policies(settings.engine).map { Choice(id: $0.id, label: $0.label, detail: $0.description) }, selected: settings.policy) { quick.onPolicy($0) }
                         .transition(.move(edge: .trailing).combined(with: .opacity))
-                case .skills:
-                    skillsPage.transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
             .clipped()
@@ -919,10 +903,6 @@ struct SettingsTray: View {
             if known {
                 if !efforts.isEmpty { divider }
                 link("Mode", symbol: "hand.raised", value: catalog.policyLabel(settings.policy), to: .mode)
-            }
-            if let on = settings.skills {
-                divider
-                link("Skills", symbol: "sparkles", value: on.isEmpty ? "None" : on.joined(separator: ", "), to: .skills)
             }
             if catalog.fastMode(settings.engine) {
                 divider
@@ -980,91 +960,6 @@ struct SettingsTray: View {
         }
         .buttonStyle(.target)
         .accessibilityLabel("\(title), \(value)")
-    }
-
-    /// The engine's skills, those on first in the order they were turned on; one on that the engine no longer has stays so it can be turned off.
-    private var skillRows: [(name: String, detail: String?, on: Bool)] {
-        let on = settings.skills ?? []
-        let offered = skills ?? []
-        let missing = "Not installed for \(catalog.engineLabel(settings.engine))"
-        return on.map { name in (name, offered.first { $0.name == name }.map(\.summary) ?? (skills == nil ? nil : missing), true) }
-            + offered.filter { !on.contains($0.name) }.map { ($0.name, $0.summary, false) }
-    }
-
-    /// Each skill turns on or off at once and the page stays, so several can be picked in a row.
-    private var skillsPage: some View {
-        let all = skillRows
-        let needle = skillQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        let rows = needle.isEmpty ? all : all.filter { $0.name.lowercased().contains(needle) }
-        let full = (settings.skills?.count ?? 0) >= Self.maxSkills
-        return VStack(alignment: .leading, spacing: 0) {
-            header("Skills")
-            Text("Sent with every \(catalog.engineLabel(settings.engine)) message")
-                .font(.footnote)
-                .foregroundStyle(palette.muted)
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 4)
-            if all.count > Self.searchSkillsFrom {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(palette.quiet)
-                    TextField("Search skills", text: $skillQuery)
-                        .focused($searchingSkills)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .foregroundStyle(palette.ink)
-                        .tint(palette.accent)
-                    if !skillQuery.isEmpty {
-                        Button { skillQuery = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(palette.quiet)
-                                .minimumTapTarget()
-                        }
-                        .buttonStyle(.target)
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .font(.subheadline)
-                .padding(.horizontal, 12)
-                .frame(height: 40)
-                .background(palette.raised, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-            }
-            if all.count > 6 {
-                ScrollView { skillList(rows, full: full, searched: !needle.isEmpty) }
-                    .scrollDismissesKeyboard(.immediately)
-                    .frame(height: searchingSkills ? 220 : 340)
-                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            } else {
-                skillList(rows, full: full, searched: !needle.isEmpty)
-            }
-        }
-        .animation(.glide, value: searchingSkills)
-        .onDisappear { skillQuery = "" }
-    }
-
-    private func skillList(_ rows: [(name: String, detail: String?, on: Bool)], full: Bool, searched: Bool) -> some View {
-        VStack(spacing: 0) {
-            ForEach(rows, id: \.name) { row in
-                option(row.name, detail: row.detail, selected: row.on) { onSkill(row.name, !row.on) }
-                    .disabled(!row.on && full)
-                    .opacity(!row.on && full ? 0.45 : 1)
-            }
-            if skills == nil {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 50)
-            } else if rows.isEmpty && searched {
-                Text("No matches")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.muted)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-            } else if rows.isEmpty {
-                Text("No skills installed for \(catalog.engineLabel(settings.engine))")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.muted)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-            }
-        }
     }
 
     /// A page's title over a way back.

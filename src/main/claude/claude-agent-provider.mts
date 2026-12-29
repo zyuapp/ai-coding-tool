@@ -35,12 +35,10 @@ function appPlugins() {
   return root === undefined ? {} : { plugins: [{ type: "local" as const, path: root }] };
 }
 
-/** Claude qualifies a plugin skill as `plugin:skill`; the app's own skills are offered by their alias. Any command Claude Code does not build in is a skill. */
+/** Claude qualifies a plugin skill as `plugin:skill`; the app's own skills are offered by their alias. */
 function appCommand(command: SlashCommand): AvailableCommand {
-  const { builtin, ...listed } = command;
-  const named: AvailableCommand = builtin ? listed : { ...listed, skill: true };
-  if (!command.name.startsWith(`${APP_PLUGIN_NAME}:`)) return named;
-  const { aliases: _aliases, ...rest } = named;
+  if (!command.name.startsWith(`${APP_PLUGIN_NAME}:`)) return command;
+  const { aliases: _aliases, ...rest } = command;
   return { ...rest, name: unqualifiedSkillName(command.name), description: command.description.replace(`(${APP_PLUGIN_NAME}) `, "") };
 }
 

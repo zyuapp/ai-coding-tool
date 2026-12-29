@@ -21,7 +21,6 @@ export type HeldMessage = {
   annotations?: Annotation[];
   pastes?: PastedText[];
   files?: AttachedFile[];
-  skills?: string[];
   origin?: MessageOrigin;
   /** The origin's label, for builds that read only this. */
   detail?: string;

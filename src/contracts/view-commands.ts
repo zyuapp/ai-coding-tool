@@ -10,7 +10,6 @@ import { isAgentEngine, isModelId, type AgentEngine, type AgentModel } from "../
 import { isSubagentGroup, type SubagentGroup } from "../domain/run.js";
 import { array, boolean, literals, nullable, nullableText, number, object, optional, optionalBoolean, optionalText, record, step, text, type Declarations } from "./command-declaration.js";
 import * as phone from "./phone-commands.js";
-import { isSkillName } from "../domain/skills.js";
 import { startTitle } from "./task-commands.js";
 
 /**
@@ -92,8 +91,6 @@ export type ViewCommand =
   | { type: "view.set-memory-protection"; enabled: boolean }
   | { type: "view.set-idle-compaction"; enabled: boolean }
   | { type: "view.set-notifications"; enabled: boolean }
-  /** Turns a skill on or off for every message the user sends to the engine. */
-  | { type: "view.set-appended-skill"; engine: AgentEngine; name: string; on: boolean }
   /** Opening a subagent's detail, which is when its activity is read out of the store. */
   | { type: "view.inspect-subagent"; taskId?: string; subagentId: string }
   /**
@@ -192,9 +189,6 @@ export function isFindTarget(value: unknown): value is FindTarget {
   }
 }
 
-/** A skill on or off for every message the phone or the desktop sends to the engine. */
-const setsSkill: phone.PhoneRule = (command) => isAgentEngine(command.engine) && isSkillName(command.name) && typeof command.on === "boolean";
-
 const setsPrompt: phone.PhoneRule = (command) => phone.named(command) && phone.isBlankable(command.prompt, phone.MAX_PROMPT_LENGTH);
 
 const pinsModel: phone.PhoneRule = (command) => isAgentEngine(command.engine) && isModelId(command.model) && typeof command.favorite === "boolean";
@@ -243,7 +237,6 @@ export const viewCommands = {
   "view.set-memory-protection": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
   "view.set-idle-compaction": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
   "view.set-notifications": { fields: { enabled: boolean }, at: "local", phone: phone.toggles },
-  "view.set-appended-skill": { fields: { engine: isAgentEngine, name: isSkillName, on: boolean }, at: "local", phone: setsSkill },
   "view.inspect-subagent": { fields: { taskId: optionalText, subagentId: text }, at: "thread" },
   "view.set-settings-open": { fields: { open: boolean, section: optional(isSettingsSection), settingId: optionalText }, at: "local" },
   "view.set-usage-computer": { fields: { computerId: nullableText }, at: "local" },

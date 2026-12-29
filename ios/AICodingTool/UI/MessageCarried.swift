@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What a message carried beside its words, over its bubble: pictures, files that open, quotes, pasted blocks and skills.
+/// What a message carried beside its words, over its bubble: pictures, files that open, quotes and pasted blocks.
 struct MessageCarried: View {
     var message: MobileMessage
     @Environment(\.palette) private var palette
@@ -57,7 +57,6 @@ struct MessageCarried: View {
                     .accessibilityHint("Opens the file")
             }
         }
-        ForEach(message.skills ?? [], id: \.self) { pill("/\($0)", symbol: "sparkles") }
     }
 
     private func pill(_ title: String, symbol: String) -> some View {

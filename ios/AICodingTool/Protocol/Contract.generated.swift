@@ -607,11 +607,10 @@ struct MobileMessage: Codable, Equatable, Sendable {
     var images: Int?
     /// Set on a message that carried images, asked for by this ID with an "attachment" query, or a reply that may link them, with an "image" one.
     var id: String?
-    /// What else the message carried: files it named, passages it quoted, blocks pasted into it, and skills it asked for.
+    /// What else the message carried: files it named, passages it quoted, and blocks pasted into it.
     var files: [MobileMessageFile]?
     var quotes: [MobileQuote]?
     var pastes: [String]?
-    var skills: [String]?
     /// Set on a coordinator's news of the threads under it. Absent from older desktops.
     var update: Bool?
 }
@@ -814,8 +813,6 @@ struct MobileThreadSettings: Codable, Equatable, Sendable {
     var policy: String
     /// A coordinator, whose effort menu offers no effort that hands work to the engine's agents.
     var coordinating: Bool?
-    /// The skills every message the user sends to the engine carries. Absent from older desktops.
-    var skills: [String]?
 }
 
 /// A model an engine on the computer names for itself, carrying only what a phone's picker reads.

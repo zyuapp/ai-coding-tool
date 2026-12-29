@@ -392,7 +392,7 @@ test("a phone may send exactly the commands that declare a phone rule", () => {
     "paste.add": true, "paste.remove": true, "paste.recall": true,
     "view.set-prompt": true, "task.set-role": true, "project.add": true, "attachments.send": true,
     "app.update": true, "app.cancel-update": true, "app.check-for-updates": true, "engine.read": true, "engine.update": true,
-    "usage.read": true, "usage.dismiss-warning": true, "view.set-appended-skill": true,
+    "usage.read": true, "usage.dismiss-warning": true,
     "decision.answer": true, "proposal.start": true, "resource.resume": true, "limit.resume": true, "limit.cancel": true, "task.set-pinned": true, "task.snooze": true, "task.unsnooze": true,
     "coordination.stop-all": true, "task.edit-queued": true, "proposal.dismiss": true, "browser.decide": true,
     "run.compact": true, "review.start": true, "task.checkout-branch": true,

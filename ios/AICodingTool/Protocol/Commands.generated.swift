@@ -99,7 +99,6 @@ extension PhoneCommand {
         case terminalRestart = "terminal.restart"
         case usageDismissWarning = "usage.dismiss-warning"
         case usageRead = "usage.read"
-        case viewSetAppendedSkill = "view.set-appended-skill"
         case viewSetBrowserTools = "view.set-browser-tools"
         case viewSetChromeBrowser = "view.set-chrome-browser"
         case viewSetComputerUse = "view.set-computer-use"
@@ -210,7 +209,6 @@ extension PhoneCommand {
     static func terminalRestart(terminalId: String, taskId: String? = nil) -> PhoneCommand { PhoneCommand(.terminalRestart, ["terminalId": JSONValue.string(terminalId), "taskId": taskId.map { JSONValue.string($0) }]) }
     static func usageDismissWarning(warning: String) -> PhoneCommand { PhoneCommand(.usageDismissWarning, ["warning": JSONValue.string(warning)]) }
     static func usageRead() -> PhoneCommand { PhoneCommand(.usageRead) }
-    static func viewSetAppendedSkill(engine: String, name: String, on: Bool) -> PhoneCommand { PhoneCommand(.viewSetAppendedSkill, ["engine": JSONValue.string(engine), "name": JSONValue.string(name), "on": JSONValue.bool(on)]) }
     static func viewSetBrowserTools(enabled: Bool) -> PhoneCommand { PhoneCommand(.viewSetBrowserTools, ["enabled": JSONValue.bool(enabled)]) }
     static func viewSetChromeBrowser(enabled: Bool) -> PhoneCommand { PhoneCommand(.viewSetChromeBrowser, ["enabled": JSONValue.bool(enabled)]) }
     static func viewSetComputerUse(enabled: Bool) -> PhoneCommand { PhoneCommand(.viewSetComputerUse, ["enabled": JSONValue.bool(enabled)]) }

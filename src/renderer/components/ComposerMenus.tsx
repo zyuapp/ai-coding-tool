@@ -60,8 +60,6 @@ export type ComposerMenus = {
   commandMenuOpen: boolean;
   threadMenuOpen: boolean;
   commandsLoading: boolean;
-  /** Everything the engine offers in this checkout, whether or not the menu is open. */
-  commands: AvailableCommand[];
   matchingCommands: MenuEntry[];
   matchingThreads: ThreadHandleOption[];
   /** Set once there is any other thread to name, so an empty menu can tell none from no match. */
@@ -151,7 +149,7 @@ export function useComposerMenus({ prompt, caret, actions, threads, workspaceId,
   }, [threadMenuOpen, selectedThread]);
 
   return {
-    commandMenuRef, threadMenuRef, commandMenuOpen, threadMenuOpen, commandsLoading, commands,
+    commandMenuRef, threadMenuRef, commandMenuOpen, threadMenuOpen, commandsLoading,
     matchingCommands, matchingThreads, anyThreads: threads.length > 0, selectedCommand, selectedThread,
     setSelectedCommand, setSelectedThread, chooseCommand, chooseThread, dismiss,
   };

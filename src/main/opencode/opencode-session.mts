@@ -218,7 +218,7 @@ export class OpenCodeSession {
         await client.request("POST", `/api/session/${sessionId}/compact`, {});
         return;
       }
-      await this.send(client, sessionId, turn, turn.input.prompt, "queue", turn.input.skills);
+      await this.send(client, sessionId, turn, turn.input.prompt, "queue");
     } catch (error) {
       if (this.turn === turn) this.turns.settle({ status: "failed", message: `OpenCode could not start the turn: ${reasonOf(error)}` });
       return;
@@ -230,9 +230,9 @@ export class OpenCodeSession {
     await this.drainSteering(turn);
   }
 
-  /** Puts a message in the session's inbox: a slash command as the command it names, a skill as that skill, with the skills `attached` names. */
-  private async send(client: OpenCodeClient, sessionId: string, turn: Turn, prompt: string, delivery: "queue" | "steer", attached: readonly string[] = []) {
-    const named = attached.length > 0 || /(?:^|\s)\/[^\s/]/.test(prompt);
+  /** Puts a message in the session's inbox: a slash command as the command it names, a skill as that skill. */
+  private async send(client: OpenCodeClient, sessionId: string, turn: Turn, prompt: string, delivery: "queue" | "steer") {
+    const named = /(?:^|\s)\/[^\s/]/.test(prompt);
     const { skills: known, commands } = named ? await this.slashes : { skills: new Set<string>(), commands: new Set<string>() };
     const command = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(prompt.trim());
     if (command && commands.has(command[1]!)) {
@@ -241,7 +241,7 @@ export class OpenCodeSession {
       return;
     }
     const mentioned = [...prompt.matchAll(/(?:^|\s)\/([^\s/]+)(?=\s|$)/g)].map((match) => match[1]!);
-    const skills = [...new Set([...mentioned, ...attached].map((name) => knownSkill(known, name)).filter((id) => id !== undefined))];
+    const skills = [...new Set(mentioned.map((name) => knownSkill(known, name)).filter((id) => id !== undefined))];
     const sent = await client.request<{ id?: string }>("POST", `/api/session/${sessionId}/prompt`, {
       text: prompt,
       ...(skills.length ? { skills: skills.map((id) => ({ id })) } : {}),
@@ -372,7 +372,7 @@ export class OpenCodeSession {
   /** Feeds one run's steered messages into the session as it works, each taken at its next step. */
   private async drainSteering(turn: Turn) {
     const target = () => this.turn === turn && this.client && this.sessionId ? { client: this.client, sessionId: this.sessionId } : undefined;
-    await drainSteering(turn.input, target, ({ client, sessionId }, prompt, skills) => this.send(client, sessionId, turn, prompt, "steer", skills));
+    await drainSteering(turn.input, target, ({ client, sessionId }, prompt) => this.send(client, sessionId, turn, prompt, "steer"));
   }
 
   private exited(error: OpenCodeExited) {
