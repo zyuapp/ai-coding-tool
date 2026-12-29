@@ -74,6 +74,12 @@ function wanted(state: NoticeState, thread: Thread, reason: NoticeReason): boole
   return latestUserMessage(thread)?.origin === undefined;
 }
 
+/** Whether a thread's turn is Home's to tell the user of threads it did not start, and nothing the user wrote. */
+export function tellsNews(thread: Thread): boolean {
+  const origin = latestUserMessage(thread)?.origin;
+  return origin?.kind === "coordination" && origin.news === true;
+}
+
 export function latestUserMessage(thread: Thread) {
   for (let index = thread.messages.length - 1; index >= 0; index -= 1) {
     const message = thread.messages[index]!;

@@ -6,8 +6,8 @@ export type MessageOrigin =
   /** Another thread. The title is the one it had when it sent the message; `computer` names the paired computer it lives on. */
   | { kind: "thread"; threadId?: string; title: string; computer?: string }
   | { kind: "automation"; runNumber: number }
-  /** A coordinator's batch of news from its threads. */
-  | { kind: "coordination" }
+  /** A coordinator's batch of news from its threads, or, as `news`, what Home is to tell the user of threads it did not start. */
+  | { kind: "coordination"; news?: true }
   /** Written by a build that kept only a label, which is all that says where it came from. */
   | { kind: "legacy"; label: string };
 

@@ -115,10 +115,10 @@ function windowDesktop(host: RuntimeDesktopHost) {
       const window = host.window();
       if (window?.isFocused()) window.webContents.focus();
     },
-    /** The phone is told only when the user has stepped away from this computer, where the desktop already says it. */
+    /** Said once: on the phone when the user has stepped away from this computer and has one that takes it, else on the desktop. */
     announceThread: (notice) => {
+      if (desktopAway() && mobileBridge.notifyPhones(notice)) return;
       announceThread(host.notices, notice);
-      if (desktopAway()) void mobileBridge.notifyPhones(notice);
     },
     setBadgeCount: setUnreadBadge,
   } satisfies Partial<RuntimeDesktop>;

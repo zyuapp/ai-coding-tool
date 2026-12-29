@@ -18,6 +18,7 @@ import type { WorkspaceInput } from "../../../src/application/workspace-reducer.
 import type { WorkspaceUpdate } from "../../../src/application/workspace-runtime.ts";
 import type { ComputerStatus } from "../../../src/domain/computers.ts";
 import { MOBILE_PING_INTERVAL_MS } from "../../../src/domain/mobile.ts";
+import { MOBILE_PROTOCOL_VERSION } from "../../../src/contracts/mobile.ts";
 import { MobileServer, WORKSPACE_SOCKET_PATH } from "../../../src/main/mobile/mobile-server.mts";
 import { PairingStore } from "../../../src/main/mobile/pairing.mts";
 import { COMPUTER_RESTARTED, createComputerClient, type ComputerClient, type ComputerClientOptions } from "../../../src/main/computers/computer-client.mts";
@@ -72,7 +73,7 @@ async function host(t: { onTestFinished(callback: () => void | Promise<void>): v
     devices,
     inputs,
     server,
-    notice: (notice: ThreadNotice) => server.notice(notice),
+    notice: (notice: ThreadNotice) => server.notice(notice, "all"),
     url: `ws://127.0.0.1:${server.port}${WORKSPACE_SOCKET_PATH}`,
     mint: () => devices.mint(Date.now()).code,
     /** Moves the host's state and tells every computer, as the runtime's publisher would. */
@@ -394,7 +395,7 @@ test("a notice counts as seen only while the user is at a computer whose line is
     connect: (options) => createComputerClient({ ...options, url: line.url }),
   });
   t.onTestFinished(() => links.stop());
-  const seen = () => served.server.notice({ taskId: "first", title: "First", headline: "The run finished." });
+  const seen = () => served.server.notice({ taskId: "first", title: "First", headline: "The run finished." }, "attended");
   const connected = () => links.links()[0]?.status === "connected";
   links.start();
   await links.pair("other.tail.ts.net", "linux-box", served.mint());
@@ -415,6 +416,59 @@ test("a notice counts as seen only while the user is at a computer whose line is
   assert.equal(seen(), false, "a computer that missed a ping may be asleep");
 });
 
+
+test("a computer with no desktop hands each notice to one place: the computer the user is at, else their phone, else every computer", async (t) => {
+  const bridge = await import("../../../src/main/mobile/mobile-host.mts");
+  const folder = await mkdtemp(path.join(os.tmpdir(), "aicodingtool-notices-"));
+  const pushed = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 200 }));
+  const missing = { status: "missing" as const, magicDnsName: null, certs: false, serving: false, error: null };
+  await bridge.startMobileHost({
+    userData: folder,
+    port: 0,
+    tailscale: { read: async () => missing, start: async () => ({ ok: true }), stop: async () => ({ ok: true }) },
+    send: () => true,
+    onState: () => {},
+    workspace: { snapshot: () => ({ revision: 0, state: emptyWorkspaceState() }), subscribe: () => () => {}, input: async () => ({ ok: true, revision: 0 }), query: async () => ({ status: "available", patch: "" }) },
+  });
+  t.onTestFinished(async () => { pushed.mockRestore(); await bridge.stopMobileHost(); await rm(folder, { recursive: true, force: true }); });
+  const { port } = await bridge.setMobileEnabled(true);
+  const code = async () => (await bridge.createMobilePairingCode()).code;
+  const at = { desk: true, laptop: false };
+  const join = async (name: keyof typeof at) => {
+    const joined = client({ url: `ws://127.0.0.1:${port}${WORKSPACE_SOCKET_PATH}`, deviceName: name, credential: { code: await code() }, present: () => at[name] });
+    t.onTestFinished(() => joined.link.stop());
+    await until(() => joined.states.length, `${name} on the line`);
+    return joined;
+  };
+  const desk = await join("desk");
+  const laptop = await join("laptop");
+  const reached = async (taskId: string, places: number) => {
+    const got = () => [desk.notices, laptop.notices].map((notices) => notices.filter((notice) => notice.taskId === taskId).length);
+    const before = pushed.mock.calls.length;
+    bridge.noticeElsewhere({ taskId, title: "First", headline: "The run finished." });
+    await until(() => got()[0]! + got()[1]! + pushed.mock.calls.length - before >= places, taskId);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return { desk: got()[0], laptop: got()[1], phone: pushed.mock.calls.length - before };
+  };
+  await until(() => bridge.mobileState().sessions.length === 2, "both computers");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(await reached("at the desk", 1), { desk: 1, laptop: 0, phone: 0 });
+
+  at.desk = false;
+  desk.link.tellPresence();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(await reached("nobody there, no phone", 2), { desk: 1, laptop: 1, phone: 0 });
+
+  const phone = new WebSocket(`ws://127.0.0.1:${port}/m/socket`);
+  t.onTestFinished(() => phone.close());
+  await once(phone, "open");
+  const paired = once(phone, "message");
+  phone.send(JSON.stringify({ kind: "pair", version: MOBILE_PROTOCOL_VERSION, code: await code(), deviceName: "iPhone" }));
+  await paired;
+  phone.send(JSON.stringify({ kind: "push-token", push: { token: "ab".repeat(32), environment: "production" } }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(await reached("nobody there, a phone", 1), { desk: 0, laptop: 0, phone: 1 });
+});
 
 test("a strip larger than the old socket cap crosses intact, and oversize images leave the link usable", async (t) => {
   const served = await host(t);

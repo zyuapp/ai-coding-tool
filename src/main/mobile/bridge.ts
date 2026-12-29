@@ -98,7 +98,7 @@ export const mobileBridge = {
   refreshTailscale: async () => (await readyHost()).refreshTailscale(),
   announceName: async () => (await readyHost()).announceComputerName(),
   /** Phones are told only once the bridge has loaded; before that no phone can have given a token. */
-  notifyPhones: (notice: ThreadNotice) => host?.noticePhones(notice),
+  notifyPhones: (notice: ThreadNotice): boolean => host?.noticePhones(notice) ?? false,
   answer: (response: MobileResponse) => host?.answerMobileRequest(response),
   publish: (view: () => MobileView, sessionId: string) => host?.publishMobileView(view, sessionId),
 };

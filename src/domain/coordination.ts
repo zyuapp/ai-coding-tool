@@ -80,7 +80,8 @@ export type Decision = {
  * waiting for its other threads. News written during a thread's run waits for that run to end. A
  * quiet note was waiting when the user stopped the coordinator: it is heard with the next wake but
  * never causes one. A held note says a turn ended with its thread's own background work still going,
- * and is not news before `heldUntil`.
+ * and is not news before `heldUntil`. On Home, a `followed` note is of a thread that does not work
+ * under it, which it only tells the user of.
  */
 export type CoordinationNote = {
   id: string;
@@ -91,7 +92,17 @@ export type CoordinationNote = {
   runId?: string;
   quiet?: true;
   heldUntil?: number;
+  followed?: Followed;
 };
+
+/**
+ * What a followed note says its thread did, `key` naming the turn that ended or what it asks, so it is
+ * dropped once that no longer stands. `computer` is the paired one holding the thread, and `unread`
+ * says the turn's end was marked unseen there, so it is dropped once that mark is gone.
+ */
+export type Followed = { kind: "waiting" | "failed" | "finished"; key: string; computer?: string; unread?: true };
+
+const FOLLOWED_KINDS: readonly unknown[] = ["waiting", "failed", "finished"] satisfies Followed["kind"][];
 
 /**
  * Something a thread needs that its coordinator looks at before the user is asked: a decision it
@@ -723,9 +734,14 @@ export function isHeldNote(note: CoordinationNote, at: number): boolean {
   return !note.quiet && note.heldUntil !== undefined && note.heldUntil > at;
 }
 
-/** The notes a coordinator has that are not still held at `at`. */
+/** The notes a coordinator has of its own threads that are not still held at `at`. */
 export function hearableNotes(lead: Thread, at: number): CoordinationNote[] {
-  return (lead.coordinationNotes ?? []).filter((note) => !isHeldNote(note, at));
+  return (lead.coordinationNotes ?? []).filter((note) => !note.followed && !isHeldNote(note, at));
+}
+
+/** What Home has yet to tell the user of threads that do not work under it. */
+export function followedNotes(lead: Pick<Thread, "coordinationNotes">): (CoordinationNote & { followed: Followed })[] {
+  return (lead.coordinationNotes ?? []).filter((note): note is CoordinationNote & { followed: Followed } => note.followed !== undefined);
 }
 
 /** Takes off the notes a run heard, leaving any that arrived after it set off. */
@@ -922,7 +938,13 @@ export function isCoordinationNote(value: unknown): value is CoordinationNote {
     && (value.urgent === undefined || value.urgent === true)
     && (value.runId === undefined || text(value.runId, 200))
     && (value.quiet === undefined || value.quiet === true)
-    && (value.heldUntil === undefined || finite(value.heldUntil));
+    && (value.heldUntil === undefined || finite(value.heldUntil))
+    && (value.followed === undefined || isFollowed(value.followed));
+}
+
+function isFollowed(value: unknown): value is Followed {
+  return isRecord(value) && FOLLOWED_KINDS.includes(value.kind) && text(value.key, 200)
+    && (value.computer === undefined || text(value.computer, 200)) && (value.unread === undefined || value.unread === true);
 }
 
 export function isScreeningList(value: unknown): value is ScreenedNeed[] {

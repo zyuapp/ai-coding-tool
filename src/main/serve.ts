@@ -119,6 +119,14 @@ function serveDictation(resources: string | null) {
   return host;
 }
 
+/** Browser and computer-use surfaces need a desktop, though shells can be viewed from a paired computer, and nobody sits here to look at a thread. */
+async function withoutDesktop(runtime: ReturnType<typeof createWorkspaceRuntime>) {
+  await runtime.dispatch({ type: "view.set-browser-tools", enabled: false });
+  await runtime.dispatch({ type: "view.set-computer-use", enabled: false });
+  await runtime.dispatch({ type: "desktop.presence", present: false });
+  await runtime.dispatch({ type: "view.set-focused", focused: false });
+}
+
 async function startServe(options: {
   userData: string;
   packaged: boolean;
@@ -209,9 +217,7 @@ async function startServe(options: {
   const publisher = createRuntimePublisher(runtime);
   await runtime.start();
   const stopUpdateChecks = updates?.start();
-  /** Browser and computer-use surfaces need a desktop; shells can be viewed from a paired computer. */
-  await runtime.dispatch({ type: "view.set-browser-tools", enabled: false });
-  await runtime.dispatch({ type: "view.set-computer-use", enabled: false });
+  await withoutDesktop(runtime);
 
   let served: string | null = null;
   let trouble: string | null = null;

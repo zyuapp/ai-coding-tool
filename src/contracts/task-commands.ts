@@ -47,6 +47,11 @@ export type TaskCommand =
    * the thread stands on its own, or it is back, and the thread works under it again.
    */
   | { type: "task.set-lead-away"; taskId: string; away: boolean }
+  /**
+   * Said by a paired computer: the user last wrote to its Home, at `usedAt`, so that one tells them what
+   * the threads here do and this computer's own stays quiet.
+   */
+  | { type: "home.speak"; homeId: string; usedAt: number }
   /** Files a thread under a coordinator away as resolved once nothing is left for it, or opens it again. */
   | { type: "task.resolve"; taskId: string }
   | { type: "task.reopen"; taskId: string }
@@ -361,6 +366,7 @@ export const taskCommands = {
   "task.set-role": { fields: { taskId: optionalText, role: nullable(isThreadRole), sender: optional(remoteSender) }, at: "thread", agent: givesRole, phone: setsRole },
   "task.set-coordinator": { fields: { taskId: text, coordinatorId: nullableText }, at: "thread", phone: joins },
   "task.set-lead-away": { fields: { taskId: text, away: boolean }, at: "thread" },
+  "home.speak": { fields: { homeId: text, usedAt: number }, at: "local" },
   "task.resolve": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   "task.reopen": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   "decision.answer": { fields: { taskId: text, decisionId: text, answer: text, from: optionalText, sender: optional(remoteSender) }, at: "thread", phone: answersDecision },

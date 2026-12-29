@@ -182,3 +182,15 @@ test("a full memory refuses one more note in the tool's answer", async () => {
   assert.equal(host.state().threads[0].memory?.notes.length, 30);
   assert.equal(host.state().actionError, null);
 });
+
+test("while Home only tells the user of threads it did not start, it changes none of them, and can again once the user speaks", async () => {
+  const news = { id: "n", kind: "user" as const, text: "- Thread worker finished.", at: 2, origin: { kind: "coordination" as const, news: true as const } };
+  const home = (...messages: Thread["messages"]) => workspace({ threads: [task("lead", { role: "coordinator", home: {}, messages }), task("worker", { parentId: "lead" })] });
+  const { host, set } = window(home(news));
+  assert.match(refusal(await ask(host, "lead", { op: "resolve", threadId: "worker" })), /only tells the user/);
+  assert.match(refusal(await ask(host, "lead", { op: "decision", request: { question: "Merge it?", options: [{ label: "Yes" }, { label: "No" }] } })), /only tells the user/);
+  assert.equal(host.state().threads.find((thread) => thread.id === "worker")?.resolvedAt, undefined);
+  set(home(news, { id: "u", kind: "user", text: "File it away", at: 3 }));
+  result(await ask(host, "lead", { op: "resolve", threadId: "worker" }));
+  assert.ok(host.state().threads.find((thread) => thread.id === "worker")?.resolvedAt);
+});

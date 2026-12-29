@@ -1,8 +1,9 @@
-import { browserPermissions, coordinatorAskRefusal } from "../application/workspace-reducer.js";
+import { browserPermissions, coordinatorAskRefusal, ONLY_TELLING } from "../application/workspace-reducer.js";
 import { type CoordinationAnswer } from "../contracts/workspace-result.js";
 import type { MoveAfterRun } from "../domain/worktree.js";
 import { browserTarget, dockFor, dockOwner, terminalTarget, type WorkspaceState } from "../application/workspace-state.js";
 import { threadSummary, threadWaitResult } from "../application/thread-projection.js";
+import { tellsNews } from "../application/notices.js";
 import { isWorking, threadActivity } from "../application/thread-activity.js";
 import { computerProjects, listAcrossComputers, namedComputer, online, projectSummary, readAcrossComputers, remoteSummary, resolveThreadRead, tag, type PreparedThreadRequest } from "./thread-reads.js";
 import { projectOnComputer } from "../application/computers.js";
@@ -25,6 +26,9 @@ import { terminalLineLimit } from "../domain/terminal.js";
 import { isCoordinator, MAX_PROPOSALS, openDecisions, type CoordinationState, type DecisionRequest, type MemoryChange, type ProposalRequest, type ThreadProposal } from "../domain/coordination.js";
 import { errorMessage } from "../contracts/errors.js";
 import type { RuntimeDesktop } from "./runtime-desktop.js";
+
+/** What a thread asks for that changes a thread, or puts something to the user, which Home does none of while it only tells news. */
+const ACTS: ReadonlySet<ThreadRequest["op"]> = new Set(["command", "answer", "resolve", "decision", "propose"]);
 
 /** How much page text a read returns when the caller does not say. */
 const DEFAULT_PAGE_TEXT = 4_000;
@@ -107,6 +111,7 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
       const reply = waited.reply === null && unloaded ? lastReply(await readAcrossComputers(host, threadId, MAX_REMOTE_MESSAGES, computerId)) : waited.reply;
       return ok({ ...waited, reply, thread: { ...waited.thread, computer: tag(computer) } });
     }
+    if (ACTS.has(request.op) && host.state().threads.some((thread) => thread.id === request.taskId && tellsNews(thread))) return failed(ONLY_TELLING);
     if (request.op === "browser") {
       const state = host.state();
       if (state.browserApproval?.taskId === request.taskId) return ok({ kind: "awaiting-approval", url: state.browserApproval.url });

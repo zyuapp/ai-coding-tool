@@ -259,18 +259,15 @@ export class MobileServer {
   }
 
   /**
-   * A notice this workspace raised, handed to every computer on the line, which puts it on its own
-   * desktop. Answers whether the user is at one of them to see it; one that has missed a ping may
-   * have gone to sleep since it said so, and does not count.
+   * A notice this workspace raised, handed to the computers on the line the user is at, or to every one,
+   * which puts it on its own desktop. Answers whether any took it. One that has missed a ping may have
+   * gone to sleep since it said the user is there, and does not count.
    */
-  notice(notice: ThreadNotice): boolean {
-    let seen = false;
-    for (const session of this.sessions.values()) {
-      if (session.kind !== "computer" || session.awaitingSnapshot) continue;
-      this.emit(session, { kind: "notice", notice });
-      if (session.present && Date.now() - session.lastSeenAt < MOBILE_PING_INTERVAL_MS + PONG_GRACE_MS) seen = true;
-    }
-    return seen;
+  notice(notice: ThreadNotice, to: "attended" | "all"): boolean {
+    const taking = [...this.sessions.values()].filter((session) => session.kind === "computer" && !session.awaitingSnapshot
+      && (to === "all" || session.present && Date.now() - session.lastSeenAt < MOBILE_PING_INTERVAL_MS + PONG_GRACE_MS));
+    for (const session of taking) this.emit(session, { kind: "notice", notice });
+    return taking.length > 0;
   }
 
   /** What this computer now calls itself, told to every computer on the line. */

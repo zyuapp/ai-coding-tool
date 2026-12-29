@@ -32,6 +32,12 @@ export function announceThread(host: NoticeHost, notice: ThreadNotice) {
 /** How long this computer sits untouched before the user counts as away from it. */
 const AWAY_AFTER_SECONDS = 180;
 
+/** Whether someone is at this computer to read what Home says. A desktop that cannot tell counts as attended, or Home would never speak there. */
+export function desktopAttended(): boolean {
+  const state = powerMonitor.getSystemIdleState(AWAY_AFTER_SECONDS);
+  return state !== "idle" && state !== "locked";
+}
+
 /** Whether the user has stepped away from this computer: it is locked, or nobody has touched it for a while. */
 export function desktopAway(): boolean {
   return powerMonitor.getSystemIdleState(AWAY_AFTER_SECONDS) !== "active";

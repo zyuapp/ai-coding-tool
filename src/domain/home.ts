@@ -9,7 +9,18 @@ export const HOME_TITLE = "Home";
 export type HomeState = {
   /** When a version that could start fresh last emptied the conversation. Threads that ended before it belong to what was let go. */
   since?: number;
+  /** When the user last wrote to it. A Home they never wrote to tells them nothing by itself. */
+  usedAt?: number;
+  /** The Home on another computer the user wrote to at `usedAt`, which tells them what this computer's threads do until they write to this one again. */
+  speaker?: HomeSpeaker;
+  /** For each paired computer, how far its threads' news has been taken. */
+  heard?: Record<string, HomeHeard>;
 };
+
+export type HomeSpeaker = { homeId: string; usedAt: number };
+
+/** The newest turn that ended there, on that computer's clock, and what its threads were asking of the user, by id. */
+export type HomeHeard = { at: number; asks: string[] };
 
 export type HomeThread = { home?: HomeState };
 

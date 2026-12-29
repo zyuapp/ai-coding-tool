@@ -2,7 +2,7 @@ import { BUILT_IN_MODELS, capabilitiesFor, currentModel, isAgentEffort, isAgentE
 import type { Annotation, AttachedFile, ConversationMessage, ConversationMessageKind, PastedText } from "./conversation.js";
 import { legacyOrigin, type MessageOrigin } from "./message-origin.js";
 import type { AutomationFinding } from "./finding.js";
-import type { HomeState } from "./home.js";
+import type { HomeHeard, HomeState } from "./home.js";
 import { isProject, legacyProjectId, normalizeProjectRoot, type Project } from "./project.js";
 import { isExecutionPolicy, type Continuation, type ExecutionPolicy, type Subagent } from "./run.js";
 import { isThreadUsage, type ContextUsage, type ContinuationStatus, type ThreadOutcome } from "./thread-run.js";
@@ -618,7 +618,18 @@ export function withSetAsideRejoined<Home extends Omit<Thread, "messages">>(home
 
 /** Home stays Home whatever of its state this build cannot read, so a workspace never gains a second one. */
 function readHome(home: unknown): HomeState {
-  return isRecord(home) && finiteNumber(home.since) ? { since: home.since } : {};
+  if (!isRecord(home)) return {};
+  const { since, usedAt, speaker, heard } = home;
+  return {
+    ...(finiteNumber(since) ? { since } : {}),
+    ...(finiteNumber(usedAt) ? { usedAt } : {}),
+    ...(isRecord(speaker) && nonEmptyString(speaker.homeId) && finiteNumber(speaker.usedAt) ? { speaker: { homeId: speaker.homeId, usedAt: speaker.usedAt } } : {}),
+    ...(isRecord(heard) ? { heard: Object.fromEntries(Object.entries(heard).filter((entry): entry is [string, HomeHeard] => isHomeHeard(entry[1]))) } : {}),
+  };
+}
+
+function isHomeHeard(value: unknown): value is HomeHeard {
+  return isRecord(value) && finiteNumber(value.at) && Array.isArray(value.asks) && value.asks.every(nonEmptyString);
 }
 
 /** Whether every field and list item a thread can do without is one this build reads, which the tables alone say. */
@@ -759,7 +770,7 @@ function isMessageOrigin(value: unknown): value is MessageOrigin {
   switch (value.kind) {
     case "thread": return typeof value.title === "string" && (value.threadId === undefined || nonEmptyString(value.threadId)) && (value.computer === undefined || nonEmptyString(value.computer));
     case "automation": return finiteNumber(value.runNumber);
-    case "coordination": return true;
+    case "coordination": return value.news === undefined || value.news === true;
     case "legacy": return typeof value.label === "string";
     default: return false;
   }

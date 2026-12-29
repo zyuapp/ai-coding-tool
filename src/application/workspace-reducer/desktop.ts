@@ -13,12 +13,15 @@ import { releasedToasts, rescheduledToasts, toastsOf } from "../toasts.js";
 
 export const DESKTOP_INPUTS = [
   "image.open", "image.step", "image.close", "image.download", "file.open", "app.list", "apps.listed", "app.open-folder",
-  "app.open-source-licenses", "view.closed", "view.mounted"
+  "app.open-source-licenses", "view.closed", "view.mounted", "desktop.presence"
 ] as const;
 type DesktopInput = Extract<WorkspaceInput, { type: (typeof DESKTOP_INPUTS)[number] }>;
 
 /** The applications this machine has, as the main process last found them. */
-export type DesktopEvent = { type: "apps.listed"; apps: InstalledApp[] };
+export type DesktopEvent =
+  | { type: "apps.listed"; apps: InstalledApp[] }
+  /** Someone sat down at this computer, or left it. */
+  | { type: "desktop.presence"; present: boolean };
 
 export type DesktopEffect =
   | { type: "image.download"; source: string }
@@ -40,7 +43,7 @@ class DesktopChange {
 export type DesktopEdit = DesktopChange;
 
 export function desktopOf(state: DesktopState): DesktopEdit {
-  return new DesktopChange(ownFields<DesktopState>(state, { installedApps: true, focused: true, viewingImage: true, viewingGallery: true }));
+  return new DesktopChange(ownFields<DesktopState>(state, { installedApps: true, focused: true, present: true, viewingImage: true, viewingGallery: true }));
 }
 
 /** Whether the window is the one in front. */
@@ -85,6 +88,9 @@ export function reduceDesktop(state: WorkspaceState, input: DesktopInput): Slice
     /** The list a menu draws stays as it was while a fresh one is read, so opening it never blanks. */
     case "app.list":
       return { effects: [{ type: "app.list" }] };
+
+    case "desktop.presence":
+      return { patch: { present: input.present } };
 
     case "apps.listed":
       return { patch: { installedApps: input.apps } };

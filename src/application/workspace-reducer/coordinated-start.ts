@@ -26,19 +26,22 @@ export function coordinatedStart(state: WorkspaceState, pending: PendingRun, loc
   const opened = !existing && pending.role === "coordinator" ? asCoordinator(catalogOf(state), located) : located;
   const joined = lead ? { ...opened, parentId: lead.id } : remoteLead ? { ...opened, remoteLead } : opened;
   const coordinating = isCoordinator(joined);
-  const told = coordinating && joined.coordinationNotes ? withoutCoordinationNotes(joined, new Set(dueNotes(state, joined, now()).map((note) => note.id))) : joined;
-  const { resolvedAt: _reopened, ...thread } = coordinating ? withMemoryHeard(told) : told;
-  /** A thread starting under a coordinator reads the brief it was handed and the memory it was started with. */
-  const standing = joined !== opened ? briefPrompt(pending.coordination?.brief, pending.coordination?.memory) : briefPrompt(pending.coordination?.brief);
-  const sent = `${pending.prompt}${standing ? `\n\n${standing}` : ""}`;
   /**
    * Any coordinator session that starts over history reads the seed, so one whose last session failed
    * before naming itself, or was dropped, still knows what came before and where read_thread finds it.
    */
-  const seeded = coordinating && thread.continuation === undefined && (joined.messages.length > 0 || joined.historySummary !== undefined);
+  const fresh = coordinating && joined.continuation === undefined && (joined.messages.length > 0 || joined.historySummary !== undefined);
+  /** News of threads that are not its own leaves what it holds of its own for later. */
+  const news = pending.messageOrigin?.kind === "coordination" && pending.messageOrigin.news === true;
+  const heard = !coordinating || !joined.coordinationNotes ? [] : [...pending.coordination?.notes ?? [], ...news && !fresh ? [] : dueNotes(state, joined, now()).map((note) => note.id)];
+  const told = heard.length ? withoutCoordinationNotes(joined, new Set(heard)) : joined;
+  const { resolvedAt: _reopened, ...thread } = coordinating ? withMemoryHeard(told) : told;
+  /** A thread starting under a coordinator reads the brief it was handed and the memory it was started with. */
+  const standing = joined !== opened ? briefPrompt(pending.coordination?.brief, pending.coordination?.memory) : briefPrompt(pending.coordination?.brief);
+  const sent = `${pending.prompt}${standing ? `\n\n${standing}` : ""}`;
   return {
     thread,
-    prompt: coordinating ? coordinatorPrompt(state, joined, sent, { carried: pending.coordination?.notes, fresh: seeded }) : sent,
+    prompt: coordinating ? coordinatorPrompt(state, joined, sent, { carried: pending.coordination?.notes, fresh, news }) : sent,
   };
 }
 

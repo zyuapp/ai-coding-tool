@@ -117,7 +117,12 @@ function sessionStarted(state: WorkspaceState): boolean {
 
 /** Every workspace has a Home, which first runs on what a new thread here would. */
 function withHome(state: WorkspaceState): WorkspaceState {
-  if (state.threads.some(isHome)) return state;
+  const held = state.threads.find(isHome);
+  if (held) {
+    /** One from before Home kept when it was last written to was if it holds any conversation. */
+    const usedAt = held.historySummary ? held.historySummary.lastAudibleAt : held.messages.at(-1)?.at;
+    return held.home!.usedAt !== undefined || usedAt === undefined ? state : { ...state, threads: state.threads.map((thread) => thread === held ? { ...held, home: { ...held.home, usedAt } } : thread) };
+  }
   const { engine, model, effort, policy, fastMode } = draftOf(state);
   const home = homeThread(crypto.randomUUID(), {
     engine,

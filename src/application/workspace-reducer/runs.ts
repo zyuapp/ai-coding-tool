@@ -16,7 +16,7 @@ import { moveAfterRunSettled } from "./worktree-moves.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import { threadTitleFor } from "../attachments.js";
 import { fileTitle } from "../files.js";
-import { announced, latestUserMessage, postedHeadline, waitingHeadline, type NoticeReason } from "../notices.js";
+import { announced, latestUserMessage, postedHeadline, tellsNews, waitingHeadline, type NoticeReason } from "../notices.js";
 import { pasteTitle } from "../pastes.js";
 import { settledHeadline, type RunSurfacing } from "../run-testimony.js";
 import { coordinatorRoster } from "../coordination.js";
@@ -222,11 +222,12 @@ function turnEnding(state: WorkspaceState, active: ActiveRun, event: RunEvent): 
  * Whether how a turn ended reaches the user another way. A thread left failed is its coordinator's to
  * look at first. A coordinator woken with its threads' news says nothing yet while any of them has
  * more to come: they are still working, or what one needs goes to the user in its own words. Home
- * speaks of each thread as it comes.
+ * speaks of each thread as it comes, and threads it did not start gave notice themselves.
  */
 function saidElsewhere(state: WorkspaceState, taskId: string, reason: NoticeReason): boolean {
   const thread = state.threads.find((item) => item.id === taskId);
   if (!thread) return false;
+  if (tellsNews(thread)) return true;
   if (reason === "failed") return isScreening(coordinatorOf(state.threads, thread), taskId);
   if (reason !== "finished" || !isCoordinator(thread) || latestUserMessage(thread)?.origin?.kind !== "coordination") return false;
   return Boolean(thread.screening) || !isHome(thread) && coordinatorRoster(state, thread, threadActivity(state)).running;

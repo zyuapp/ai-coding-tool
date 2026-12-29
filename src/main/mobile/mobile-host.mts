@@ -464,15 +464,16 @@ async function serveListening(listening: MobileServer, port: number) {
   return tailscale.serving;
 }
 
-/** Hands a notice to the computers on the line, answering whether the user is at one of them to see it. */
-export function noticeComputers(notice: ThreadNotice): boolean {
-  return server?.notice(notice) ?? false;
+/** Takes a notice raised where nobody sits to the one place that reaches the user: a computer they are at, else their phones, else every computer on the line. */
+export function noticeElsewhere(notice: ThreadNotice): void {
+  if (!server?.notice(notice, "attended") && !noticePhones(notice)) server?.notice(notice, "all");
 }
 
-/** Hands a notice to the phones that take them while closed, unless the phone bridge is off. */
-export function noticePhones(notice: ThreadNotice): Promise<void> {
-  if (!settings.enabled || !devices) return Promise.resolve();
-  return pushToPhones(devices, notice);
+/** Hands a notice to the phones that take them while closed, answering whether there are any, unless the phone bridge is off. */
+export function noticePhones(notice: ThreadNotice): boolean {
+  if (!settings.enabled || !devices?.pushTargets().length) return false;
+  void pushToPhones(devices, notice);
+  return true;
 }
 
 /** Tells the computers on the line what this one now calls itself. */

@@ -11,21 +11,23 @@ import { ASKED_ALREADY, DECISIONS_FULL, NO_COORDINATOR, NO_MEMORY, NOT_THE_USERS
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
 import { coordinationMembers, coordinationRole, coordinatorRoster, coordinatorWork, dueNotes, unheardWork, waitingLine } from "../coordination.js";
-import { awaitsAnswer, coordinationUpdate, decisionHeadline, withNewsQuieted } from "../coordination-messages.js";
+import { awaitsAnswer, coordinationUpdate, decisionHeadline, followedUpdate, withNewsQuieted } from "../coordination-messages.js";
 import { canResolve, checkoutAnswer, coordinatedThreadStatus, nextSteps } from "../coordinated-thread-status.js";
 import { activityChanges, threadActivity, threadChanges, type ThreadChange } from "../thread-activity.js";
 import { heldByLimit, pauseCancelled } from "../limit-pauses.js";
 import { factsHeardIn } from "../member-facts.js";
+import { followedNews, holderOf, newsDue, readerHere } from "../home-news.js";
 import { announced } from "../notices.js";
 import { stoppedAll, withoutLapsedStops } from "../outstanding-stops.js";
 import { threadBusy } from "../run-record.js";
 import { projectFor, worktreeFor } from "../thread-location.js";
 import { updateThread } from "../thread-run-state.js";
 import type { PendingRun, WorkspaceState } from "../workspace-state.js";
-import { BACKGROUND_PICKUP_MS, canJoinCoordinator, coordinatorOf, decisionsFull, isCoordinator, isHeldNote, MAX_ANSWER, nextStepOf, openDecisions, remoteLeadOf, reopenedIfStuck, threadModelOf, withAnswer, withDecision, withMemoryChange, worksUnderCoordinator, type CoordinationNote, type CoordinationThread, type MemoryChange } from "../../domain/coordination.js";
+import { BACKGROUND_PICKUP_MS, canJoinCoordinator, coordinatorOf, decisionsFull, followedNotes, isCoordinator, isHeldNote, MAX_ANSWER, nextStepOf, openDecisions, remoteLeadOf, reopenedIfStuck, threadModelOf, withAnswer, withDecision, withMemoryChange, worksUnderCoordinator, type CoordinationNote, type CoordinationThread, type MemoryChange } from "../../domain/coordination.js";
 import { isHome } from "../../domain/home.js";
 import { defaultEffortFor, effortForModel, engineHasModel, modelEngine, modelHasEffort, modelTakesEffort, unknownModel } from "../../domain/agent-engine.js";
 import { catalogOf } from "../state/engines.js";
+import type { MessageOrigin } from "../../domain/message-origin.js";
 import type { Thread } from "../../domain/thread.js";
 
 export const COORDINATION_INPUTS = [
@@ -328,7 +330,9 @@ export function reconcileCoordination(previous: WorkspaceState, transition: Work
   const stopped = stoppedBy(previous, input);
   const quiet = stopped ? withNewsQuieted(transition.state, stopped) : transition.state;
   /** What paired computers say of the threads coordinators here started there is news like any thread's. */
-  const remote = remoteNews(previous, quiet);
+  const own = remoteNews(previous, quiet);
+  const followed = followedNews(previous, own.state, input, input.type === "coordination.due" ? input.at : now());
+  const remote = { ...own, state: followed.state };
   const threads = threadChanges(previous.threads, remote.state.threads);
   let state = withoutLapsedStops(remote.state, threads);
   const touched = activityChanges(previous, state, threads);
@@ -336,7 +340,10 @@ export function reconcileCoordination(previous: WorkspaceState, transition: Work
     if (!before || !after || before.parentId !== after.parentId || before.role !== after.role || before.archivedAt !== after.archivedAt || before.coordinationNotes !== after.coordinationNotes) touched.add(id);
   }
   for (const id of remote.leads) touched.add(id);
-  const said = [...remote.effects, ...released(previous, state, threads), ...roleChanges(previous, state, threads)];
+  /** Home may be free to say its news as its threads move, or as someone comes back to read it. */
+  const home = state.threads.find((thread) => isHome(thread) && followedNotes(thread).length > 0);
+  if (home && (touched.size || previous.computers.paired !== state.computers.paired || readerHere(previous) !== readerHere(state))) touched.add(home.id);
+  const said = [...followed.effects, ...remote.effects, ...released(previous, state, threads), ...roleChanges(previous, state, threads)];
   if (input.type === "coordination.due") for (const thread of state.threads) if (thread.coordinationNotes || thread.screening) touched.add(thread.id);
   if (!touched.size) return state === transition.state && !said.length ? transition : { ...transition, state, effects: [...transition.effects, ...said] };
   const effects = [...transition.effects, ...said];
@@ -378,8 +385,10 @@ function withHoldsSettled(state: WorkspaceState, leadId: string, at: number): Wo
   const members = coordinationMembers(state, leadId);
   const ends = (note: CoordinationNote) => {
     const member = members.find((item) => item.thread.id === note.threadId);
-    if (!member) return at;
-    const { working, monitoring } = threadActivity(member.computer ? member.holder : state);
+    if (!member && !note.followed) return at;
+    const holder = note.followed ? holderOf(state, note.followed.computer)?.state : member?.computer ? member.holder : state;
+    if (!holder) return note.heldUntil!;
+    const { working, monitoring } = threadActivity(holder);
     return working.has(note.threadId) || monitoring.has(note.threadId) ? note.heldUntil! : Math.min(note.heldUntil!, at + BACKGROUND_PICKUP_MS);
   };
   const notes = lead.coordinationNotes.map((note) => {
@@ -446,29 +455,38 @@ function coordinatorsOf(previous: WorkspaceState, next: WorkspaceState, touched:
  * Wakes a free coordinator with all its waiting notes at once, once none of its threads is working
  * or the news cannot wait. Home's threads are errands of their own, so each one's news is told as it comes. A thread whose turn left background work going counts as working while its
  * note is held. The notes stay until its run actually starts. One waiting out a usage limit hears them
- * once its resumed run ends.
+ * once its resumed run ends. What Home is only to tell the user of comes after that, in a turn of its
+ * own, once someone is there to read it.
  */
 function deliverCoordinationNotes(state: WorkspaceState, leadId: string, at: number): WorkspaceTransition {
   const lead = state.threads.find((item) => item.id === leadId);
-  const notes = lead ? dueNotes(state, lead, at) : [];
-  if (!lead || !isCoordinator(lead) || notes.every((note) => note.quiet) || threadBusy(state, leadId) || queuedFor(state, leadId).length || heldByLimit(state, leadId, now())) return settled(state);
+  if (!lead?.coordinationNotes || !isCoordinator(lead) || threadBusy(state, leadId) || queuedFor(state, leadId).length || heldByLimit(state, leadId, now())) return settled(state);
+  const notes = dueNotes(state, lead, at);
+  if (notes.every((note) => note.quiet)) {
+    const news = isHome(lead) && readerHere(state) ? newsDue(state, lead, at) : [];
+    return news.length ? woken(state, lead, news, followedUpdate(news), { kind: "coordination", news: true }) : settled(state);
+  }
   const roster = coordinatorRoster(state, lead, threadActivity(state));
   const unheard = unheardWork(state, lead);
   const held = new Set(lead.coordinationNotes!.flatMap((note) => isHeldNote(note, at) ? [note.threadId] : []));
   const working = roster.members.filter((member) => member.working || held.has(member.thread.id)).length + unheard.length;
   if (working && !isHome(lead) && !notes.some((note) => note.urgent && !note.quiet)) return settled(state);
-  const project = projectFor(state, lead);
   const waiting = waitingLine(roster.waiting, "the user");
-  const update = coordinationUpdate(notes, working, waiting, lead.screening, isHome(lead));
+  return woken(state, lead, notes, coordinationUpdate(notes, working, waiting, lead.screening, isHome(lead)), { kind: "coordination" });
+}
+
+/** A coordinator's run on its way with the notes it is woken for. */
+function woken(state: WorkspaceState, lead: Thread, notes: readonly CoordinationNote[], update: { text: string; prompt: string }, messageOrigin: MessageOrigin): WorkspaceTransition {
+  const project = projectFor(state, lead);
   const pending: PendingRun = {
     id: crypto.randomUUID(),
     runId: crypto.randomUUID(),
     origin: "composer",
-    taskId: leadId,
+    taskId: lead.id,
     ...(project ? { projectId: project.id } : {}),
     text: update.text,
     prompt: update.prompt,
-    messageOrigin: { kind: "coordination" },
+    messageOrigin,
     attachments: [],
     coordination: { notes: notes.map((note) => note.id) },
   };

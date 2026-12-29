@@ -51,6 +51,8 @@ export const ASKED_ALREADY = "Your open decision already says you wait, so this 
 export const NO_MEMORY = "Only a coordinator keeps a memory.";
 export const NOT_THE_USERS = "Your memory changes only on the user's own words, and nothing they wrote started this turn, so nothing was changed.";
 
+export const ONLY_TELLING = "This turn only tells the user what threads they started themselves did, and nothing they wrote started it, so nothing was done. Say it in your reply, and act once the user asks.";
+
 export const CHECKOUT_RUNNING_ERROR = "Stop the threads running in this project before starting one on another branch.";
 export const SWITCH_RUNNING_ERROR = "Stop the threads running in this checkout before switching it to another branch.";
 export const SWITCH_PROJECT_ERROR = "Open this thread in a project folder before switching branches.";

@@ -50,9 +50,7 @@ function headlessDesktop(host: ServeDesktopHost) {
     closeWindow: nothing,
     focusWindow: nothing,
     /** Nobody sits at a computer with no desktop, so the phone is told unless the user is at one connected to it. */
-    announceThread: (notice) => {
-      if (!host.mobile().noticeComputers(notice)) void host.mobile().noticePhones(notice);
-    },
+    announceThread: (notice) => host.mobile().noticeElsewhere(notice),
     setBadgeCount: nothing,
   } satisfies Partial<RuntimeDesktop>;
 }
