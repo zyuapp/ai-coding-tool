@@ -78,6 +78,12 @@ export function refreshEnvironment(state: WorkspaceState): WorkspaceEffect[] {
   return workspaceId ? [{ type: "refresh-environment", workspaceId }, ...tabs] : tabs;
 }
 
+/** Looks whether every project is still where it was, since folders are renamed outside the app too. */
+export function projectFolderCheck({ projects }: Pick<WorkspaceState, "projects">): WorkspaceEffect[] {
+  const workspaceIds = projects.flatMap((project) => project.workspaceId ?? []);
+  return workspaceIds.length ? [{ type: "check-project-folders", workspaceIds, followUp: true }] : [];
+}
+
 /** What Git last said about a checkout, or null while none of it has been read yet. */
 export function environmentFor(state: WorkspaceState, workspaceId: string | undefined) {
   return (workspaceId ? state.environments[workspaceId] : undefined) ?? null;

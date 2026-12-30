@@ -28,6 +28,11 @@ export type ProjectCommand =
   | { type: "project.edit"; projectId: string; name?: string | null; root?: string }
   /** Asks for the folder of a project whose own was moved or deleted. */
   | { type: "project.locate"; projectId: string }
+  /**
+   * Moves the folder itself to `root` on disk, and the project with it. `afterRun` is a thread at work
+   * in it, whose run ends first, and `then` what that thread goes on with once the folder has moved.
+   */
+  | { type: "project.move-folder"; projectId: string; root: string; afterRun?: string; then?: string }
   | { type: "project.remove"; projectId: string };
 
 /** An address is checked in full by the computer that clones it. */
@@ -40,6 +45,9 @@ const addsProject: phone.PhoneRule = (command) => phone.isString(command.root, p
 
 /** A thread adds a folder and leaves the window alone. Its request, not the command, names another computer. */
 const addsQuietly = (command: Extract<ProjectCommand, { type: "project.add" }>) => command.computerId === undefined && command.start === undefined;
+
+/** A thread names the project as the tools name one. Which run a move waits for is the app's to say. */
+const movesFolder = (command: Extract<ProjectCommand, { type: "project.move-folder" }>) => command.projectId.trim().length > 0 && command.root.trim().length > 0 && command.afterRun === undefined;
 
 const editsProject: phone.PhoneRule = (command) => phone.isString(command.projectId, phone.MAX_PATH_LENGTH)
   && (command.name === undefined || phone.isBlankable(command.name, 200))
@@ -59,5 +67,6 @@ export const projectCommands = {
   "view.add-project-accept": { fields: { index: (value): value is number => number(value) && Number.isInteger(value) && value >= 0 && value < 20 }, at: "local" },
   "project.edit": { fields: { projectId: text, name: optional(nullableText), root: optionalText }, at: "project", phone: editsProject },
   "project.locate": { fields: { projectId: text }, at: "local" },
+  "project.move-folder": { fields: { projectId: text, root: pathText, afterRun: optionalText, then: optionalText }, at: "project", agent: movesFolder },
   "project.remove": { fields: { projectId: text }, at: "project", phone: removesProject },
 } satisfies Declarations<ProjectCommand>;

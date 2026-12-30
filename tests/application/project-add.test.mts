@@ -302,3 +302,15 @@ test("start options are validated at the view boundary", () => {
   assert.equal(isWorkspaceViewInput({ type: "project.add", root: "/app", start: true }), true);
   assert.equal(isWorkspaceViewInput({ type: "project.add", root: "/app", start: "yes" }), false);
 });
+
+test("a missing folder on a paired computer is named by its path, and that computer is told where its project went", () => {
+  const state = workspace();
+  const gone = { id: "/work/app", root: "/work/app", workspaceId: "ws", missing: true as const };
+  state.projects = [{ ...gone, id: "/work/app" }];
+  state.computers.paired[0]!.state = { ...emptyWorkspaceState(), projects: [gone] };
+  const asking = reduce(state, { type: "project.locate", projectId: gone.id }).state;
+  assert.equal(asking.projectAdd?.computerId, "linux", "the project on screen, not the one this computer knows by the same id");
+  const typed = reduce(asking, { type: "view.add-project-path", root: "/work/renamed" }).state;
+  const submitted = reduce(typed, { type: "view.add-project-submit" });
+  assert.partialDeepStrictEqual(submitted.effects, [{ type: "computer.forward", id: "linux", inputs: [{ type: "project.edit", projectId: gone.id, root: "/work/renamed" }] }]);
+});

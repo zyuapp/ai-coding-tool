@@ -1,7 +1,7 @@
 import type { AutomationView } from "../domain/automation.js";
 import type { Thread } from "../domain/thread.js";
 import type { Worktree } from "../domain/worktree.js";
-import { remoteCollections, showsThisComputer, threadHostOf, type ThreadHost } from "./computers.js";
+import { remoteCollections, showsThisComputer, threadHostOf, type StartPlace, type ThreadHost } from "./computers.js";
 import type { PairedComputer } from "./state/computers.js";
 import type { Project } from "../domain/project.js";
 import { orderProjects } from "./project-order.js";
@@ -71,38 +71,31 @@ function sameWorktrees(before: ReadonlyMap<string, Worktree>, next: ReadonlyMap<
   return true;
 }
 
-function sameHosts(before: ReadonlyMap<string, ThreadHost>, next: ReadonlyMap<string, ThreadHost>) {
-  if (before.size !== next.size) return false;
-  for (const [id, host] of next) {
-    const held = before.get(id);
-    if (!held || !sameFields(held, host)) return false;
-  }
-  return true;
-}
-
 /**
- * Every computer's projects, this one's first, for a draft to start in. The sidebar's filter narrows
- * what is listed, never where a thread may begin, so the draft's own project is always among these.
- * A computer whose line is down takes no thread, so its projects wait with it, but for the one a
- * draft still on screen names.
+ * Every computer a draft may start on with its projects, this one first and the paired ones by name.
+ * Two computers can know different folders by one id, so projects are only ever listed under theirs.
+ * The sidebar's filter narrows what is listed, never where a thread may begin. A computer whose line
+ * is down takes no thread, so its projects wait with it, but for the one a draft still on screen names.
  */
-function projectsToStartIn(state: WorkspaceState): Project[] {
-  const own = orderProjects(state.projects);
-  const others: Project[] = [];
-  for (const { id, status, state: shown } of state.computers.paired) {
-    if (!shown) continue;
-    if (status === "connected") others.push(...orderProjects(shown.projects.filter((project) => !project.unlisted || project.id === shown.draftProjectId)));
-    else if (id === state.computers.active) others.push(...shown.projects.filter((project) => project.id === shown.draftProjectId));
-  }
-  return others.length ? [...own, ...others] : own;
+function placesToStart(state: WorkspaceState): StartPlace[] {
+  const paired = state.computers.paired.map((computer): StartPlace => {
+    const { status, state: shown } = computer;
+    const drafted = (project: Project) => project.id === shown?.draftProjectId;
+    const projects = !shown ? []
+      : status === "connected" ? orderProjects(shown.projects.filter((project) => !project.unlisted || drafted(project)))
+        : computer.id === state.computers.active ? shown.projects.filter(drafted) : [];
+    return { host: threadHostOf(computer), projects };
+  });
+  return [{ host: null, projects: orderProjects(state.projects) }, ...paired.sort((a, b) => a.host!.name.localeCompare(b.host!.name) || a.host!.id.localeCompare(b.host!.id))];
 }
 
-/** Which paired computer each of those projects is on, whatever the sidebar is narrowed to. */
-function hostsToStartOn(paired: readonly PairedComputer[]): Map<string, ThreadHost> {
-  return new Map(paired.flatMap((computer) => {
-    const host = threadHostOf(computer);
-    return (computer.state?.projects ?? []).map((project) => [project.id, host] as const);
-  }));
+/** A paired computer sends its whole state again on every change, so its projects are compared by what they hold. */
+function samePlaces(before: StartPlace[], next: StartPlace[]) {
+  return before.length === next.length && before.every((place, index) => {
+    const other = next[index]!;
+    return (place.host === other.host || (place.host !== null && other.host !== null && sameFields(place.host, other.host)))
+      && place.projects.length === other.projects.length && place.projects.every((project, at) => project === other.projects[at] || sameFields(project, other.projects[at]!));
+  });
 }
 
 function sameHome(before: HomeView | null, next: HomeView | null) {
@@ -219,8 +212,7 @@ function createViewCollections() {
     },
   );
 
-  const startProjects = selector((state) => [state.projects, state.computers.paired, state.computers.active], projectsToStartIn);
-  const startHosts = selector((state) => [state.computers.paired], (state) => hostsToStartOn(state.computers.paired), sameHosts);
+  const startPlaces = selector((state) => [state.projects, state.computers.paired, state.computers.active], placesToStart, samePlaces);
 
   /** The Projects page lists every computer's projects, whatever the sidebar is narrowed to. */
   const projectSettings = selector((state) => [state.projects, state.threads, state.computers.paired], projectSettingsRows);
@@ -278,8 +270,7 @@ function createViewCollections() {
       sideChatAttention: everySideChatAttention(state),
       unreadCount: lists.unreadCount + remote(state).unreadCount,
       lists: sidebar(state),
-      startProjects: startProjects(state),
-      startHosts: startHosts(state),
+      startPlaces: startPlaces(state),
       projectSettings: projectSettings(state),
       busy: busy(state),
       blocked: blocked(state),

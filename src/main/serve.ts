@@ -15,6 +15,7 @@ import { appPluginPath } from "./app-plugin-path.js";
 import { attachmentsDirectory, useAttachmentsDirectory } from "./attachment-store.js";
 import { refreshCli } from "./cli-install.js";
 import { createDesktopEvents } from "./desktop-events.js";
+import { projectFolderHooks } from "./project-folders.js";
 import { claimServeLock } from "./instance-lock.js";
 import { createJsonStorage, WINDOW_STORAGE_FILE } from "./json-storage.js";
 import { useMessageImageStore } from "./message-image-store.js";
@@ -151,8 +152,9 @@ async function startServe(options: {
 
   const worktreesRoot = appProfile(appDataPath(), homedir(), options.packaged || options.installed === true).worktreesRoot;
   const legacyRoots = [path.join(userData, "worktrees")].filter((root) => root !== worktreesRoot);
+  const events = createDesktopEvents();
   const { WorkspaceService } = await import("./workspace/workspace-service.mjs");
-  const workspaces: WorkspaceService = new WorkspaceService({ registryPath: path.join(userData, "workspaces.v1.json"), projectlessRoot: path.join(userData, "projectless") });
+  const workspaces: WorkspaceService = new WorkspaceService({ registryPath: path.join(userData, "workspaces.v1.json"), projectlessRoot: path.join(userData, "projectless"), ...projectFolderHooks(events) });
   const { WorktreeService } = await import("./workspace/worktrees.mjs");
   const worktrees: WorktreeService = new WorktreeService({ worktreesRoot, legacyRoots, workspaces });
   const { TaskDatabaseService } = await import("./task-database-service.mjs");
@@ -161,7 +163,6 @@ async function startServe(options: {
     workerURL: pathToFileURL(path.join(__dirname, "task-database-worker.mjs")),
   });
 
-  const events = createDesktopEvents();
   const version = appVersion(appPath);
   const target = options.resources && options.restart ? updateTarget(process.platform, process.execPath, process.env) : null;
   const updates = target && version && options.restart

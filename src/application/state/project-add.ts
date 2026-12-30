@@ -1,4 +1,4 @@
-/** The add dialog belongs to this window even when it is asking another host to open a folder. */
+/** The add dialog belongs to this window even when it is asking another host to open a folder, or where one went. */
 export type ProjectAddState = {
   request: number;
   computerId: string;
@@ -9,6 +9,8 @@ export type ProjectAddState = {
   error: string | null;
   /** Asked for to start a thread in, which opens a draft there instead of only listing the folder. */
   start: boolean;
+  /** The project on that computer whose folder is gone, when the dialog asks where it is now. */
+  locate?: { projectId: string; name: string };
 };
 export type ProjectAddWorkspaceState = { projectAdd: ProjectAddState | null; projectAddSequence: number };
 export const NO_PROJECT_ADD: ProjectAddWorkspaceState = { projectAdd: null, projectAddSequence: 0 };

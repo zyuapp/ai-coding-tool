@@ -47,7 +47,10 @@ export type WorktreeDestination =
   | { kind: "worktree"; id: string };
 
 /** Where a thread that moved itself goes once its run ends, and what its next turn there starts with. */
-export type MoveAfterRun = { destination: WorktreeDestination; then?: string };
+export type MoveAfterRun = { destination: ThreadDestination; then?: string };
+
+/** Anywhere a thread goes: a checkout of its project, another project, or along with its project's folder. */
+export type ThreadDestination = WorktreeDestination | { kind: "project"; id: string } | { kind: "folder"; projectId: string; root: string };
 
 const SNAPSHOT_REF_NAMESPACE = "refs/aicodingtool";
 

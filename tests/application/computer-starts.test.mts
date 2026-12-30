@@ -45,7 +45,7 @@ test("a new thread being written for a paired computer stays its own while the l
   const view = deriveView(dropped);
   assert.equal(view.currentThread, undefined);
   assert.equal(view.activeComputer?.status, "offline");
-  assert.equal(view.startProjects.find((project) => project.id === view.currentProject?.id)?.id, "remote-project", "the draft still names its project");
+  assert.equal(view.startPlaces[1]?.projects[0]?.id, "remote-project", "the draft still names its project");
   assert.equal(reduce(dropped, { type: "view.dock-keys", tab: null }).state.actionError, null, "moving focus around that draft is no error");
   const refused = reduce(dropped, { type: "task.send", attachments: [] });
   assert.equal(refused.state.actionError, "linux is offline.");

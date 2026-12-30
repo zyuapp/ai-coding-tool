@@ -6,6 +6,9 @@ export type WorkspaceRecord = {
   root: string;
 };
 
+/** Where a project's folder is, or, once it is gone, where it was. */
+export type ProjectFolder = { workspace: WorkspaceRecord; missing: boolean };
+
 export type WorkspaceResolution =
   | { status: "available"; workspace: WorkspaceRecord }
   | {

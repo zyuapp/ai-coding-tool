@@ -114,7 +114,25 @@
 /** A long name gives way before what tells it apart from its namesakes. */
 .thread-start-popover .menu-label:has(> .thread-start-project-name) { display: flex; align-items: baseline; gap: 8px; }
 .thread-start-popover .menu-label > :is(.thread-start-project-name, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.thread-start-popover .menu-label > :is(small, .host-mark) { flex: none; max-width: 45%; color: var(--quiet-strong); font-size: var(--text-meta); }
+.thread-start-popover .menu-label > small { flex: none; max-width: 45%; color: var(--quiet-strong); font-size: var(--text-meta); }
+/**
+ * With several computers, they stand beside the projects of the one picked. The pane keeps one size
+ * whichever computer that is, so nothing moves under the pointer or the caret.
+ */
+.thread-start-field > .thread-start-places {
+  width: min(440px, calc(100vw - 64px));
+  max-width: none;
+  height: min(var(--menu-max-height), var(--menu-room, 100vh));
+}
+.thread-start-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); padding-top: 4px; }
+.thread-start-computers { --menu-tick: 0px; --menu-tick-trim: -6px; padding-right: 6px; border-right: 1px solid var(--line-glass); }
+.thread-start-projects { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-left: 6px; }
+.thread-start-computers .host-mark { color: inherit; font: inherit; }
+/** The computer whose projects are showing: quiet once the caret is among them, and lit while it is here, even when a shortcut or a click brought it. */
+.thread-start-computers > .menu-item[aria-selected="true"]:not(:hover, :focus) { background: var(--surface-active); }
+.thread-start-computers > .menu-item:focus { background: var(--glass-pick); color: var(--accent-ink); }
+.thread-start-computers > .menu-item:focus > .menu-chevron,
+.thread-start-computers > .menu-item:is(:hover, :focus) .host-mark > svg { color: currentColor; }
 /** A checkout the user picked reads as a chip, not a control: the only choice left is to leave it. */
 .thread-start-worktree {
   display: flex;

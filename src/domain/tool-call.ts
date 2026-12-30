@@ -106,6 +106,8 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   archive_thread: { family: "thread", label: "Archive thread", thread: true },
   stop_thread: { family: "thread", label: "Stop thread", thread: true },
   move_to_worktree: { family: "thread", label: "Move to worktree", thread: true, argument: (input) => input.worktreeId === "new" ? "New worktree" : text("worktreeId")(input) ?? "Project checkout" },
+  move_to_project: { family: "thread", label: "Move to project", thread: true, argument: text("project") },
+  move_project_folder: { family: "thread", label: "Move project folder", argument: text("folder") },
   delete_worktree: { family: "thread", label: "Delete worktree", argument: text("worktreeId") },
   report_status: { family: "thread", label: "Report status", argument: (input) => [text("state")(input), text("summary")(input)].filter(Boolean).join(" · ") },
   raise_decision: { family: "thread", label: "Ask for a decision", argument: text("question") },

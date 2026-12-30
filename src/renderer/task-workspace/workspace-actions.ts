@@ -60,7 +60,6 @@ function placementActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
 /** Where a new thread or project goes when the user names the computer, `this` being this one. */
 function computerStartActions(dispatch: (input: WorkspaceInput) => Promise<void>) {
   return {
-    newThreadOn: (computerId: string) => dispatch({ type: "task.new", computerId }),
     /** Settings are drawn over the whole window, so they make way for the thread. */
     newThreadFromSettings: async (computerId: string) => {
       await dispatch({ type: "view.set-settings-open", open: false });

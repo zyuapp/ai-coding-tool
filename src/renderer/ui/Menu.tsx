@@ -252,16 +252,29 @@ const EDGE = 8;
 /** The gap between a row and a menu hung off it. */
 const ANCHOR_GAP = 4;
 
-/** `--menu-room` for a menu that hangs above its trigger: the height from there to the window's top edge. */
-export function useRoomAbove(menu: RefObject<HTMLElement | null>): CSSProperties | undefined {
-  const [room, setRoom] = useState<number | null>(null);
+/** Keeps `--menu-room` on a menu that hangs above its trigger: the height from there to the window's top edge. */
+export function useRoomAbove(menu: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
-    const measure = () => { if (menu.current) setRoom(Math.max(0, menu.current.getBoundingClientRect().bottom - EDGE)); };
+    let frame = 0;
+    /** What the menu hangs off may still be gliding into place, and the room changes with it until it lands. */
+    const moving = () => {
+      for (let above = menu.current?.parentElement; above; above = above.parentElement) if (above.getAnimations?.().length) return true;
+      return false;
+    };
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      const surface = menu.current;
+      if (!surface) return;
+      surface.style.setProperty("--menu-room", `${Math.max(0, surface.getBoundingClientRect().bottom - EDGE)}px`);
+      if (moving()) frame = requestAnimationFrame(measure);
+    };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+    };
   }, [menu]);
-  return room === null ? undefined : { "--menu-room": `${room}px` } as CSSProperties;
 }
 
 type MenuAnchorOptions = {

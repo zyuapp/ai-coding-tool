@@ -23,6 +23,7 @@ import { refreshCli } from "./cli-install.js";
 import { computerUseForRun, resumeComputerUse, stopComputerUse } from "./computer-use-host.js";
 import { desktopAttended, desktopAway, type NoticeHost } from "./desktop-notice.js";
 import { watchPresence } from "./presence.js";
+import { projectFolderHooks } from "./project-folders.js";
 import { createDesktopEvents } from "./desktop-events.js";
 import { createComputerBridge } from "./computer-bridge.js";
 import { createComputerReads } from "./computer-queries.js";
@@ -499,6 +500,7 @@ const startup = app.whenReady().then(async () => {
   workspaceService = new WorkspaceServiceConstructor({
     registryPath: path.join(userData, "workspaces.v1.json"),
     projectlessRoot: path.join(userData, "projectless"),
+    ...projectFolderHooks(events),
   });
   const { WorktreeService: WorktreeServiceConstructor } = await import("./workspace/worktrees.mjs");
   worktreeService = new WorktreeServiceConstructor({ worktreesRoot: WORKTREES_ROOT, legacyRoots: legacyWorktreesRoots(userData), workspaces: workspaceService });

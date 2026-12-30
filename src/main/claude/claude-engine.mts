@@ -12,6 +12,7 @@ export const claudeEngine: EngineModule = {
     subagentMetadata: async (id, sessionId) => (await import("./claude-subagent-metadata.mjs")).readClaudeSubagentMetadata(id, sessionId),
     savedSessions: async () => (await import("./claude-saved-sessions.mjs")).readClaudeSavedSessions(),
     savedConversation: async (id) => (await import("./claude-saved-sessions.mjs")).readClaudeSavedConversation(id),
+    projectMoved: async (from, to) => (await import("./claude-project-memory.mjs")).carryClaudeMemory(from, to),
   },
   createProvider: async ({ pool }) => new (await import("./claude-agent-provider.mjs")).ClaudeAgentProvider({ pool }),
 };

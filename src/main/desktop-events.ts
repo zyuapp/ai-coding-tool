@@ -8,7 +8,7 @@ import type { AppUpdate } from "../domain/app-update.js";
 import type { AutomationView } from "../domain/automation.js";
 import type { MobileServerState } from "../domain/mobile.js";
 import type { TerminalUpdate } from "../domain/terminal.js";
-import type { WorkspaceRecord } from "../domain/workspace.js";
+import type { ProjectFolder, WorkspaceRecord } from "../domain/workspace.js";
 
 /** Everything main pushes at the runtime, named by the channel each one travelled on when the runtime was a window. */
 type DesktopEventMap = {
@@ -23,6 +23,7 @@ type DesktopEventMap = {
   "browser:find": BrowserFindEvent;
   "terminal:event": TerminalUpdate;
   "workspace:open-project": WorkspaceRecord;
+  "workspace:project-folder": ProjectFolder;
   "computers:changed": { name: string; links: ComputerLink[] };
   "computer:state": { id: string; state: WorkspaceState };
   "computer:notice": { id: string; notice: ThreadNotice };

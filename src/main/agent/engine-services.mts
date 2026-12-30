@@ -24,6 +24,8 @@ export type EngineServices = {
   savedSessions?(): Promise<SavedSession[]>;
   /** What one of them said, from its first message. */
   savedConversation?(id: string): Promise<ConversationMessage[]>;
+  /** Carries over what the engine keeps about a project under its path, now that the folder is at `to`. */
+  projectMoved?(from: string, to: string): Promise<void>;
   signIn?(openUrl: OpenUrl): Promise<EngineAccess>;
   /** Upgrades the installed command the way the user installed it. */
   update?(): Promise<void>;

@@ -53,14 +53,16 @@ function toNewWorktree(state: WorkspaceState, thread: Thread, projectId: string,
   return { ...creatingWorktree(state, thread.id), effects: [{ type: "create-worktree", taskId: thread.id, projectRoot: threadWorkspaceRoot(state, thread)!, move: true, name: thread.title, projectId, ...(then ? { then } : {}) }] };
 }
 
+const MOVED = { checkout: "You moved to this checkout", project: "You moved to this project", folder: "The project's folder moved here" };
+
 /** What a thread that moved itself said it goes on with, first in line in the checkout it moved to. */
-export function followUpQueued(state: WorkspaceState, taskId: string, then: string | undefined): Step {
+export function followUpQueued(state: WorkspaceState, taskId: string, then: string | undefined, moved: keyof typeof MOVED = "checkout"): Step {
   const thread = state.threads.find((item) => item.id === taskId);
   if (!then || !thread) return {};
   const followUp: QueuedMessage = {
     id: crypto.randomUUID(),
     text: then,
-    prompt: `You moved to this checkout, as you asked. Go on with what you said you would do next:\n\n${then}`,
+    prompt: `${MOVED[moved]}, as you asked. Go on with what you said you would do next:\n\n${then}`,
     attachments: [],
     ...originFields({ kind: "thread", threadId: thread.id, title: thread.title }),
   };
@@ -68,7 +70,7 @@ export function followUpQueued(state: WorkspaceState, taskId: string, then: stri
 }
 
 /** A move its thread asked to make once its run ends, taken back. */
-function moveAfterRunDropped(state: WorkspaceState, taskId: string): Step {
+export function moveAfterRunDropped(state: WorkspaceState, taskId: string): Step {
   return state.movesAfterRun[taskId] ? { edits: [moveAfterRunIn(worktreesOf(state), taskId, null)] } : {};
 }
 
@@ -100,16 +102,12 @@ export function worktreeMoved(state: WorkspaceState, input: Extract<TaskCommand,
 }
 
 /**
- * A thread that moved itself goes once the run that asked has ended, ahead of anything queued behind
- * that run. Whatever changed meanwhile is checked again, and a move that can no longer happen says so,
- * dropping what the thread said it would go on with there. A run the user stopped still moves, and
- * goes no further. Nothing on screen asked for this move, so whatever the user has open stays open.
+ * A thread that moved itself to another checkout goes once the run that asked has ended, ahead of
+ * anything queued behind that run. Nothing on screen asked for this move, so whatever the user has
+ * open stays open.
  */
-export function moveAfterRunSettled(state: WorkspaceState, taskId: string, status: RunStatus): Step {
-  const move = state.movesAfterRun[taskId];
-  if (!move) return {};
-  const { destination } = move;
-  const then = status === "cancelled" ? undefined : move.then;
+export function worktreeMoveSettled(state: WorkspaceState, taskId: string, destination: WorktreeDestination, status: RunStatus, asked: string | undefined): Step {
+  const then = status === "cancelled" ? undefined : asked;
   const dropping = moveAfterRunDropped(state, taskId);
   const rest = afterward(state, dropping);
   const thread = rest.threads.find((item) => item.id === taskId);

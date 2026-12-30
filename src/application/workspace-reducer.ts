@@ -188,7 +188,9 @@ function currentProjectId(state: WorkspaceState): string | undefined {
  */
 export function shortcutCommands(state: WorkspaceState, action: string, surface: ShortcutSurface): AppCommand[] {
   const projectId = currentProjectId(state);
-  const newThread: AppCommand = { type: "task.new", ...(projectId ? { projectId } : {}) };
+  const shownComputer = selectedComputer(state);
+  /** Two computers can know different folders by one id, so a project on another computer goes with its computer. */
+  const newThread: AppCommand = { type: "task.new", ...(projectId ? { projectId, ...(shownComputer ? { computerId: shownComputer.id } : {}) } : {}) };
   /** Settings are drawn over the whole window, so a keystroke that moves the user somewhere leaves them. */
   const leaving: AppCommand[] = state.settingsOpen || state.computerUseSetup ? [{ type: "view.set-settings-open", open: false }] : [];
   /** Zen mode hides the sidebar and the dock, so a keystroke asking for either brings the window back first. */
@@ -209,7 +211,11 @@ export function shortcutCommands(state: WorkspaceState, action: string, surface:
     case "app.open-source-licenses": return [{ type: "app.open-source-licenses" }];
     case "thread.new": return [...leaving, newThread];
     /** A thread started on a paired computer moves no caret here, so each press asks for it, which also opens the picker afresh. */
-    case "thread.new-pick-project": return [...leaving, newThread, { type: "view.focus-composer" }, { type: "view.set-menu", menu: THREAD_START_PROJECT_MENU }];
+    case "thread.new-pick-project": {
+      /** The picker opens on the computer the user is looking at, a chat's included. One that is away takes no thread, so it opens on this one. */
+      const start: AppCommand = !shownComputer ? newThread : shownComputer.status === "connected" ? { ...newThread, computerId: shownComputer.id } : { type: "task.new" };
+      return [...leaving, start, { type: "view.focus-composer" }, { type: "view.set-menu", menu: THREAD_START_PROJECT_MENU }];
+    }
     case "run.cancel": return [{ type: "run.cancel" }];
     case "run.allow":
     case "run.deny": {

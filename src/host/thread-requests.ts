@@ -20,7 +20,7 @@ import type { WorkspaceInput } from "../application/workspace-reducer.js";
 import type { WorkspaceExecution } from "../application/workspace-execution.js";
 import type { ExternalCommand, FindingReport, FindingResult, SimulatorRead, SimulatorReadResult, ThreadCommandResult, ThreadRequest, ThreadResponse, ThreadTranscript } from "../contracts/threads.js";
 import { offlineMessage } from "../domain/computers.js";
-import { normalizeProjectRoot, sameRoot, type Project } from "../domain/project.js";
+import { findProject, normalizeProjectRoot, sameRoot, type Project } from "../domain/project.js";
 import { REMOTE_UNSUPPORTED } from "../contracts/computer-capabilities.js";
 import { terminalLineLimit } from "../domain/terminal.js";
 import { isCoordinator, MAX_PROPOSALS, openDecisions, type CoordinationState, type DecisionRequest, type MemoryChange, type ProposalRequest, type ThreadProposal } from "../domain/coordination.js";
@@ -160,6 +160,7 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
     const { command } = request;
     const before = host.state();
     if (command.type === "project.add") return ok(await addProject(host, command, request.computer === undefined ? null : namedComputer(before, request.computer, "A project is added")));
+    if (command.type === "project.move-folder") return ok(await moveProjectFolder(host, command, request.taskId));
     /** A browser or simulator command acts on a panel rather than a thread, so it answers with the panel's own error. */
     if (command.type.startsWith("browser.") || command.type.startsWith("simulator.")) {
       const result = await host.execute(command).completed;
@@ -176,14 +177,15 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
     /** A thread is named the way the tools name it, and found on this computer or a paired one. */
     const target = command.taskId === undefined ? null : resolveThreadRead(before, command.taskId);
     const caller = before.threads.find((thread) => thread.id === request.taskId);
-    if ((command.type === "task.send" || command.type === "task.move-worktree" || command.type === "task.dismiss" || command.type === "task.set-pinned") && command.taskId === undefined && !caller) {
+    if ((command.type === "task.send" || command.type === "task.move-worktree" || command.type === "task.move-project" || command.type === "task.dismiss" || command.type === "task.set-pinned") && command.taskId === undefined && !caller) {
       return failed(`No thread has the ID ${request.taskId}.`);
     }
     /** A thread moving itself is mid-run, so it goes once that run ends; a move naming no thread is the caller's. */
-    const ownMove = command.type === "task.move-worktree" && caller && (command.taskId === undefined || target?.thread.id === caller.id && !target.computer)
+    const moves = command.type === "task.move-worktree" || command.type === "task.move-project";
+    const ownMove = moves && caller && (command.taskId === undefined || target?.thread.id === caller.id && !target.computer)
       ? { ...command, taskId: caller.id, afterRun: true as const }
       : undefined;
-    if (command.type === "task.move-worktree" && command.then !== undefined && !ownMove) return failed(MOVE_FOLLOW_UP_ERROR);
+    if (moves && command.then !== undefined && !ownMove) return failed(MOVE_FOLLOW_UP_ERROR);
     /** A dismiss or a pin naming no thread is the caller's own. */
     const ownRow = (command.type === "task.dismiss" || command.type === "task.set-pinned") && command.taskId === undefined && caller ? { ...command, taskId: caller.id } : undefined;
     const named = ownMove ?? ownRow ?? (target ? { ...command, taskId: target.thread.id } as typeof command : command);
@@ -222,9 +224,14 @@ const MOVE_FOLLOW_UP_ERROR = "Only a thread moving itself passes then. To have a
 /** What a thread moving itself is told: where it is until this turn ends, and where and how its next turn starts. */
 function movesAfterTurn(state: WorkspaceState, thread: Thread, { destination, then }: MoveAfterRun) {
   const project = projectFor(state, thread)?.root;
-  const there = destination.kind === "worktree" ? worktreeById(state, destination.id)?.root : destination.kind === "new" ? "a new worktree" : project;
-  const here = worktreeFor(state, thread)?.root ?? project;
+  const there = destination.kind === "worktree" ? worktreeById(state, destination.id)?.root
+    : destination.kind === "new" ? "a new worktree"
+    : destination.kind === "project" ? state.projects.find((item) => item.id === destination.id)?.root
+    : destination.kind === "folder" ? destination.root
+    : project;
+  const here = worktreeFor(state, thread)?.root ?? project ?? "the app's scratch folder";
   const next = then ? "its next turn starts there on its own with what you passed as then. End this turn now, and do that work there" : "its next turn starts there";
+  if (destination.kind === "folder") return `The project's folder moves to ${there} when this turn ends, and ${next}. Until then it stays at ${project}, so do not move it yourself.`;
   return `This thread moves to ${there} when this turn ends, and ${next}. Until then it stays in ${here}, and file changes already made there stay behind.`;
 }
 
@@ -297,7 +304,7 @@ const ARRIVAL_MS = 5_000;
  * may not hold this one's threads, and a new thread starts in the project there that this one's
  * own project matches unless another is named, or in none when `noProject` says so.
  */
-async function commandElsewhere(host: ThreadRequestHost, computer: PairedComputer, command: Exclude<ExternalCommand, { type: "project.add" }>, caller: Thread | undefined, noProject = false): Promise<ThreadCommandResult> {
+async function commandElsewhere(host: ThreadRequestHost, computer: PairedComputer, command: Exclude<ExternalCommand, { type: `project.${string}` }>, caller: Thread | undefined, noProject = false): Promise<ThreadCommandResult> {
   online(computer, "reached");
   if (!computer.state) throw new Error(`${computer.name} has not sent its threads yet. Try again once it is connected.`);
   const state = host.state();
@@ -315,6 +322,7 @@ async function commandElsewhere(host: ThreadRequestHost, computer: PairedCompute
   /** A move or a role says which thread asked where that computer can hear it, so it holds them to the rules a thread keeps there too. */
   const signed = command.type === "task.send" && sender ? { ...command, sender }
     : command.type === "task.move-worktree" && sender && computer.capabilities?.includes(SIGNED_MOVE) ? { ...command, sender }
+    : command.type === "task.move-project" && sender ? { ...command, sender }
     : command.type === "task.set-role" && sender && computer.capabilities?.includes(SIGNED_ROLE) ? { ...command, sender }
     : command;
   const result = await host.execute(signed).completed;
@@ -341,6 +349,27 @@ async function addProject(host: ThreadRequestHost, command: Extract<ExternalComm
   const project = find(state);
   const where = computer ? ` on ${computer.name}` : "";
   return project ? { thread: null, project: projectSummary(project) } : { thread: null, notice: `Added ${command.root}${where}. list_projects shows it once that computer has sent it.` };
+}
+
+/**
+ * Moves a project's folder on this computer, named the way the tools name a project. A thread at work
+ * in it is told where it will be instead, since the folder stays under it until its turn ends.
+ */
+async function moveProjectFolder(host: ThreadRequestHost, command: Extract<ExternalCommand, { type: "project.move-folder" }>, callerId: string): Promise<ThreadCommandResult> {
+  const before = host.state();
+  const found = findProject(before.projects, command.projectId);
+  if ("error" in found) throw new Error(found.error);
+  const projectId = found.project.id;
+  const own = before.threads.some((thread) => thread.id === callerId && thread.projectId === projectId);
+  if (command.then !== undefined && !own) throw new Error("Only a thread working in the project passes then. The folder moves at once for any other, so go on in this turn.");
+  const result = await host.execute({ ...command, projectId, ...(own ? { afterRun: callerId } : {}) }).completed;
+  if (!result.ok) throw new Error(result.message);
+  const after = host.state();
+  const thread = after.threads.find((item) => item.id === callerId);
+  const waiting = own && thread && after.movesAfterRun[callerId];
+  if (waiting) return { thread: null, notice: movesAfterTurn(after, thread, waiting) };
+  const project = after.projects.find((item) => item.id === projectId);
+  return { thread: null, ...(project ? { project: projectSummary(project) } : {}) };
 }
 
 /** Whether `root` is the folder a caller named, whose `~` only the computer holding it can read. */

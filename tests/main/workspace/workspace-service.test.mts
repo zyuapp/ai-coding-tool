@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, readdir, rename, rm, rmdir, symlink, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, realpath, readdir, rename, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "vitest";
@@ -143,7 +144,7 @@ test("rejects unknown IDs and preserves missing roots as unavailable", async () 
   await mkdir(project);
   const service = new WorkspaceService({ registryPath, projectlessRoot });
   const registered = await service.registerProject(project);
-  await rename(project, `${project}-moved`);
+  await rm(project, { recursive: true });
 
   await assert.rejects(() => service.resolve("unknown-workspace"), UnknownWorkspaceError);
   const missing = await service.resolve(registered.workspace.id);
@@ -155,7 +156,6 @@ test("rejects unknown IDs and preserves missing roots as unavailable", async () 
 test("detects registered roots replaced by a symlink or regular file", async () => {
   const { directory, registryPath, projectlessRoot } = await setup();
   const linkedProject = path.join(directory, "linked-project");
-  const linkedProjectOriginal = path.join(directory, "linked-project-original");
   const replacement = path.join(directory, "replacement");
   const fileProject = path.join(directory, "file-project");
   await Promise.all([mkdir(linkedProject), mkdir(replacement), mkdir(fileProject)]);
@@ -163,7 +163,7 @@ test("detects registered roots replaced by a symlink or regular file", async () 
   const linked = await service.registerProject(linkedProject);
   const file = await service.registerProject(fileProject);
 
-  await rename(linkedProject, linkedProjectOriginal);
+  await rm(linkedProject, { recursive: true });
   await symlink(replacement, linkedProject);
   await rm(fileProject, { recursive: true });
   await writeFile(fileProject, "not a directory");
@@ -174,6 +174,79 @@ test("detects registered roots replaced by a symlink or regular file", async () 
   assert.equal(changed.reason, "changed");
   assert.equal(notDirectory.status, "unavailable");
   assert.equal(notDirectory.reason, "not-directory");
+});
+
+/** A service that keeps what it said about each project's folder. */
+function listening(options: { registryPath: string; projectlessRoot: string }) {
+  const heard: Array<[string, boolean]> = [];
+  const moved: Array<[string, string]> = [];
+  const service = new WorkspaceService({
+    ...options,
+    onProjectFolder: ({ workspace, missing }) => { heard.push([workspace.root, missing]); return true; },
+    onProjectMoved: async (from, to) => { moved.push([from, to]); },
+  });
+  return { service, heard, moved };
+}
+
+test("a project renamed outside the app keeps its id, before and after a restart, wherever the rename was", async () => {
+  const options = await setup();
+  const directory = await realpath(options.directory);
+  const project = path.join(directory, "code", "x-ai-news");
+  await mkdir(project, { recursive: true });
+  const { service, heard, moved } = listening(options);
+  const { workspace } = await service.registerProject(project);
+  await service.resolve(workspace.id);
+
+  const renamed = path.join(directory, "code", "oh-no-ai-news");
+  await rename(project, renamed);
+  assert.deepEqual(await service.resolve(workspace.id), { status: "available", workspace: { ...workspace, root: renamed } });
+  assert.deepEqual(moved, [[project, renamed]]);
+  assert.deepEqual(heard.at(-1), [renamed, false]);
+
+  await rename(path.join(directory, "code"), path.join(directory, "work"));
+  const restarted = listening(options);
+  assert.equal((await restarted.service.resolve(workspace.id)).workspace.root, path.join(directory, "work", "oh-no-ai-news"), "a folder above it was renamed while the app was closed");
+});
+
+test("opening a renamed project's folder finds the project, and a copy or a folder made in its place is another one", async () => {
+  const options = await setup();
+  const directory = await realpath(options.directory);
+  const project = path.join(directory, "app");
+  await mkdir(project);
+  const { service, heard } = listening(options);
+  const { workspace } = await service.registerProject(project);
+  await rename(project, path.join(directory, "renamed"));
+  assert.equal((await service.registerProject(path.join(directory, "renamed"))).workspace.id, workspace.id);
+  await mkdir(project);
+  assert.notEqual((await service.registerProject(project)).workspace.id, workspace.id);
+
+  await cp(path.join(directory, "renamed"), path.join(directory, "copy"), { recursive: true });
+  await rm(path.join(directory, "renamed"), { recursive: true });
+  assert.equal((await service.resolve(workspace.id)).status, "unavailable", "a copy is never guessed to be the project");
+  assert.deepEqual(heard.at(-1), [path.join(directory, "renamed"), true]);
+});
+
+test("moving a project's folder takes its worktrees along, follows one already moved, and never lands on something", async () => {
+  const options = await setup();
+  const directory = await realpath(options.directory);
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8" });
+  const project = path.join(directory, "app"), checkout = path.join(directory, "checkout");
+  await mkdir(project);
+  git(project, "init", "-q");
+  git(project, "commit", "-q", "--allow-empty", "-m", "first");
+  git(project, "worktree", "add", "-q", checkout);
+  await mkdir(path.join(directory, "taken"));
+  const service = new WorkspaceService(options);
+  const { workspace } = await service.registerProject(project);
+
+  await assert.rejects(service.moveProject(workspace.id, path.join(directory, "taken")), /already something/);
+  await assert.rejects(service.moveProject(workspace.id, path.join(project, "inside")), /inside itself/);
+  const landed = await service.moveProject(workspace.id, path.join(directory, "new", "home"));
+  assert.deepEqual(landed, { ...workspace, root: path.join(directory, "new", "home") });
+  assert.equal(git(checkout, "status", "--porcelain"), "", "its checkout still knows its repository");
+
+  await rename(landed.root, path.join(directory, "by-hand"));
+  assert.equal((await service.moveProject(workspace.id, path.join(directory, "by-hand"))).root, path.join(directory, "by-hand"));
 });
 
 test("preserves valid JSON with an invalid registry shape before recovery", async () => {

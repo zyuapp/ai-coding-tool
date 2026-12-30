@@ -125,6 +125,11 @@ export type TaskCommand =
    * `then` is what a thread moving itself goes on with, as its next turn in the new checkout.
    */
   | { type: "task.move-worktree"; taskId?: string; destination: WorktreeDestination; afterRun?: true; sender?: RemoteSender; then?: string }
+  /**
+   * Moves the thread into another project, named by its id, folder name or path. Files stay where they
+   * are. `afterRun`, `sender` and `then` are as for `task.move-worktree`.
+   */
+  | { type: "task.move-project"; taskId?: string; project: string; afterRun?: true; sender?: RemoteSender; then?: string }
   /** The branch a thread starts from. Only a thread that does not exist yet can be told. */
   | { type: "task.set-branch"; branch: string | null; create?: boolean }
   /**
@@ -222,6 +227,10 @@ function agentSend(command: Extract<TaskCommand, { type: "task.send" }>): boolea
  */
 function movesToCheckout(command: Extract<TaskCommand, { type: "task.move-worktree" }>): boolean {
   return agentId(command.taskId) && command.afterRun === undefined && command.sender === undefined && (command.destination.kind !== "worktree" || isString(command.destination.id));
+}
+
+function movesToProject(command: Extract<TaskCommand, { type: "task.move-project" }>): boolean {
+  return agentId(command.taskId) && command.afterRun === undefined && command.sender === undefined && command.project.trim().length > 0;
 }
 
 function isDestination(value: unknown): value is WorktreeDestination {
@@ -395,6 +404,7 @@ export const taskCommands = {
   "task.set-effort": { fields: { taskId: optionalText, engine: isAgentEngine, effort: isAgentEffort }, at: "thread", phone: setsEffort },
   "task.set-worktree": { fields: { taskId: optionalText, worktree: boolean }, at: "thread", phone: setsWorktree },
   "task.move-worktree": { fields: { taskId: optionalText, destination: isWorktreeDestination, afterRun: optional(literals(true)), sender: optional(remoteSender), then: optional(promptText) }, at: "thread", agent: movesToCheckout, phone: movesWorktree },
+  "task.move-project": { fields: { taskId: optionalText, project: text, afterRun: optional(literals(true)), sender: optional(remoteSender), then: optional(promptText) }, at: "thread", agent: movesToProject },
   "task.set-branch": { fields: { branch: nullableText, create: optionalBoolean }, at: "thread" },
   "task.checkout-branch": { fields: { taskId: optionalText, branch: text, create: optionalBoolean }, at: "thread", phone: checksOutBranch },
   "task.send": { fields: { taskId: optionalText, project: optionalText, computerId: optional(deviceId), text: optionalText, attachments: optional(array(runAttachment)), annotations: optional(array(annotation)), files: optional(array(attachedFile)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, branch: optional(startBranch), model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), policy: optional(isExecutionPolicy), fastMode: optionalBoolean }, at: "own", agent: agentSend, phone: sends },

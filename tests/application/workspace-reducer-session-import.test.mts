@@ -58,7 +58,7 @@ test("an import that stops says why and counts what is left", () => {
 test("nothing is sent in a project whose folder is gone until the user says where it is", () => {
   const project = { id: "gone", root: "/work/gone", missing: true as const };
   const state = workspace({ projects: [project], threads: [task("a", { projectId: project.id, ...held("s") })], currentId: "a" });
-  assert.deepEqual(deriveView(state).missingFolder, { projectId: project.id, canLocate: true });
+  assert.deepEqual(deriveView(state).missingFolder, { projectId: project.id });
   const refused = reduce(state, { type: "task.send", taskId: "a", text: "Carry on" });
   assert.deepEqual({ ok: refused.result?.ok, effects: refused.effects }, { ok: false, effects: [] });
 

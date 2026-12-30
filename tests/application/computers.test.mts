@@ -280,6 +280,13 @@ test("a new thread starts where the user is looking: on the paired computer's sc
   assert.equal(chat.state.computers.active, null, "a chat has no project to start on the other computer, so it starts here");
   assert.equal(chat.state.currentId, null);
   assert.equal(chat.state.draftProjectId, null, "as a chat, not in the project this computer's last thread was in");
+  const picking = { type: "view.shortcut", action: "thread.new-pick-project", surface: "any" } as const;
+  assert.equal(reduce(chatting, picking).state.computers.active, "linux", "the picker opens on the computer the chat is on");
+  const away = reduce(withComputers(local, [paired("linux", remoteState, { status: "offline" })], { active: "linux" }), picking);
+  assert.deepEqual([away.state.computers.active, away.state.currentId, away.result?.ok], [null, null, undefined], "one that is away leaves the picker to open here");
+  /** Both computers have a folder at one path, so they know it by one id. */
+  const twins = withComputers({ ...local, projects: [{ id: "remote-project", root: "/linux/app", workspaceId: "ws-local" }] }, [paired("linux", remoteState)], { active: "linux" });
+  assert.equal(effectOf(reduce(twins, { type: "view.shortcut", action: "thread.new", surface: "any" }), "computer.forward")?.id, "linux", "the project on screen is the paired computer's");
 });
 
 test("whether the window is looking is kept here and told to the computer on screen, and only what is on screen is read", () => {
@@ -430,6 +437,8 @@ test("an unreachable computer's threads stay listed, dimmed, while only a connec
   }
 });
 
+const startIds = (view: ReturnType<typeof deriveView>) => view.startPlaces.map(({ host, projects }) => [host?.id ?? "this", ...projects.map((project) => project.id)]);
+
 test("a draft may start in any computer's project whatever the sidebar filter shows, this computer's first", () => {
   const state = withComputers(
     workspace({ projects: [{ id: "local-b", root: "/mac/b", sortIndex: 1 }, { id: "local-a", root: "/mac/a", sortIndex: 0 }], draftProjectId: "local-a" }),
@@ -437,16 +446,14 @@ test("a draft may start in any computer's project whatever the sidebar filter sh
   );
   for (const filter of ["all", "this", "linux"] as const) {
     const view = deriveView({ ...state, computers: { ...state.computers, picked: filter === "all" ? [] : [filter] } });
-    assert.deepEqual(view.startProjects.map((project) => project.id), ["local-a", "local-b", "remote-project"], `filter ${filter}`);
-    assert.equal(view.startProjects.find((project) => project.id === view.currentProject?.id)?.id, "local-a", "the drafted project is always offered");
-    assert.equal(view.startHosts.get("remote-project")?.id, "linux", "and each is offered under the computer holding it");
+    assert.deepEqual(startIds(view), [["this", "local-a", "local-b"], ["linux", "remote-project"]], `filter ${filter}`);
   }
   const remoteOnly = deriveView({ ...state, projects: [], draftProjectId: null, computers: { ...state.computers, picked: ["this"] } });
-  assert.deepEqual(remoteOnly.startProjects.map((project) => project.id), ["remote-project"], "with nothing here, work can still start elsewhere");
+  assert.deepEqual(startIds(remoteOnly), [["this"], ["linux", "remote-project"]], "with nothing here, work can still start elsewhere");
   const drafting = { ...remoteState, currentId: null, draftProjectId: "remote-project" };
   const overlaid = deriveView(withComputers(state, [paired("linux", drafting)], { active: "linux", picked: ["this"] }));
   assert.equal(overlaid.currentProject?.id, "remote-project");
-  assert.ok(overlaid.startProjects.some((project) => project.id === "remote-project"), "a draft on the other computer is offered its own project too");
+  assert.deepEqual(startIds(overlaid)[1], ["linux", "remote-project"], "a draft on the other computer is offered its own project too");
 });
 
 test("filter changes update local lists even when neither selection has remote collections", () => {
@@ -574,7 +581,7 @@ test("a paired computer whose line drops leaves the screen, and the window's own
   const view = deriveView(dropped.state);
   assert.equal(view.currentThread?.id, "local", "the window shows its own thread again");
   assert.equal(view.activeComputer, null);
-  assert.deepEqual(view.startProjects.map((project) => project.id), ["p-local"], "a draft cannot start on a computer that is away");
+  assert.deepEqual(startIds(view), [["this", "p-local"], ["linux"]], "a draft cannot start on a computer that is away");
   const own: WorkspaceInput[] = [
     { type: "view.set-focused", focused: true },
     { type: "task.new" },

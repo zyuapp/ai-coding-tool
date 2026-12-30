@@ -261,6 +261,11 @@ export function relocatedIn<Field extends keyof Thread>(edit: ThreadsChange<Fiel
   });
 }
 
+/** A thread moved into another project, saying so. A session it had is forked on its next run, in the folder it is in now. */
+export function enteredProjectIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, id: string, projectId: string, note: ConversationMessage, at: () => number): ThreadsChange<Field> {
+  return mapped(edit, id, (thread) => withSessionsForked({ ...thread, projectId, messages: [...thread.messages, note], lastChangeSnapshot: { files: [], capturedAt: at() }, updatedAt: at() }));
+}
+
 /** A thread in the checkout made for it, saying so. */
 export function enteredCheckoutIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, id: string, worktreeId: string, note: ConversationMessage, at: number): ThreadsChange<Field> {
   return mapped(edit, id, (thread) => ({ ...thread, worktreeId, messages: [...thread.messages, note], updatedAt: at }));

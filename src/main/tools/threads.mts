@@ -231,12 +231,12 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
   }),
   defineTool({
     name: "add_project",
-    description: "Add a project to this computer or a paired one: a folder already there, or a Git repository cloned there first. Returns what start_thread takes to start a thread in it. Nothing the user has on screen changes. A clone uses that computer's own Git sign-in, never goes into a folder that holds anything, and can take minutes; if its answer is lost, check list_projects before trying again. Pairing a computer is the user's to do, in Settings.",
+    description: "Add a project to this computer or a paired one: a folder already there, a new repository made there, or a Git repository cloned there first. To work in it from this thread, call move_to_project next. Returns what start_thread takes to start a thread in it. Nothing the user has on screen changes. A clone uses that computer's own Git sign-in, never goes into a folder that holds anything, and can take minutes; if its answer is lost, check list_projects before trying again. Pairing a computer is the user's to do, in Settings.",
     input: {
       computer: z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe('The computer to add it on: "this" (the default), or a paired computer named by its name or ID.'),
       folder: z.string().trim().max(MAX_PATH_LENGTH).optional().describe("The folder's full path on that computer, or one starting with ~/. With repository, where to clone it, which must be a new or empty folder; omit it to clone into ~/ under the repository's name."),
       repository: z.string().trim().max(MAX_PATH_LENGTH).optional().describe("A Git repository to clone: owner/name on GitHub, or its https:// or ssh address, with no password or token in it."),
-      create: z.boolean().optional().describe("Make the folder when it does not exist. Without it a missing folder is refused. A clone always makes its own."),
+      create: z.boolean().optional().describe("Make the folder, as a new Git repository, when it does not exist. Without it a missing folder is refused. A clone always makes its own."),
     },
     readOnly: false,
     run: ({ bridge }, args) => report(async () => {
@@ -370,6 +370,40 @@ const THREAD_TOOLS: readonly ToolDefinition<ThreadToolContext>[] = [
     }),
   }),
   defineTool({
+    name: "move_to_project",
+    description: "Move a thread into a project on its own computer, keeping its conversation. This is how a thread with no project comes to work in one: add the project first with add_project when the app does not have it, with create for a new repository. Files already made stay where they are, so copy over any the project needs. Moving this thread waits for this turn to end, and its next turn starts in the project, on its own when you pass then. Another thread must not be running.",
+    input: {
+      project: z.string().trim().min(1).max(MAX_PATH_LENGTH).describe("The project: its folder name, its path, or its id, as list_projects reports it."),
+      threadId: z.string().max(MAX_ID_LENGTH).nullable().optional().describe("The thread to move: its ID, an unambiguous prefix of it, or its exact title. Omit or null to move this thread."),
+      then: z.string().trim().max(MAX_PROMPT_LENGTH).nullable().describe("When moving this thread, whatever is left of what the user asked for, written as instructions to yourself. This thread's next turn starts in the project on its own with it. null when the move is all the user asked for, or when moving another thread."),
+    },
+    readOnly: false,
+    run: ({ bridge, now }, args) => report(async () => {
+      const { thread, notice } = await bridge.command({
+        type: "task.move-project",
+        project: args.project,
+        ...(args.threadId ? { taskId: args.threadId } : {}),
+        ...(args.then ? { then: args.then } : {}),
+      });
+      if (notice) return notice;
+      return thread ? `Moved ${describe(thread, now())}` : "The thread was not moved.";
+    }),
+  }),
+  defineTool({
+    name: "move_project_folder",
+    description: "Rename or move a project's folder on this computer's disk. Its threads, their history, its worktrees and its automations go with it. Use it whenever the user asks to rename or move a project's folder, rather than moving the folder yourself. When it was moved already, name where it is now. The folder of the project this thread works in moves once this turn ends, and the next turn starts there, on its own when you pass then. Refused while other threads are working in the project.",
+    input: {
+      project: z.string().trim().min(1).max(MAX_PATH_LENGTH).describe("The project: its folder name, its path, or its id, as list_projects reports it."),
+      folder: z.string().trim().min(1).max(MAX_PATH_LENGTH).describe("The folder's new full path, or one starting with ~/. To rename it, the same path with the new name at the end."),
+      then: z.string().trim().max(MAX_PROMPT_LENGTH).nullable().describe("When it is the project this thread works in, whatever is left to do once the folder has moved, such as names inside it that still say the old one, written as instructions to yourself. Otherwise null."),
+    },
+    readOnly: false,
+    run: ({ bridge }, args) => report(async () => {
+      const { project, notice } = await bridge.command({ type: "project.move-folder", projectId: args.project, root: args.folder, ...(args.then ? { then: args.then } : {}) });
+      return notice ?? (project ? `Moved ${describeProject(project)}.` : "The folder was not moved.");
+    }),
+  }),
+  defineTool({
     name: "delete_worktree",
     description: "Delete a worktree the app made, by the id list_threads reports. Uncommitted work is committed first so it stays recoverable, then the folder is removed; git-ignored files are lost. Every thread in it moves back to the project checkout. Refused while any of those threads is running. Only delete when the user asked for it, such as cleaning up after coordinated work is done.",
     input: { worktreeId: z.string().min(1).max(MAX_ID_LENGTH).describe("The worktree's ID, as list_threads reports it.") },
@@ -408,6 +442,7 @@ export function threadTools(bridge: ThreadBridge, now: () => number = Date.now, 
 }
 
 const threadInstructions = (dialect: BriefDialect) => `Use the AICodingTool thread tools, such as start_thread, list_threads and read_thread, when the user's request requires creating, fetching or acting on another AICodingTool thread, or list_projects and add_project for the projects on this computer and paired ones. App task IDs identify AICodingTool threads, not ${dialect.nativeWork}. Conversation history and app-supplied thread context are already available evidence; answering from them does not require a tool call.`;
+const projectInstructions = "A thread works in one folder, and only the app can change which. A thread with no project works in the app's scratch folder, named projectless. When this is one and the user asks for a new repository, or for work in a folder of its own, never make that folder or work in it from here with mkdir, git init or cd: call add_project first, with create for a new repository, then move_to_project with the rest of the request as then, and end the turn. This thread goes on in the project on its own. To rename or move a project's folder, call move_project_folder, never mv.";
 const worktreeInstructions = (dialect: BriefDialect, moves: boolean) => `When the user asks for work in a worktree, use the AICodingTool worktree tools so the app knows where each thread works. ${moves ? `To do the work in this thread, call move_to_worktree with "new" and the rest of the request as then; this thread moves into a new worktree when this turn ends and its next turn starts there on its own with then, so end the turn right after the call. Start a thread with start_thread and worktree only when the user wants the work in a separate thread.` : `Start a thread with start_thread and worktree to do it.`} Never make one yourself for that with git worktree${dialect.nativeWorktree ? ` or ${dialect.nativeWorktree}` : ""}.`;
 
 export const THREAD_SERVER: ToolServer<{ threads?: ThreadBridge; operation?: RunOperation; coordinationRole?: CoordinationRole }> = {
@@ -419,6 +454,7 @@ export const THREAD_SERVER: ToolServer<{ threads?: ThreadBridge; operation?: Run
   serve: (run) => run.threads && run.operation?.type !== "review" ? threadTools(run.threads, Date.now, run.coordinationRole) : undefined,
   brief: (offers, dialect) => [
     ...(offers() ? [threadInstructions(dialect)] : []),
+    ...(offers("move_to_project") ? [projectInstructions] : []),
     ...(offers("start_thread") ? [worktreeInstructions(dialect, offers("move_to_worktree"))] : []),
   ],
 };

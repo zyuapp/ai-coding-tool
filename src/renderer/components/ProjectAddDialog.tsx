@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { AppCommand } from "../../contracts/commands";
-import type { ProjectAddState } from "../../application/project-add";
+import type { ProjectAddState } from "../../application/state/project-add";
 import type { ComputerLink } from "../../domain/computers";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -25,9 +25,9 @@ export function ProjectAddDialog({ add, links, name, dispatch }: ProjectAddDialo
   const local = add.computerId === "this";
   const offline = !local && chosen?.status !== "connected";
   const place = local ? name || "this computer" : chosen?.name ?? "unavailable computer";
-  const heading = add.start ? (local ? "Start in a folder" : `Start in a folder on ${place}`) : `Add project on ${place}`;
-  /** Starting needs no device choice when this computer is the only one to start on. */
-  const devices = !add.start || !local || links.some((link) => link.status === "connected");
+  const heading = add.locate ? `Where is ${add.locate.name} on ${place}?` : add.start ? (local ? "Start in a folder" : `Start in a folder on ${place}`) : `Add project on ${place}`;
+  /** Starting needs no device choice when this computer is the only one to start on, and a lost folder is on the one that lost it. */
+  const devices = !add.locate && (!add.start || !local || links.some((link) => link.status === "connected"));
   const error = offline ? chosen?.error ?? "That computer is offline." : add.error;
   const close = () => dispatch({ type: "view.add-project-close" });
   return (
@@ -40,7 +40,7 @@ export function ProjectAddDialog({ add, links, name, dispatch }: ProjectAddDialo
       onSubmit={() => dispatch({ type: "view.add-project-submit" })}
       actions={<>
         <Button size="lg" onClick={close}>Cancel</Button>
-        <Button type="submit" variant="primary" size="lg" disabled={add.saving || offline || !add.root.trim()}>{add.saving ? "Opening…" : add.start ? "Start" : "Add project"}</Button>
+        <Button type="submit" variant="primary" size="lg" disabled={add.saving || offline || !add.root.trim()}>{add.saving ? "Opening…" : add.locate ? "Use folder" : add.start ? "Start" : "Add project"}</Button>
       </>}
     >
       {devices && <FieldGroup label="Device" htmlFor={deviceId}>

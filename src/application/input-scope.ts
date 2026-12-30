@@ -23,7 +23,7 @@ export function screenOf(state: WorkspaceState): string {
 
 /** Commands that act on the thread on screen when they name none. */
 const IMPLICIT = new Set<WorkspaceInput["type"]>([
-  "view.set-prompt", "task.send", "task.fork", "task.set-worktree", "task.move-worktree", "run.compact", "run.cancel", "review.start", "worktree.delete",
+  "view.set-prompt", "task.send", "task.fork", "task.set-worktree", "task.move-worktree", "task.move-project", "run.compact", "run.cancel", "review.start", "worktree.delete",
 ]);
 
 /**
@@ -46,7 +46,7 @@ function withNamedThread(state: WorkspaceState, input: WorkspaceInput): Workspac
     case "task.send":
       if (input.text !== undefined) return input;
       return input.taskId === undefined && isThread(state, current) ? { ...input, taskId: current } : input;
-    case "task.fork": case "task.set-worktree": case "task.move-worktree": case "run.compact": case "run.cancel":
+    case "task.fork": case "task.set-worktree": case "task.move-worktree": case "task.move-project": case "run.compact": case "run.cancel":
     case "review.start": case "worktree.delete":
       return input.taskId === undefined && isThread(state, current) ? { ...input, taskId: current } : input;
     case "view.find-open":

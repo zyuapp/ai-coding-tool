@@ -104,7 +104,7 @@ function modelView(state: WorkspaceState, currentThread: Thread | undefined) {
 
 /** The project in front whose folder is gone, where nothing can be sent until the user says where it is. A checkout stands without it. */
 function missingFolderView(project: Project | undefined, inWorktree: boolean) {
-  return project?.missing && !inWorktree ? { projectId: project.id, canLocate: true } : null;
+  return project?.missing && !inWorktree ? { projectId: project.id } : null;
 }
 
 /** What the thread in front waits on, and what its composer offers, which is nothing while a run is going or on its way. */
@@ -164,7 +164,7 @@ function deriveOwnView(state: WorkspaceState, window: WorktreeMenuState = state,
     sideChatAttention: collections.sideChatAttention,
     unreadCount: collections.unreadCount,
     ...lists,
-    startProjects: collections.startProjects, startHosts: collections.startHosts,
+    startPlaces: collections.startPlaces,
     projectSettings: collections.projectSettings,
     threads: listedThreads,
     archivedThreads: collections.archivedThreads,

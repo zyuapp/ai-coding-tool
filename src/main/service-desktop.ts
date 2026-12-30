@@ -61,6 +61,15 @@ function workspaceDesktop(host: ServiceDesktopHost) {
       const { projectFolder } = await import("./project-folder.mjs");
       return (await host.workspaces().registerProject(await projectFolder(root, host.worktreesRoots(), add))).workspace;
     },
+    moveProjectFolder: async (workspaceId, root) => {
+      const { ownFolderPath } = await import("./project-folder.mjs");
+      return host.workspaces().moveProject(workspaceId, ownFolderPath(root, host.worktreesRoots()));
+    },
+    checkProjectFolders: async (workspaceIds) => {
+      /** One the registry has no record of says nothing about where it is. */
+      await Promise.all(workspaceIds.map((id) => host.workspaces().resolve(id).catch(() => undefined)));
+    },
+    onProjectFolder: (listener) => events.on("workspace:project-folder", listener),
     onOpenProject: (listener) => events.on("workspace:open-project", listener),
     projectlessWorkspace: async () => (await host.workspaces().getProjectless()).workspace,
     commands: (workspaceId, engine) => host.reads.read({ kind: "commands", workspaceId, engine }, { workspace: workspaceId }),

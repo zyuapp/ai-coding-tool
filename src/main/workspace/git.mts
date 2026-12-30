@@ -94,6 +94,17 @@ export async function addWorktree(repositoryPath: string, worktreePath: string, 
   await git(repositoryPath, ["-c", "core.longpaths=true", "worktree", "add", "--detach", worktreePath, commit], undefined, LONG_TIMEOUT_MS);
 }
 
+/** Tells a repository's checkouts where it is, after its folder moved. One that is no repository has none to tell. */
+export async function repairWorktrees(root: string) {
+  await tryGit(root, ["worktree", "repair"]);
+}
+
+/** Makes `root` a repository, its first branch named as the user's Git names one, or else `main`. */
+export async function initRepository(root: string) {
+  const named = await tryGit(root, ["config", "--get", "init.defaultBranch"]);
+  await git(root, ["init", ...(named?.trim() ? [] : ["--initial-branch=main"])]);
+}
+
 export async function removeWorktree(repositoryPath: string, worktreePath: string) {
   await tryGit(repositoryPath, ["worktree", "remove", "--force", worktreePath], LONG_TIMEOUT_MS);
   await tryGit(repositoryPath, ["worktree", "prune"]);

@@ -152,11 +152,11 @@ function SendNotice({ error, note, onDismiss }: { error: string | null; note: st
 }
 
 /** Stands where the text would go in a project whose folder is gone, since nothing can run there. */
-function MissingFolderComposer({ onLocate }: { onLocate: (() => void) | undefined }) {
+function MissingFolderComposer({ onLocate }: { onLocate: () => void }) {
   return (
     <div className="glass-pane composer unopenable">
       <p className="composer-unopenable" role="status">{MISSING_FOLDER_ERROR}</p>
-      {onLocate && <Button variant="primary" size="lg" onClick={onLocate}>Locate folder…</Button>}
+      <Button variant="primary" size="lg" onClick={onLocate}>Locate folder…</Button>
     </div>
   );
 }
@@ -240,7 +240,7 @@ export type ConversationComposerProps = {
    */
   unopenable?: string | null;
   /** Set while the project's folder is gone, which stands in the same place, with the way to say where it is now. */
-  missingFolder?: { onLocate: (() => void) | undefined } | null;
+  missingFolder?: { onLocate: () => void } | null;
   /** Set once a newer build has been found, so an unopenable thread can offer it. */
   updateAvailable?: boolean;
   /** How a thread that does not exist yet starts, drawn under the composer it is sent from. */

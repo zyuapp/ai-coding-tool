@@ -1,30 +1,16 @@
 import type { AppCommand } from "../contracts/commands.js";
 import type { FolderToAdd } from "../contracts/project-port.js";
-import { sameRoot } from "../domain/project.js";
+import { projectName, sameRoot } from "../domain/project.js";
 import type { WorkspaceRecord } from "../domain/workspace.js";
 import { computersOf, routeInput, shownComputers, shownIn, showsThisComputer } from "./computers.js";
 import { selectedComputer, type PairedComputer } from "./state/computers.js";
+import type { ProjectAddState, ProjectAddWorkspaceState } from "./state/project-add.js";
 import { openedIn, projectOpened, projectsOf } from "./project-commands.js";
 import { andThen, type SliceTransition, type Step } from "./workspace-reducer/slice.js";
 import { newThread } from "./workspace-reducer/thread-commands.js";
 import type { WorkspaceEffect } from "./workspace-reducer/types.js";
 import { folderOpenedIn, navigationOf } from "./workspace-reducer/thread-select.js";
 import type { WorkspaceState } from "./workspace-state.js";
-
-/** The add dialog belongs to this window even when it is asking another host to open a folder. */
-export type ProjectAddState = {
-  request: number;
-  computerId: string;
-  root: string;
-  suggestions: string[];
-  selected: number;
-  saving: boolean;
-  error: string | null;
-  /** Asked for to start a thread in, which opens a draft there instead of only listing the folder. */
-  start: boolean;
-};
-export type ProjectAddWorkspaceState = { projectAdd: ProjectAddState | null; projectAddSequence: number };
-export const NO_PROJECT_ADD: ProjectAddWorkspaceState = { projectAdd: null, projectAddSequence: 0 };
 
 export type ProjectAddEvent =
   | { type: "project.added"; workspace: WorkspaceRecord; request?: number; start?: true; quiet?: true }
@@ -37,7 +23,7 @@ export type ProjectAddEffect =
   | { type: "project-add.directories"; prefix: string; computerId: string; request: number }
   | { type: "project-add.pick"; request: number };
 export const PROJECT_ADD_INPUTS = [
-  "project.open", "project.add", "project.added", "project.add-finished", "project.directories", "project.path-picked",
+  "project.open", "project.locate", "project.add", "project.added", "project.add-finished", "project.directories", "project.path-picked",
   "view.add-project-close", "view.add-project-device", "view.add-project-path", "view.add-project-pick", "view.add-project-submit",
   "view.add-project-key", "view.add-project-accept"
 ] as const;
@@ -57,15 +43,24 @@ function changed(state: WorkspaceState, add: ProjectAddState, query = true): Sli
 function submit(state: WorkspaceState): SliceTransition<Own> {
   const add = state.projectAdd;
   if (!add || add.saving || !add.root.trim()) return {};
+  const root = add.root.trim();
   const start = add.start ? { start: true as const } : {};
-  const route = routeInput(state, { type: "project.add", root: add.root.trim(), computerId: add.computerId, ...start });
+  if (add.locate) {
+    const request = state.projectAddSequence + 1;
+    return {
+      patch: { projectAddSequence: request, projectAdd: { ...add, request, saving: true, error: null, suggestions: [], selected: -1 } },
+      /** Sent to the computer itself, since two computers can know different projects by one id. */
+      effects: [{ type: "computer.forward", id: add.computerId, inputs: [{ type: "project.edit", projectId: add.locate.projectId, root }], projectAddRequest: request }],
+    };
+  }
+  const route = routeInput(state, { type: "project.add", root, computerId: add.computerId, ...start });
   if (route.kind === "refuse") return { patch: { projectAdd: { ...add, error: route.message } } };
   const request = state.projectAddSequence + 1;
   return {
     patch: { projectAddSequence: request, projectAdd: { ...add, request, saving: true, error: null, suggestions: [], selected: -1 } },
     effects: route.kind === "computer"
       ? [{ type: "computer.forward", id: route.computer.id, inputs: route.inputs, projectAddRequest: request }]
-      : [{ type: "add-project", root: add.root.trim(), request, ...start }],
+      : [{ type: "add-project", root, request, ...start }],
   };
 }
 
@@ -105,6 +100,13 @@ export function reduceProjectAdd(state: WorkspaceState, input: Input): SliceTran
       const computerId = named ?? (listed.find(connected) ?? listed[0])?.id ?? "this";
       return changed(state, { request: 0, computerId, root: "", suggestions: [], selected: -1, saving: false, error: null, start: Boolean(input.start) }, false);
     }
+    /** The folder panel cannot reach another computer's disk, so a folder there is named by its path. */
+    case "project.locate": {
+      const computer = selectedComputer(state);
+      const project = computer?.state?.projects.find((item) => item.id === input.projectId);
+      if (computer && project) return changed(state, { request: 0, computerId: computer.id, root: "", suggestions: [], selected: -1, saving: false, error: null, start: false, locate: { projectId: project.id, name: projectName(project) } }, false);
+      return state.projects.some((item) => item.id === input.projectId) ? { effects: [{ type: "locate-project", projectId: input.projectId }] } : {};
+    }
     case "project.add":
       return { effects: [{
         type: "add-project", root: input.root, ...(input.start ? { start: true as const } : {}), ...(input.quiet ? { quiet: true as const } : {}),
@@ -133,7 +135,7 @@ export function reduceProjectAdd(state: WorkspaceState, input: Input): SliceTran
     case "view.add-project-close":
       return { patch: { projectAdd: null } };
     case "view.add-project-device":
-      if (!add || add.saving) return {};
+      if (!add || add.saving || add.locate) return {};
       if (input.computerId !== "this" && !state.computers.paired.some((computer) => computer.id === input.computerId && computer.status === "connected")) return {};
       return changed(state, { ...add, computerId: input.computerId, root: "" }, false);
     case "view.add-project-path":

@@ -32,6 +32,8 @@ const WITHHELD_BY_CHANNEL: Record<RunChannel, readonly WithheldTool[]> = {
     { server: AUTOMATION_SERVER_NAME, tool: "nothing_to_report" },
     /** A side chat works in its thread's checkout, so it has none of its own to move. */
     { server: THREAD_SERVER_NAME, tool: "move_to_worktree" },
+    { server: THREAD_SERVER_NAME, tool: "move_to_project" },
+    { server: THREAD_SERVER_NAME, tool: "move_project_folder" },
   ],
 };
 

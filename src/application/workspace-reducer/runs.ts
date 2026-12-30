@@ -12,7 +12,8 @@ import { chatFailedIn, sideChatsOf } from "./side-chat-edits.js";
 import { followUps, now, settled, targetId, rejected } from "./shared.js";
 import { memberPullRequestRead } from "./pull-requests.js";
 import { withUsedWorktree } from "./worktree-claims.js";
-import { moveAfterRunSettled } from "./worktree-moves.js";
+import { projectFolderCheck } from "./environment.js";
+import { moveAfterRunSettled } from "./project-moves.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import { threadTitleFor } from "../attachments.js";
 import { fileTitle } from "../files.js";
@@ -189,9 +190,11 @@ export function reduceRuns(state: WorkspaceState, input: Exclude<RunInput, { typ
       /** A turn under a coordinator may have opened, pushed or merged its pull request, so it is read again here. */
       const reread = finished ? turnPullRequestRead(next, event.taskId) : null;
       if (reread) next = reread.state;
+      /** Any run may have moved a folder, its own project's or another's. */
+      const folders: WorkspaceEffect[] = finished ? projectFolderCheck(next) : [];
       const environment: WorkspaceEffect[] = finished && workspaceId
-        ? [{ type: "refresh-environment", workspaceId, taskId: event.taskId, runId: event.runId, followUp: true }, ...settledDiff.effects, ...reread ? [{ ...reread.effect, followUp: true as const }] : []]
-        : [];
+        ? [...folders, { type: "refresh-environment", workspaceId, taskId: event.taskId, runId: event.runId, followUp: true }, ...settledDiff.effects, ...reread ? [{ ...reread.effect, followUp: true as const }] : []]
+        : folders;
       if (!ending) return settled(next, [...environment, ...said]);
       const moved = joined(next, moveAfterRunSettled(next, event.taskId, ending.status));
       const drained = settledAfterTestimony(moved.state, event.taskId, ending, active, now());

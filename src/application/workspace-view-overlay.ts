@@ -11,7 +11,7 @@ import type { OverviewFolds } from "../domain/coordination.js";
  * chrome, the settings, and the lists that merge every computer's threads.
  */
 const OWN_VIEW_KEYS = [
-  "unreadCount", "sideChatAttention", "threads", "orderedThreads", "projects", "startProjects", "startHosts", "projectSettings", "activityThreads", "threadSlots",
+  "unreadCount", "sideChatAttention", "threads", "orderedThreads", "projects", "startPlaces", "projectSettings", "activityThreads", "threadSlots",
   "runningThreadIds", "monitoringThreadIds", "blockedThreadIds", "stoppableCoordinatorIds", "worktreeThreadIds", "worktreeGroups", "worktreesById", "schedules", "archivedThreads",
   "managedWorktrees", "worktreeSettings", "worktreeManagementError", "worktreeManagementNotice", "worktreeDeleteConfirmation",
   "installedApps", "cli", "planUsage", "computerUsePermissions", "computerUseSetup", "storageError", "hiddenThreads", "restored", "viewingImage", "viewingGallery",
@@ -55,8 +55,6 @@ export function overlaidView(state: WorkspaceState, own: OwnWorkspaceView, remot
   return {
     ...shown,
     ...kept,
-    /** This computer's folder picker cannot reach the other one's disk. */
-    missingFolder: shown.missingFolder && { ...shown.missingFolder, canLocate: false },
     /** Drafts stay where they are typed, so the other computer never hears a keystroke. */
     ...localDraft(state, key),
     sideChats: reusedSideChats(shown.sideChats.map((chat) => ({ ...chat, ...localDraft(state, chat.id) }))),

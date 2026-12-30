@@ -103,6 +103,17 @@ export const projectEffects = {
     }
   },
 
+  "move-project-folder": async ({ projectId, workspaceId, root, taskId, then }, { dispatch, desktop }) => {
+    const asked = { projectId, ...(taskId === undefined ? {} : { taskId }), ...(then === undefined ? {} : { then }) };
+    try {
+      await dispatch({ type: "project.folder-landed", ...asked, workspace: await desktop.moveProjectFolder(workspaceId, root) });
+    } catch (error) {
+      await dispatch({ type: "project.folder-landed", ...asked, message: errorMessage(error) });
+    }
+  },
+
+  "check-project-folders": (effect, { desktop }) => desktop.checkProjectFolders(effect.workspaceIds),
+
   "create-worktree": async (effect, { dispatch, desktop }) => {
     try {
       const worktree = await desktop.createWorktree({ projectRoot: effect.projectRoot, carryChanges: !effect.move });
@@ -207,5 +218,11 @@ export const projectEffects = {
 
 export const projectHost = {
   effects: projectEffects,
-  subscribe: (host) => host.desktop.onOpenProject((workspace) => void host.dispatch({ type: "project.opened", workspace })),
+  subscribe: (host) => {
+    const stops = [
+      host.desktop.onOpenProject((workspace) => void host.dispatch({ type: "project.opened", workspace })),
+      host.desktop.onProjectFolder((folder) => void host.dispatch({ type: "project.folder-seen", ...folder })),
+    ];
+    return () => { for (const stop of stops) stop(); };
+  },
 } satisfies HostModule;

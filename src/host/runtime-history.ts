@@ -66,6 +66,7 @@ export function createRuntimeHistory(host: HistoryHost) {
       case "task.fork":
       case "task.set-worktree":
       case "task.move-worktree":
+      case "task.move-project":
       case "run.compact":
       case "review.start":
         add(input.taskId ?? state.currentId);

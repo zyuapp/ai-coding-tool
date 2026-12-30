@@ -101,7 +101,7 @@ test("a missing folder is made only when asked, and never among the app's own ch
   const wanted = path.join(root, "new", "app");
   await assert.rejects(projectFolder(wanted, []), /There is no folder/);
   assert.equal(await projectFolder(wanted, [], { create: true }), wanted);
-  assert.deepEqual(await readdir(wanted), []);
+  assert.deepEqual(await readdir(wanted), [".git"], "a repository from the start");
   for (const add of [{ create: true as const }, { clone: "acme/tools" }]) await assert.rejects(projectFolder(path.join(root, "trees", "x"), [path.join(root, "trees")], add), /checkout this app made/);
   assert.deepEqual(await readdir(root), ["new"]);
 });

@@ -7,7 +7,6 @@ import { attachDroppedFiles, imageSources } from "../dropped-files";
 import type { useTaskWorkspace } from "../task-workspace/useTaskWorkspace";
 import { isHome } from "../../domain/home";
 import { sentPrompts } from "../../domain/conversation";
-import { threadHostOf } from "../../application/computers";
 import { attachmentSendFor } from "../../application/composer-attachments";
 import { useCommandControls } from "./CommandControl";
 import { usePlanUsageReads } from "../task-workspace/plan-usage-reads";
@@ -72,7 +71,7 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
       onDismissQuestion={(question) => { if (thread) void workspace.dispatch({ type: "question.dismiss", taskId: thread.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId }); }}
       goal={workspace.goal}
       unopenable={workspace.unopenable}
-      missingFolder={workspace.missingFolder && { onLocate: workspace.missingFolder.canLocate ? () => void workspace.dispatch({ type: "project.locate", projectId: workspace.missingFolder!.projectId }) : undefined }}
+      missingFolder={workspace.missingFolder && { onLocate: () => void workspace.dispatch({ type: "project.locate", projectId: workspace.missingFolder!.projectId }) }}
       updateAvailable={workspace.appUpdate.status !== "idle"}
       decisions={(coordination.approvals.length > 0 || coordination.decisions.length > 0 || coordination.proposals.length > 0) && <NeedsYouCard
         key={thread?.id}
@@ -85,9 +84,7 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
       />}
       startOptions={!thread && workspace.restored && (
         <ThreadStartOptions
-          projects={workspace.startProjects}
-          projectHosts={workspace.startHosts}
-          computers={workspace.computerLinks.map(threadHostOf)}
+          places={workspace.startPlaces}
           computerId={workspace.activeComputer?.id ?? null}
           projectId={workspace.currentProject?.id ?? null}
           projectsOpen={workspace.openMenu === THREAD_START_PROJECT_MENU}
@@ -100,8 +97,8 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
           {...(workspace.draftWorktreeName ? { startsInWorktree: workspace.draftWorktreeName } : {})}
           onSelectProject={(projectId, computerId) => {
             if (projectId) void workspace.dispatch({ type: "view.remember-project", projectId });
-            const moved = (projectId ?? null) !== (workspace.currentProject?.id ?? null) || (!projectId && computerId !== undefined && computerId !== (workspace.activeComputer?.id ?? "this"));
-            if (moved) void (projectId || !computerId ? workspace.actions.newThread(projectId) : workspace.actions.newThreadOn(computerId));
+            const moved = (projectId ?? null) !== (workspace.currentProject?.id ?? null) || (computerId !== undefined && computerId !== (workspace.activeComputer?.id ?? "this"));
+            if (moved) void workspace.dispatch({ type: "task.new", ...(projectId ? { projectId } : {}), ...(computerId ? { computerId } : {}) });
             /** A thread started on another computer moves no caret here, so the composer is asked for either way. */
             void workspace.dispatch({ type: "view.focus-composer" });
           }}

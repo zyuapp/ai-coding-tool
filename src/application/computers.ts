@@ -465,6 +465,9 @@ export function showsThisComputer({ picked }: ComputersState): boolean {
 /** One row's tag: which computer holds it, whether that computer can be reached, and whether it is being dialled again. */
 export type ThreadHost = { id: string; name: string; offline: boolean; reconnecting?: boolean };
 
+/** A computer a thread can start on and the projects it holds. No host is this computer. */
+export type StartPlace = { host: ThreadHost | null; projects: Project[] };
+
 /** How a paired computer is named on what it holds, and whether its line is up. */
 export function threadHostOf(computer: Pick<PairedComputer, "id" | "name" | "status">): ThreadHost {
   return { id: computer.id, name: computer.name, offline: computer.status !== "connected", reconnecting: computer.status === "connecting" };

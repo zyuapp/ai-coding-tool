@@ -7,6 +7,7 @@ import { reduceWorktreeMenu, WORKTREE_MENU_INPUTS } from "./worktree-menu.js";
 import { reduceSending, SEND_INPUTS } from "./sending.js";
 import { ATTACHMENT_INPUTS, reduceComposerAttachments } from "./composer-attachments.js";
 import { PROJECT_ADD_INPUTS, reduceProjectAdd } from "../project-add.js";
+import { PROJECT_MOVE_INPUTS, reduceProjectMoves } from "./project-moves.js";
 import { PROJECT_INPUTS, reduceProjectCommands } from "./projects.js";
 import { CLI_INPUTS, reduceCli } from "./cli.js";
 import { COMPUTER_USE_INPUTS, reduceComputerUse } from "./computer-use.js";
@@ -85,6 +86,7 @@ export const CLAIMS = [
   claim(SEND_INPUTS, reduceSending),
   claim(PROJECT_ADD_INPUTS, reduceProjectAdd),
   claim(PROJECT_INPUTS, reduceProjectCommands),
+  claim(PROJECT_MOVE_INPUTS, reduceProjectMoves),
   /** The line itself moves in {@link reconcileLimitPauses}, which every input passes through. */
   claim(["limits.elapsed"], () => ({})),
   /** Compactions start in {@link reconcileIdleCompaction}, which every input passes through. */
