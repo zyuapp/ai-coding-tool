@@ -59,7 +59,11 @@ jobs:
           node-version: 24
       - name: Key dependencies
         id: deps
-        run: echo "hash=$(jq -c 'del(.version, .packages[""].version)' package-lock.json | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+        # Node hashes the lockfile because the Windows runner has no shasum, and an empty key would restore stale packages.
+        run: |
+          HASH="$(node -p 'const lock = JSON.parse(require("fs").readFileSync("package-lock.json", "utf8")); delete lock.version; delete lock.packages[""].version; require("crypto").createHash("sha256").update(JSON.stringify(lock)).digest("hex")')"
+          [[ "$HASH" =~ ^[0-9a-f]{64}$ ]] || { echo "The dependency key is empty or malformed." >&2; exit 1; }
+          echo "hash=$HASH" >> "$GITHUB_OUTPUT"
       - name: Restore dependencies
         id: modules
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
