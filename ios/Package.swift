@@ -10,7 +10,7 @@ let package = Package(
         .target(
             name: "AICodingTool",
             path: "AICodingTool",
-            exclude: ["App", "UI", "Resources", "Client/PhoneConnection.swift"],
+            exclude: ["App", "UI", "Resources", "Client/PhoneConnection.swift", "Client/PairedComputers.swift"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(

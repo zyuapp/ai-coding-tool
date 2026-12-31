@@ -77,6 +77,11 @@ export type MobileThreadEntry = {
   snoozedUntil?: number;
   /** Set on a coordinator, which `task.set-coordinator` moves a thread under. Absent from older desktops. */
   coordinator?: true;
+  /**
+   * The coordinator on another computer it works under, whose row speaks for it: a phone listing both
+   * computers draws only that row. Absent from older desktops.
+   */
+  lead?: string;
 };
 
 /**

@@ -468,6 +468,8 @@ test("a coordinator's phone row speaks for its threads on paired computers too, 
   assert.deepEqual(activity.priority.map((entry) => entry.id), desktop);
   const filtered = projectMobileView({ ...state, computers: { ...state.computers, picked: ["this"] } }, NOW).activity;
   assert.deepEqual(filtered.priority.map((entry) => [entry.id, entry.status]), [["lead", "awaiting-approval"]], "whichever computers the desktop's sidebar shows");
+  const [far] = projectMobileView(holder, NOW).activity.priority;
+  assert.equal(far?.lead, "lead", "the computer holding the thread names its coordinator, so a phone on both draws one row");
 });
 
 test("a message says how many images it carried", () => {

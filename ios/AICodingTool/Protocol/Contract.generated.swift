@@ -577,6 +577,9 @@ struct MobileThreadEntry: Codable, Equatable, Identifiable, Sendable {
     var snoozedUntil: Double?
     /// Set on a coordinator, which `task.set-coordinator` moves a thread under. Absent from older desktops.
     var coordinator: Bool?
+    /// The coordinator on another computer it works under, whose row speaks for it: a phone listing both
+    /// computers draws only that row. Absent from older desktops.
+    var lead: String?
 }
 
 /// The list ranked by what wants the user, as the desktop's activity sidebar ranks it. Pinned rows lead

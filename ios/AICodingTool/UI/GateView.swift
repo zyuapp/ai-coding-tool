@@ -12,7 +12,14 @@ struct GateView: View {
     @State private var viewport: CGFloat = 0
     @FocusState private var focused: Bool
 
-    private var origin: URL? { model.connection.origin }
+    /// The computer a typed code is for: the one being paired with, else, with nothing paired, the last one dialled.
+    private var origin: URL? { model.computers.pairing?.origin ?? (model.computers.lines.isEmpty ? model.connection.origin : nil) }
+    /// A code is on its way to its computer.
+    private var asking: PhoneConnection? { model.computers.pairing.flatMap { $0.state.entry == .pairing ? $0 : nil } }
+    private var said: String {
+        if let asking { return asking.threads.reach == .away ? "\(asking.name) isn't answering. Check that it is on and reachable." : "Pairing with \(asking.name)…" }
+        return model.computers.pairing?.notice ?? model.computers.lost ?? MobileClient.scanAgain
+    }
     private var typedLink: PairingLink? { PairingLink(link) }
     private var typedCode: PairingLink? {
         guard let origin, let code = PairingLink.code(PairingLink.normalized(code)) else { return nil }
@@ -39,7 +46,7 @@ struct GateView: View {
                             .tracking(-0.4)
                             .foregroundStyle(palette.ink)
                             .multilineTextAlignment(.center)
-                        Text(model.state.notice ?? MobileClient.scanAgain)
+                        Text(said)
                             .font(.body)
                             .foregroundStyle(palette.muted)
                             .multilineTextAlignment(.center)
@@ -154,7 +161,7 @@ struct GateView: View {
                 QRScanner { text in
                     guard let link = PairingLink(text) else { return false }
                     scanning = false
-                    model.connection.pair(with: link)
+                    model.computers.pair(with: link)
                     return true
                 }
                 .ignoresSafeArea()
@@ -185,12 +192,12 @@ struct GateView: View {
     private func pairWithLink() {
         guard let typedLink else { return }
         focused = false
-        model.connection.pair(with: typedLink)
+        model.computers.pair(with: typedLink)
     }
 
     private func pairWithCode() {
         guard let typedCode else { return }
-        model.connection.pair(with: typedCode)
+        model.computers.pair(with: typedCode)
     }
 }
 

@@ -62,6 +62,18 @@ final class StorageTests: XCTestCase {
         XCTAssertNil(storage.readView(for: origin))
     }
 
+    func testForgettingAComputerLetsGoOfItsPlaceInTheFilterAndHome() {
+        let laptop = URL(string: "https://laptop.ts.net")!
+        storage.pickedComputers = [origin.absoluteString, laptop.absoluteString]
+        storage.homeComputer = origin
+        for project in ["a", "b", "a"] { storage.rememberProject(project, on: origin) }
+        XCTAssertEqual(storage.recentProjects(on: origin), ["a", "b"])
+        storage.forgetComputer(origin)
+        XCTAssertEqual(storage.pickedComputers, [laptop.absoluteString])
+        XCTAssertNil(storage.homeComputer)
+        XCTAssertEqual(storage.recentProjects(on: origin), [])
+    }
+
     func testComputersAreKeptAndForgotten() {
         let laptop = PairedComputer(origin: URL(string: "https://laptop.ts.net")!, credential: MobileCredential(token: "u", deviceId: "e", deviceName: "iPhone"), name: "Laptop")
         XCTAssertTrue(storage.writeComputers([computer, laptop]))

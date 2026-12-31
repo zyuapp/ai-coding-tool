@@ -3,6 +3,8 @@ import SwiftUI
 /// Home above every list, whatever the lists are narrowed to: what needs the user, else how its threads stand.
 struct HomeRow: View {
     var home: MobileHome
+    /// Whether its computer is out of reach, so how its threads stand is not known.
+    var away = false
     var onOpen: () -> Void
     @Environment(\.palette) private var palette
 
@@ -12,9 +14,9 @@ struct HomeRow: View {
                 GlyphDisc(symbol: "target", size: 36)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(MobileHome.title).font(.body.weight(.semibold)).foregroundStyle(palette.ink)
-                    Text(home.line)
+                    Text(away ? "Offline" : home.line)
                         .font(.subheadline)
-                        .foregroundStyle(home.asking ? palette.accent : palette.muted)
+                        .foregroundStyle(home.asking && !away ? palette.accent : palette.muted)
                         .lineLimit(1)
                         .contentTransition(.numericText())
                 }
@@ -34,7 +36,9 @@ struct HomeRow: View {
     }
 
     @ViewBuilder private var mark: some View {
-        if home.asking {
+        if away {
+            EmptyView()
+        } else if home.asking {
             StatusDot(kind: .needsYou).accessibilityHidden(true)
         } else if home.working || home.running > 0 {
             RunningMark()

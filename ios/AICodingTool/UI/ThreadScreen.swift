@@ -11,7 +11,7 @@ struct ThreadScreen: View {
     @State private var width: CGFloat = 0
 
     enum ThreadSheet: String, Identifiable {
-        case location, rename, find, project, startIn, members, place, background, addProject, usage, branch, review, automation, startBranch
+        case location, rename, find, project, startIn, members, place, background, usage, branch, review, automation, startBranch
         var id: String { rawValue }
     }
 
@@ -46,7 +46,7 @@ struct ThreadScreen: View {
     private var subtitle: String? {
         var parts: [String] = []
         if atHome { if let computer = model.state.computerName { parts.append(computer) } } else if let project { parts.append(project ?? "No project") }
-        if let computer = thread?.computer { parts.append(computer) }
+        if let computer = thread?.computer ?? (model.computers.several && !atHome ? model.connection.name : nil) { parts.append(computer) }
         if let thread, thread.location != .local { parts.append(Format.locationLabel(thread.location)) }
         if model.state.connection != .live { parts.append(model.state.connection.label) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -71,15 +71,15 @@ struct ThreadScreen: View {
             }
             .sheet(item: $sheet) { which in sheetView(which) }
             .archiveConfirmation($archiving, restorable: model.view.archived != nil) { asked in
-                if model.view.thread?.id == asked.id { model.archive(asked.id, leaving: true) }
+                if model.view.thread?.id == asked.id { model.archiveOpen(asked.id) }
             }
             .stopAllConfirmation(stopping?.title ?? "", isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })) { [stopping] in
                 if let stopping, model.view.thread?.id == stopping.id { model.send(.stopAll(stopping.id)) }
             }
-            .onAppear { model.readUsage(within: 15 * 60) }
+            .onAppear { model.connection.readUsage(within: 15 * 60) }
             .onChange(of: model.view.thread?.status) { was, now in
                 if was == "running", now != "running" {
-                    model.readUsage(within: 30)
+                    model.connection.readUsage(within: 30)
                     model.readPullRequest(within: 0)
                 }
             }
@@ -222,7 +222,7 @@ struct ThreadScreen: View {
             if let coordination = thread.coordination {
                 muteButton(thread, coordination)
             } else {
-                MoveUnderMenu(model: model, threadId: thread.id, leadId: thread.place?.lead?.id, lead: thread.place?.lead?.title, elsewhere: thread.computer != nil)
+                MoveUnderMenu(computer: model.connection, threadId: thread.id, leadId: thread.place?.lead?.id, lead: thread.place?.lead?.title, elsewhere: thread.computer != nil)
             }
         }
         Section {
@@ -335,7 +335,7 @@ struct ThreadScreen: View {
                     }
                 }
                 ComposerView(model: model, draftKey: "draft", running: false, settings: draft.settings, question: nil, returned: draftReturned, onSend: { model.sendDraft($0, $1) }, onSteer: nil, onStop: nil, onAnswer: nil, onDismiss: nil, quick: QuickSettings(locked: false, onPolicy: { model.send(.setPolicy(nil, policy: $0)) }, onModel: { model.send(.setModel(nil, engine: $0, model: $1)) }, onEffort: { model.send(.setEffort(nil, engine: $0, effort: $1)) }, onFastMode: { model.send(.setFastMode(nil, fastMode: $0)) }, onUsage: { sheet = .usage }), commandScope: PhoneModel.CommandScope(taskId: nil, checkout: "|\(draft.projectId ?? "")", engine: draft.settings.engine)) {
-                    StartOptions(draft: draft, branches: model.state.panels, onPickProject: { sheet = .project }, onPickPlace: { sheet = .startIn }, onPickBranch: { sheet = .startBranch }, onCoordinate: { model.send(.setCoordinator(nil, $0)) })
+                    StartOptions(draft: draft, computer: model.computers.several ? model.connection.name : nil, branches: model.state.panels, onPickProject: { sheet = .project }, onPickPlace: { sheet = .startIn }, onPickBranch: { sheet = .startBranch }, onCoordinate: { model.send(.setCoordinator(nil, $0)) })
                 }
             }
         } else if let missed = model.missed {
@@ -354,7 +354,7 @@ struct ThreadScreen: View {
         } else {
             HStack(spacing: Space.s) {
                 Spinner(size: 14, color: palette.muted)
-                Text("Opening the thread").font(.subheadline).foregroundStyle(palette.muted).shimmer(palette.ink)
+                Text(model.connection.threads.reach == .away ? "Waiting for \(model.connection.name)" : "Opening the thread").font(.subheadline).foregroundStyle(palette.muted).shimmer(palette.ink)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine)
@@ -366,8 +366,6 @@ struct ThreadScreen: View {
     private func blank(_ thread: MobileThreadView) -> Bool {
         thread.messages.isEmpty && thread.omitted == 0 && thread.streamingTail == nil && thread.queued.isEmpty && thread.status == "idle" && thread.loading != true
     }
-
-    private var projects: [MobileProjectGroup] { model.view.groups.filter { $0.projectId != nil } }
 
     /// The threads last active where a draft is about to start, newest first.
     private func recent(in projectId: String?) -> [MobileThreadEntry] {
@@ -402,7 +400,7 @@ struct ThreadScreen: View {
         switch sheet {
         case .location, .rename, .find, .members, .place, .background, .branch, .review, .automation: model.view.thread?.id == was
         case .project, .startIn, .startBranch: model.view.draft != nil && model.view.thread == nil
-        case .addProject, .usage: true
+        case .usage: true
         }
     }
 
@@ -421,13 +419,7 @@ struct ThreadScreen: View {
                 FindSheet(model: model, taskId: thread.id, engine: thread.settings.engine)
             }
         case .project:
-            if let draft = model.view.draft {
-                ProjectSheet(projects: projects, selected: draft.projectId, none: "No project", label: "Start in", onAddProject: { reopen(.addProject) }) { projectId in
-                    if projectId != draft.projectId { model.newThread(projectId: projectId, project: projects.first { $0.projectId == projectId }?.name) }
-                }
-            }
-        case .addProject:
-            AddProjectSheet(model: model)
+            if let draft = model.view.draft { StartSheet(model: model, selected: draft.projectId) }
         case .usage:
             UsageSheet(model: model, spends: Set(model.view.usage?.composer?.spends ?? []), thread: model.view.thread)
         case .members:
@@ -471,13 +463,6 @@ struct ThreadScreen: View {
         }
     }
 
-    /// One sheet hands over to the next once it has gone.
-    private func reopen(_ next: ThreadSheet) {
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            sheet = next
-        }
-    }
 }
 
 /// A new thread's first message on its way: sent, with its thread yet to start on the computer.
@@ -581,9 +566,11 @@ struct DraftWelcome: View {
     }
 }
 
-/// Where a draft starts: which project, and within it which checkout.
+/// Where a draft starts: on which computer, in which project, and within it which checkout.
 struct StartOptions: View {
     var draft: MobileDraftView
+    /// The computer it starts on, while the phone is paired with more than one.
+    var computer: String?
     /// Whether the computer takes a branch to start from.
     var branches: Bool
     var onPickProject: () -> Void
@@ -599,8 +586,8 @@ struct StartOptions: View {
         let coordinating = draft.settings.coordinating == true
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Space.s) {
-                chip(draft.projectName ?? "No project", symbol: "folder", chosen: false, menu: true, action: onPickProject)
-                    .accessibilityLabel("Project: \(draft.projectName ?? "None")")
+                chip([draft.projectName ?? "No project", computer].compactMap { $0 }.joined(separator: " · "), symbol: "folder", chosen: false, menu: true, action: onPickProject)
+                    .accessibilityLabel("Project: \(draft.projectName ?? "None")\(computer.map { " on \($0)" } ?? "")")
                 if draft.projectId != nil, choosing {
                     chip(draft.worktreeName ?? (fresh ? "New worktree" : "Local"), symbol: local ? "laptopcomputer" : "folder.badge.gearshape", chosen: !local, menu: true, action: onPickPlace)
                         .accessibilityLabel("Start in: \(draft.worktreeName ?? (fresh ? "New worktree" : "Local"))")

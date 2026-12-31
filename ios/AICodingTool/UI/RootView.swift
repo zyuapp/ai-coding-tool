@@ -6,8 +6,9 @@ struct RootView: View {
     @Environment(\.colorScheme) private var systemScheme
     @State private var storedTheme = PhoneStorage().theme ?? .standard
 
+    private var dresser: PhoneConnection { model.computers.dresser }
     private var theme: MobileTheme {
-        model.state.synced ? model.view.theme : storedTheme
+        dresser.state.synced ? dresser.view.theme : storedTheme
     }
 
     var body: some View {
@@ -17,8 +18,8 @@ struct RootView: View {
             .environment(\.phone, model)
             .tint(palette.ink)
             .preferredColorScheme(theme.mode == "auto" ? nil : palette.scheme)
-            .onChange(of: model.view.theme) { _, next in
-                guard model.state.synced else { return }
+            .onChange(of: dresser.view.theme) { _, next in
+                guard dresser.state.synced else { return }
                 storedTheme = next
                 PhoneStorage().theme = next
             }
@@ -28,14 +29,13 @@ struct RootView: View {
             }
             .onChange(of: model.live) { _, _ in model.reconsiderOpening() }
             .onChange(of: model.state.answered) { _, _ in model.reconsiderOpening() }
-            .onChange(of: model.state.refill?.requestId) { _, _ in model.takeRefill() }
-            .onChange(of: model.state.returned?.requestId) { _, _ in model.takeReturned() }
+            .onChange(of: model.computers.lines.map(\.state.refill?.requestId)) { _, _ in model.takeRefills() }
+            .onChange(of: model.computers.lines.map(\.state.returned?.requestId)) { _, _ in model.takeReturned() }
     }
 
     @ViewBuilder private var content: some View {
-        if model.state.entry == .blocked, model.state.credential == nil {
+        if model.computers.lines.isEmpty {
             GateView(model: model)
-                .safeAreaInset(edge: .bottom) { PairedComputers(model: model) }
         } else {
             NavigationStack(path: $model.path) {
                 ThreadListScreen(model: model)
@@ -156,7 +156,7 @@ extension View {
     func notice(_ model: PhoneModel) -> some View {
         safeAreaInset(edge: .top, spacing: 0) {
             if let notice = model.notice {
-                NoticeBanner(notice: notice) { model.connection.dismissNotice() }
+                NoticeBanner(notice: notice) { model.dismissNotice() }
                     .id(notice)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -187,13 +187,22 @@ extension View {
     }
 }
 
-/// Which computer the phone is talking to, and the way to the others in the Computers sheet.
+/// The way to the computers, with how the line stands: the only computer's, or that none can be reached.
 struct ComputerButton: View {
     var model: PhoneModel
     @Environment(\.palette) private var palette
     @State private var open = false
 
-    private var current: PairedComputer? { model.connection.computers.first { $0.origin == model.connection.origin } }
+    private var lines: [PhoneConnection] { model.computers.lines }
+    private var only: PhoneConnection? { lines.count == 1 ? lines[0] : nil }
+    private var restarting: Bool { only?.restarting == true }
+    private var offered: Bool { lines.contains { $0.live && $0.view.updateOffered } }
+    /// How the line stands once no computer answers.
+    private var down: ConnectionState? {
+        if let only { return only.live ? nil : only.state.connection }
+        return model.computers.live ? nil : lines.allSatisfy { $0.threads.reach == .away } ? .offline : .connecting
+    }
+    private var name: String { only?.name ?? "Computers" }
 
     var body: some View {
         Button { open = true } label: {
@@ -202,25 +211,19 @@ struct ComputerButton: View {
                     Image(systemName: "desktopcomputer")
                         .foregroundStyle(palette.ink)
                         .overlay(alignment: .topTrailing) {
-                            if model.view.updateOffered, model.live {
-                                Circle().fill(palette.accent).frame(width: 7, height: 7).offset(x: 3, y: -2).accessibilityHidden(true)
-                            }
+                            if offered { Circle().fill(palette.accent).frame(width: 7, height: 7).offset(x: 3, y: -2).accessibilityHidden(true) }
                         }
-                    if model.restarting {
-                        Spinner(size: 11)
-                    } else {
-                        ConnectionMark(connection: model.state.connection)
-                    }
+                    if restarting { Spinner(size: 11) } else if let down { ConnectionMark(connection: down) }
                 }
             } else {
                 HStack(spacing: 6) {
                     Image(systemName: "desktopcomputer").font(.footnote.weight(.semibold))
-                    Text(model.state.computerName ?? current?.title ?? "Computer").lineLimit(1)
-                    if model.restarting {
+                    Text(name).lineLimit(1)
+                    if restarting {
                         Spinner(size: 11)
-                    } else if model.state.connection != .live {
-                        ConnectionMark(connection: model.state.connection)
-                    } else if model.view.updateOffered {
+                    } else if let down {
+                        ConnectionMark(connection: down)
+                    } else if offered {
                         Circle().fill(palette.accent).frame(width: 7, height: 7).accessibilityHidden(true)
                     }
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.6)
@@ -229,48 +232,11 @@ struct ComputerButton: View {
                 .foregroundStyle(palette.ink)
             }
         }
-        .accessibilityLabel("Computer: \(model.state.computerName ?? current?.title ?? "none"), \(model.restarting ? "Restarting" : model.state.connection.label)\(model.view.updateOffered ? ", update available" : "")")
-        .onChange(of: model.live, initial: true) { _, live in
-            if live {
-                model.checkForUpdates()
-                model.readUsage(within: 15 * 60)
-            }
+        .accessibilityLabel("\(only == nil ? "Computers" : "Computer: \(name)")\(restarting ? ", Restarting" : down.map { ", \($0.label)" } ?? "")\(offered ? ", update available" : "")")
+        .onChange(of: lines.map(\.threads.reach), initial: true) { _, _ in
+            for line in lines { line.checkForUpdates() }
+            model.connection.readUsage(within: 15 * 60)
         }
         .sheet(isPresented: $open) { ComputersSheet(model: model) }
-    }
-}
-
-/// Under the pairing screen, the computers this phone is already paired with, to go back to one.
-private struct PairedComputers: View {
-    var model: PhoneModel
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        let computers = model.connection.computers
-        if !computers.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Or go back to").font(.footnote.weight(.semibold)).foregroundStyle(palette.muted)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(computers) { computer in
-                            Button { model.connection.switchTo(computer) } label: {
-                                Label(computer.title, systemImage: "desktopcomputer")
-                                    .font(.subheadline.weight(.medium))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(palette.surface, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(palette.line))
-                            }
-                            .buttonStyle(.target)
-                            .foregroundStyle(palette.inkDim)
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.canvas)
-        }
     }
 }

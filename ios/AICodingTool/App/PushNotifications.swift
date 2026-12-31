@@ -56,14 +56,14 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
                 guard ask, (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
                 UIApplication.shared.registerForRemoteNotifications()
             default:
-                model?.connection.setPush(nil)
+                model?.computers.setPush(nil)
             }
         }
     }
 
     func registered(_ deviceToken: Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
-        model?.connection.setPush(PhonePush(token: token, environment: Self.environment))
+        model?.computers.setPush(PhonePush(token: token, environment: Self.environment))
     }
 
     /// Takes a thread's notices off the lock screen and out of Notification Center once it is open here.
@@ -79,7 +79,11 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     /// A notice from a computer this phone has since forgotten is not shown.
     private func known(_ target: NoticeTarget) -> Bool {
-        model?.connection.computers.contains { $0.credential.deviceId == target.deviceId } ?? true
+        model.map { line(target, in: $0) != nil } ?? true
+    }
+
+    private func line(_ target: NoticeTarget, in model: PhoneModel) -> PhoneConnection? {
+        model.computers.lines.first { $0.computer?.credential.deviceId == target.deviceId }
     }
 
     private func showing(_ target: NoticeTarget) -> Bool {
@@ -92,11 +96,8 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
             pendingTap = target
             return
         }
-        if let computer = model.connection.computers.first(where: { $0.credential.deviceId == target.deviceId }) {
-            model.connection.switchTo(computer)
-        }
-        guard model.connection.state.credential?.deviceId == target.deviceId else { return }
-        model.openThread(target.taskId, title: target.title, project: nil)
+        guard let line = line(target, in: model) else { return }
+        model.openThread(target.taskId, title: target.title, project: nil, on: line)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {

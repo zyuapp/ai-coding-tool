@@ -2,16 +2,16 @@ import SwiftUI
 
 /// The folders threads start in.
 struct ProjectsPage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     @Environment(\.palette) private var palette
     @State private var adding = false
 
     var body: some View {
-        let projects = model.view.settings?.projects ?? []
+        let projects = computer.view.settings?.projects ?? []
         List {
             if projects.isEmpty { Text("No projects yet.").foregroundStyle(palette.muted).listRowBackground(Color.clear) }
             ForEach(projects, id: \.id) { project in
-                NavigationLink(value: ComputersSheet.Page.project(project.id)) {
+                NavigationLink { ProjectPage(computer: computer, projectId: project.id) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(project.name).foregroundStyle(palette.ink).lineLimit(1)
                         Text(project.root).font(.footnote).foregroundStyle(palette.muted).lineLimit(1).truncationMode(.head)
@@ -27,32 +27,32 @@ struct ProjectsPage: View {
                 Button { adding = true } label: { Label("Add Project", systemImage: "plus") }
             }
         }
-        .sheet(isPresented: $adding) { AddProjectSheet(model: model, starts: false).environment(\.palette, palette) }
+        .sheet(isPresented: $adding) { AddProjectSheet(connection: computer, note: "Threads can start in it once it is added.") { computer.send(.projectAdd(root: $0)) }.environment(\.palette, palette) }
     }
 }
 
 /// One folder: what it is called, where it is, and taking it off the list.
 struct ProjectPage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     var projectId: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @State private var removing = false
 
-    private var project: MobileProject? { model.view.settings?.projects.first { $0.id == projectId } }
+    private var project: MobileProject? { computer.view.settings?.projects.first { $0.id == projectId } }
 
     var body: some View {
         List {
             if let project {
                 Section {
                     NavigationLink {
-                        TextPage(title: "Name", text: project.called ?? "", placeholder: folderName(project.root), limit: 80, required: false, name: true) { model.send(.projectEdit(projectId: projectId, name: $0)) }
+                        TextPage(title: "Name", text: project.called ?? "", placeholder: folderName(project.root), limit: 80, required: false, name: true) { computer.send(.projectEdit(projectId: projectId, name: $0)) }
                     } label: {
                         row("Name", project.name)
                     }
                     .sheetRow()
                     NavigationLink {
-                        FolderPage(model: model, project: project)
+                        FolderPage(computer: computer, project: project)
                     } label: {
                         row("Folder", project.root)
                     }
@@ -67,7 +67,7 @@ struct ProjectPage: View {
         }
         .sheetPage(project?.name ?? "Project", palette: palette)
         .confirmationDialog("Remove \(project?.name ?? "project")?", isPresented: $removing, titleVisibility: .visible) {
-            Button(removeLabel, role: .destructive) { model.send(.projectRemove(projectId: projectId)) }
+            Button(removeLabel, role: .destructive) { computer.send(.projectRemove(projectId: projectId)) }
         } message: {
             Text("The folder and its files stay on the computer.")
         }
@@ -97,21 +97,21 @@ struct ProjectPage: View {
 
 /// Points a project at where its folder is now.
 private struct FolderPage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     var project: MobileProject
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @State private var path: String
     @State private var saving = false
 
-    init(model: PhoneModel, project: MobileProject) {
-        self.model = model
+    init(computer: PhoneConnection, project: MobileProject) {
+        self.computer = computer
         self.project = project
         _path = State(initialValue: project.root)
     }
 
     var body: some View {
-        FolderPicker(connection: model.connection, path: $path, note: "Its threads work there from now on. Worktrees stay where they are.", onDone: save)
+        FolderPicker(connection: computer, path: $path, note: "Its threads work there from now on. Worktrees stay where they are.", onDone: save)
             .sheetPage("Folder", palette: palette)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -124,14 +124,14 @@ private struct FolderPage: View {
     private func save() {
         guard !saving, let folder = FolderPicker.folder(path) else { return }
         guard folder != project.root else { return dismiss() }
-        model.send(.projectEdit(projectId: project.id, root: folder))
-        if model.live { saving = true } else { dismiss() }
+        computer.send(.projectEdit(projectId: project.id, root: folder))
+        if computer.live { saving = true } else { dismiss() }
     }
 }
 
 /// Every checkout the app keeps on the computer, what deleting each would cost, and deleting it.
 struct WorktreesPage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     @Environment(\.palette) private var palette
     @State private var read: MobileWorktrees?
     @State private var problem: String?
@@ -176,8 +176,8 @@ struct WorktreesPage: View {
         }
         .animation(.glide, value: read)
         .sheetPage("Worktrees", palette: palette)
-        .refreshable { model.send(.worktreeRefresh()) }
-        .task(id: model.live) { await watch() }
+        .refreshable { computer.send(.worktreeRefresh()) }
+        .task(id: computer.live) { await watch() }
         .confirmationDialog(title, isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), titleVisibility: .visible, presenting: asked) { ask in
             switch ask {
             case .one(let worktree): Button(worktree.available ? "Delete Worktree" : "Forget Folder", role: .destructive) { delete(worktree) }
@@ -251,20 +251,20 @@ struct WorktreesPage: View {
     }
 
     private func delete(_ worktree: MobileManagedWorktree) {
-        model.send(.worktreeDelete(worktreeId: worktree.id, missingOnly: worktree.available ? nil : true))
+        computer.send(.worktreeDelete(worktreeId: worktree.id, missingOnly: worktree.available ? nil : true))
     }
 
     private func deleteSafe(_ worktrees: [MobileManagedWorktree]) {
-        model.send(.worktreeDeleteSafe(roots: worktrees.map(\.root)))
+        computer.send(.worktreeDeleteSafe(roots: worktrees.map(\.root)))
     }
 
     /// Has the computer look again, then follows what it finds and what a deletion leaves while the page is open.
     private func watch() async {
-        guard model.live else { return }
-        model.send(.worktreeRefresh())
+        guard computer.live else { return }
+        computer.send(.worktreeRefresh())
         while !Task.isCancelled {
             do {
-                read = try await model.connection.query(.worktrees).decode(MobileWorktrees.self)
+                read = try await computer.query(.worktrees).decode(MobileWorktrees.self)
                 problem = nil
             } catch is CancellationError {
                 return

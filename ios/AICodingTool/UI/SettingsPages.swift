@@ -2,31 +2,31 @@ import SwiftUI
 
 /// The computer's own settings, each changed there as it is changed here.
 struct SettingsPage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     @Environment(\.palette) private var palette
 
     var body: some View {
         List {
-            if let settings = model.view.settings {
+            if let settings = computer.view.settings {
                 Section {
-                    SettingSwitch(label: "Notifications", detail: "When a run finishes, fails, or needs you.", on: settings.notifications) { model.send(.viewSetNotifications(enabled: $0)) }
-                    SettingSwitch(label: "Memory Protection", detail: "Stops the thread using the most when the computer runs low on memory.", on: settings.memoryProtection) { model.send(.viewSetMemoryProtection(enabled: $0)) }
+                    SettingSwitch(label: "Notifications", detail: "When a run finishes, fails, or needs you.", on: settings.notifications) { computer.send(.viewSetNotifications(enabled: $0)) }
+                    SettingSwitch(label: "Memory Protection", detail: "Stops the thread using the most when the computer runs low on memory.", on: settings.memoryProtection) { computer.send(.viewSetMemoryProtection(enabled: $0)) }
                 }
                 Section {
-                    NavigationLink { AppearancePage(model: model) } label: { SettingLink(label: "Appearance", value: settings.family) }.sheetRow()
-                    NavigationLink { BrowserSettingsPage(model: model) } label: { SettingLink(label: "Browser", value: settings.browserTools ? "On" : "Off") }.sheetRow()
+                    NavigationLink { AppearancePage(computer: computer) } label: { SettingLink(label: "Appearance", value: settings.family) }.sheetRow()
+                    NavigationLink { BrowserSettingsPage(computer: computer) } label: { SettingLink(label: "Browser", value: settings.browserTools ? "On" : "Off") }.sheetRow()
                 }
                 Section {
-                    SettingSwitch(label: "Computer Use", detail: "Agents see and control other apps when you ask. The computer's own permissions are granted there.", on: settings.computerUse) { model.send(.viewSetComputerUse(enabled: $0)) }
+                    SettingSwitch(label: "Computer Use", detail: "Agents see and control other apps when you ask. The computer's own permissions are granted there.", on: settings.computerUse) { computer.send(.viewSetComputerUse(enabled: $0)) }
                 }
                 Section {
-                    SettingSwitch(label: "Use My Chrome", detail: "Claude drives the Chrome already open on the computer when you ask for your own browser.", on: settings.chromeBrowser) { model.send(.viewSetChromeBrowser(enabled: $0)) }
-                    SettingSwitch(label: "Compact Idle Threads", detail: "Summarizes a thread over 200K tokens just before Claude's one-hour cache runs out.", on: settings.idleCompaction) { model.send(.viewSetIdleCompaction(enabled: $0)) }
+                    SettingSwitch(label: "Use My Chrome", detail: "Claude drives the Chrome already open on the computer when you ask for your own browser.", on: settings.chromeBrowser) { computer.send(.viewSetChromeBrowser(enabled: $0)) }
+                    SettingSwitch(label: "Compact Idle Threads", detail: "Summarizes a thread over 200K tokens just before Claude's one-hour cache runs out.", on: settings.idleCompaction) { computer.send(.viewSetIdleCompaction(enabled: $0)) }
                 } header: {
                     SectionLabel("Claude")
                 }
                 if settings.dictation.model != "unsupported" {
-                    Section { DictationRow(model: model, dictation: settings.dictation) }
+                    Section { DictationRow(computer: computer, dictation: settings.dictation) }
                 }
                 Section { reload(settings.reload) }
             }
@@ -43,7 +43,7 @@ struct SettingsPage: View {
         case "failed": "Could not reload. Try again."
         default: "Applies changes made to your engines' own settings."
         }
-        return Button { model.send(.engineReloadSettings()) } label: {
+        return Button { computer.send(.engineReloadSettings()) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Reload Agent Settings").foregroundStyle(busy ? palette.muted : palette.accent)
@@ -107,7 +107,7 @@ private struct SettingSwitch: View {
 
 /// The computer's speech model: downloaded once, then whatever is said into the phone is written there.
 private struct DictationRow: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     var dictation: MobileDictation
     @Environment(\.palette) private var palette
 
@@ -119,8 +119,8 @@ private struct DictationRow: View {
             }
             Spacer(minLength: 8)
             switch dictation.model {
-            case "missing", "failed": action(dictation.model == "failed" ? "Try Again" : "Download") { model.send(.dictationDownload()) }
-            case "downloading": action("Cancel") { model.send(.dictationCancelDownload()) }
+            case "missing", "failed": action(dictation.model == "failed" ? "Try Again" : "Download") { computer.send(.dictationDownload()) }
+            case "downloading": action("Cancel") { computer.send(.dictationCancelDownload()) }
             default: Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(palette.success).accessibilityLabel("Ready")
             }
         }
@@ -150,10 +150,11 @@ private struct DictationRow: View {
     }
 }
 
-/// How the computer's window looks. The theme also dresses this phone.
+/// How the computer's window looks. One computer's theme also dresses this phone.
 private struct AppearancePage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     @Environment(\.palette) private var palette
+    @Environment(\.phone) private var phone
 
     private static let modes = [("light", "Light"), ("dark", "Dark"), ("auto", "Auto")]
     /// The sizes the computer takes, in px.
@@ -162,10 +163,10 @@ private struct AppearancePage: View {
 
     var body: some View {
         List {
-            if let settings = model.view.settings {
-                let theme = model.view.theme
+            if let settings = computer.view.settings {
+                let theme = computer.view.theme
                 Section {
-                    Picker("Light or Dark", selection: Binding(get: { theme.mode }, set: { model.send(.viewSetThemeMode(mode: $0, systemDark: palette.dark)) })) {
+                    Picker("Light or Dark", selection: Binding(get: { theme.mode }, set: { computer.send(.viewSetThemeMode(mode: $0, systemDark: palette.dark)) })) {
                         ForEach(Self.modes, id: \.0) { Text($0.1).tag($0.0) }
                     }
                     .pickerStyle(.segmented)
@@ -174,7 +175,7 @@ private struct AppearancePage: View {
                     .listRowInsets(EdgeInsets())
                 }
                 Section {
-                    NavigationLink { ThemesPage(model: model) } label: {
+                    NavigationLink { ThemesPage(computer: computer) } label: {
                         HStack(spacing: 12) {
                             ThemeSwatch(palette: Palette.all[palette.dark ? theme.dark : theme.light] ?? palette)
                             SettingLink(label: "Theme", value: settings.family)
@@ -182,13 +183,13 @@ private struct AppearancePage: View {
                     }
                     .sheetRow()
                 } footer: {
-                    Text("This phone wears it too.").foregroundStyle(palette.muted)
+                    if phone?.computers.dresser === computer { Text("This phone wears it too.").foregroundStyle(palette.muted) }
                 }
                 Section {
-                    font("Interface Font", settings.uiFonts, chosen: settings.uiFont) { model.send(.viewSetUiFont(font: $0)) }
-                    font("Code Font", settings.monoFonts, chosen: settings.monoFont) { model.send(.viewSetMonoFont(font: $0)) }
-                    size("Conversation Text", settings.readingSize, in: Self.reading) { model.send(.viewSetReadingSize(size: Double($0))) }
-                    size("Terminal Text", settings.terminalSize, in: Self.terminal) { model.send(.viewSetTerminalSize(size: Double($0))) }
+                    font("Interface Font", settings.uiFonts, chosen: settings.uiFont) { computer.send(.viewSetUiFont(font: $0)) }
+                    font("Code Font", settings.monoFonts, chosen: settings.monoFont) { computer.send(.viewSetMonoFont(font: $0)) }
+                    size("Conversation Text", settings.readingSize, in: Self.reading) { computer.send(.viewSetReadingSize(size: Double($0))) }
+                    size("Terminal Text", settings.terminalSize, in: Self.terminal) { computer.send(.viewSetTerminalSize(size: Double($0))) }
                 } header: {
                     SectionLabel("On the Computer")
                 }
@@ -258,18 +259,18 @@ private struct ThemeSwatch: View {
 }
 
 private struct ThemesPage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     @Environment(\.palette) private var palette
     @State private var query = ""
 
     var body: some View {
         List {
-            if let settings = model.view.settings {
+            if let settings = computer.view.settings {
                 let shown = Matching.ranked(settings.themes, query: query) { $0.family }
                 if shown.isEmpty { ContentUnavailableView.search(text: query).listRowBackground(Color.clear) }
                 ForEach(shown, id: \.family) { theme in
                     let chosen = theme.family == settings.family
-                    Button { model.send(.viewSetThemeFamily(family: theme.family, systemDark: palette.dark)) } label: {
+                    Button { computer.send(.viewSetThemeFamily(family: theme.family, systemDark: palette.dark)) } label: {
                         HStack(spacing: 12) {
                             ThemeSwatch(palette: Palette.all[palette.dark ? theme.dark : theme.light] ?? palette)
                             Text(theme.family).foregroundStyle(palette.ink)
@@ -291,15 +292,15 @@ private struct ThemesPage: View {
 
 /// What agents may do in the computer's browser panel, and the session it keeps.
 private struct BrowserSettingsPage: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     @Environment(\.palette) private var palette
     @State private var clearing = false
 
     var body: some View {
         List {
-            if let settings = model.view.settings {
+            if let settings = computer.view.settings {
                 Section {
-                    SettingSwitch(label: "Browser Tools", detail: "Agents open and read pages in the browser panel.", on: settings.browserTools) { model.send(.viewSetBrowserTools(enabled: $0)) }
+                    SettingSwitch(label: "Browser Tools", detail: "Agents open and read pages in the browser panel.", on: settings.browserTools) { computer.send(.viewSetBrowserTools(enabled: $0)) }
                 }
                 if !settings.origins.isEmpty {
                     Section {
@@ -307,7 +308,7 @@ private struct BrowserSettingsPage: View {
                             HStack(spacing: 12) {
                                 Text(origin).foregroundStyle(palette.ink).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 8)
-                                Button { model.send(.browserForgetOrigin(origin: origin)) } label: {
+                                Button { computer.send(.browserForgetOrigin(origin: origin)) } label: {
                                     Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(palette.muted).frame(width: 44, height: 44).contentShape(Rectangle())
                                 }
                                 .buttonStyle(.target)
@@ -326,10 +327,10 @@ private struct BrowserSettingsPage: View {
                 }
             }
         }
-        .animation(.glide, value: model.view.settings?.origins)
+        .animation(.glide, value: computer.view.settings?.origins)
         .sheetPage("Browser", palette: palette)
         .confirmationDialog("Clear browser data?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Clear Browser Data", role: .destructive) { model.send(.browserClearData()) }
+            Button("Clear Browser Data", role: .destructive) { computer.send(.browserClearData()) }
         } message: {
             Text("Signs the computer's browser panel out of every site and takes back the sites agents open without asking.")
         }

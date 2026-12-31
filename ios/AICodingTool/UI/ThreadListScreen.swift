@@ -1,84 +1,87 @@
 import SwiftUI
 
-/// The activity list, ranked the way the desktop's sidebar ranks it: what wants the user first.
+/// Every computer's threads, ranked the way the desktop's sidebar ranks them: what wants the user first.
 struct ThreadListScreen: View {
     var model: PhoneModel
     @Environment(\.palette) private var palette
-    @State private var renaming: MobileThreadEntry?
+    @State private var renaming: ListedThread?
     @State private var archiving: ArchiveAsk?
     @State private var now = Date()
     @State private var query = ""
 
-    private struct ActivitySection: Identifiable {
-        var key: KeyPath<MobileActivity, [MobileThreadEntry]>
+    private struct ListSection: Identifiable {
+        var key: KeyPath<ThreadList, [ListedThread]>
         var id: String
         var label: String
     }
 
-    /// The activity list's sections, in the order the desktop draws them.
+    /// The list's sections, in the order the desktop draws them.
     private static let sections = [
-        ActivitySection(key: \.pinned, id: "pinned", label: "Pinned"),
-        ActivitySection(key: \.priority, id: "priority", label: "Priority"),
-        ActivitySection(key: \.running, id: "running", label: "Running"),
-        ActivitySection(key: \.unpinned, id: "threads", label: "Threads"),
-        ActivitySection(key: \.snoozed, id: "snoozed", label: "Snoozed"),
+        ListSection(key: \.pinned, id: "pinned", label: "Pinned"),
+        ListSection(key: \.priority, id: "priority", label: "Priority"),
+        ListSection(key: \.running, id: "running", label: "Running"),
+        ListSection(key: \.threads, id: "threads", label: "Threads"),
+        ListSection(key: \.snoozed, id: "snoozed", label: "Snoozed"),
     ]
 
-    private var projects: [MobileProjectGroup] { model.view.groups.filter { $0.projectId != nil } }
-
-    /// The projects worth filtering by: those with threads, most recently active first, and the one already chosen.
-    private var filterable: [MobileProjectGroup] {
-        projects
-            .filter { !$0.threads.isEmpty || $0.projectId == model.activityProject }
-            .sorted { ($0.threads.map(\.lastActivityAt).max() ?? 0) > ($1.threads.map(\.lastActivityAt).max() ?? 0) }
-    }
-    /// A project the computer no longer lists narrows nothing.
-    private var narrowed: MobileProjectGroup? { projects.first { $0.projectId == model.activityProject } }
+    private var computers: [ComputerThreads] { model.computers.threads }
+    /// The computers the list draws from.
+    private var shown: [ComputerThreads] { ThreadList.shown(computers, picked: model.pickedComputers) }
+    /// Whether the list leaves any computer out.
+    private var fewer: Bool { shown.count < computers.count }
+    private var filterable: [ListedProject] { ThreadList.projects(computers, picked: model.pickedComputers, chosen: model.activityProject) }
+    /// A project no computer shown lists narrows nothing.
+    private var narrowed: ListedProject? { filterable.first { $0.id == model.activityProject } }
+    private var archived: Int { shown.reduce(0) { $0 + ($1.archived ?? 0) } }
 
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    private var shown: MobileActivity {
-        let project = narrowed?.projectId
-        let wanted = query.trimmingCharacters(in: .whitespaces)
-        guard project != nil || !wanted.isEmpty else { return model.view.activity }
-        let keep: (MobileThreadEntry) -> Bool = { entry in
-            (project == nil || entry.projectId == project) && (wanted.isEmpty || [entry.title, entry.headline ?? "", entry.projectName ?? ""].contains { $0.localizedCaseInsensitiveContains(wanted) })
-        }
-        let activity = model.view.activity
-        return MobileActivity(priority: activity.priority.filter(keep), running: activity.running.filter(keep), threads: activity.threads.filter(keep), snoozed: activity.snoozed.filter(keep))
+    private var bare: Bool { !computers.contains { $0.groups.contains { !$0.threads.isEmpty } } }
+
+    /// Which computers the list is from, and which of them is out of reach.
+    private var subtitle: String? {
+        guard computers.count > 1 else { return computers.first?.name }
+        let away = shown.filter { $0.reach == .away }
+        let from = shown.count == 1 ? shown[0].name : "\(shown.count) computers"
+        if away.isEmpty { return from }
+        return shown.count == 1 ? "\(from) · Offline" : away.count == 1 ? "\(from) · \(away[0].name) offline" : "\(from) · \(away.count) offline"
     }
 
-    private var bare: Bool { !model.view.groups.contains { !$0.threads.isEmpty } }
-
     var body: some View {
-        let activity = shown
+        let list = ThreadList(computers, picked: model.pickedComputers, project: narrowed?.id, query: query)
         List {
-            if let home = model.view.home, !searching { HomeRow(home: home) { model.openHome() } }
+            if let line = model.computers.home, let home = line.threads.home, !searching { HomeRow(home: home, away: line.threads.reach == .away) { model.openHome() } }
             if bare {
                 Group {
-                    if model.state.sessionId == nil { ProgressView("Loading threads").frame(maxWidth: .infinity, minHeight: 280) } else { EmptyList { model.newThread(projectId: nil, project: nil) } }
+                    if !computers.contains(where: \.loaded) { ProgressView("Loading threads").frame(maxWidth: .infinity, minHeight: 280) } else { EmptyList { model.startFromList() } }
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-            } else if searching, activity.priority.isEmpty, activity.running.isEmpty, activity.threads.isEmpty, activity.snoozed.isEmpty {
-                ContentUnavailableView.search(text: query.trimmingCharacters(in: .whitespaces))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .padding(.top, 40)
+            } else if list.isEmpty {
+                Group {
+                    if searching {
+                        ContentUnavailableView.search(text: query.trimmingCharacters(in: .whitespaces))
+                    } else {
+                        ContentUnavailableView("No Threads", systemImage: "desktopcomputer", description: Text(shown.count == 1 ? "Nothing on \(shown[0].name)." : "Nothing on these computers."))
+                    }
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .padding(.top, 40)
             } else {
                 ForEach(Self.sections) { section in
-                    let threads = activity[keyPath: section.key]
+                    let threads = list[keyPath: section.key]
                     if !threads.isEmpty {
-                        sectionView(id: section.id, label: section.label, threads: threads, activity: activity)
+                        sectionView(id: section.id, label: section.label, threads: threads, list: list)
                     }
                 }
             }
-            if !searching, let archived = model.view.archived, archived > 0 {
+            if !searching, archived > 0 {
                 ArchivedLink(count: archived) { model.path.append(.archived) }
             }
         }
         .listStyle(.plain)
-        .animation(.glide, value: activity)
+        .animation(.glide, value: list)
         .hardTopEdge()
         .listSectionSpacing(0)
         .environment(\.defaultMinListRowHeight, 0)
@@ -89,11 +92,11 @@ struct ThreadListScreen: View {
         .notice(model)
         .navigationTitle(narrowed?.name ?? "Threads")
         .navigationBarTitleDisplayMode(.large)
-        .barSubtitle(model.state.computerName)
+        .barSubtitle(subtitle)
         .searchable(text: $query, prompt: "Search Threads")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { ComputerButton(model: model) }
-            if filters || unread {
+            if filters || filtersComputers || unread {
                 ToolbarItem(placement: .topBarTrailing) { listMenu }
             }
             if #available(iOS 26, *) {
@@ -104,10 +107,12 @@ struct ThreadListScreen: View {
                 ToolbarItem(placement: .topBarTrailing) { composeButton }
             }
         }
-        .sheet(item: $renaming) { thread in
-            RenameSheet(title: thread.title) { title in model.send(.rename(thread.id, title: title)) }
+        .sheet(item: $renaming) { row in
+            RenameSheet(title: row.thread.title) { title in model.send(.rename(row.thread.id, title: title), to: row.origin) }
         }
-        .archiveConfirmation($archiving, restorable: model.view.archived != nil) { asked in model.archive(asked.id, leaving: false) }
+        .archiveConfirmation($archiving, restorable: computers.first { $0.origin == archiving?.origin }?.archived != nil) { asked in
+            if let origin = asked.origin { model.send(.archive(asked.id), to: origin) }
+        }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
@@ -117,58 +122,78 @@ struct ThreadListScreen: View {
     }
 
     private var composeButton: some View {
-        let start = model.startingProject
-        return Button { model.newThread(projectId: start?.projectId, project: start?.name) } label: {
+        let start = model.start
+        return Button { model.startFromList() } label: {
             Label("New Thread", systemImage: "square.and.pencil")
         }
         .tint(palette.ink)
-        .accessibilityLabel(start.map { "New thread in \($0.name)" } ?? "New thread")
+        .accessibilityLabel("New thread\(start?.project.map { " in \($0.name)" } ?? "")\(model.computers.several ? start.map { " on \($0.line.name)" } ?? "" : "")")
     }
 
+    private var filtersComputers: Bool { computers.count > 1 }
     private var filters: Bool { filterable.count > 1 || narrowed != nil }
 
     /// Whether there is anything to mark read, on a computer that takes it from a phone.
-    private var unread: Bool { model.view.settings != nil && model.view.groups.contains { $0.threads.contains(where: \.unread) } }
+    private var unread: Bool { shown.contains(where: \.unread) }
 
-    /// Which project's threads the list shows, and marking them all read.
+    /// Which computers' and which project's threads the list shows, and marking them all read.
     private var listMenu: some View {
         Menu {
+            if filtersComputers {
+                Section("Computers") {
+                    Toggle("All Computers", isOn: Binding(get: { !fewer }, set: { _ in model.pickedComputers = [] }))
+                    ForEach(computers) { computer in
+                        Toggle(isOn: Binding(get: { fewer && shown.contains { $0.origin == computer.origin } }, set: { pick(computer, $0) })) {
+                            Text(Format.middleTruncated(computer.name, limit: 26))
+                            if let away = computer.reach.label { Text(away) }
+                        }
+                    }
+                }
+                .menuActionDismissBehavior(.disabled)
+            }
             if filters {
-                Picker("Show Threads In", selection: Binding(get: { narrowed?.projectId ?? "" }, set: { model.activityProject = $0.isEmpty ? nil : $0 })) {
+                Picker("Show Threads In", selection: Binding(get: { narrowed?.id ?? "" }, set: { model.activityProject = $0.isEmpty ? nil : $0 })) {
                     Text("All Projects").tag("")
-                    ForEach(filterable, id: \.projectId) { project in
-                        Text(Format.middleTruncated(project.name, limit: 26)).tag(project.projectId ?? "")
+                    ForEach(filterable) { project in
+                        Text(Format.middleTruncated([project.name, project.computer].compactMap { $0 }.joined(separator: " · "), limit: 32)).tag(project.id)
                     }
                 }
                 .pickerStyle(.inline)
             }
             if unread {
-                Button { model.send(.taskReadAll(localOnly: true)) } label: { Label("Mark All as Read", systemImage: "envelope.open") }
+                Button { model.readAll() } label: { Label("Mark All as Read", systemImage: "envelope.open") }
             }
         } label: {
-            if filters { Label("Filter by Project", systemImage: "line.3.horizontal.decrease") } else { Label("More", systemImage: "ellipsis") }
+            if filters || filtersComputers { Label("Filter Threads", systemImage: "line.3.horizontal.decrease") } else { Label("More", systemImage: "ellipsis") }
         }
         // Tinted only while it narrows the list, which is what the color says.
-        .tint(narrowed != nil ? palette.accent : palette.ink)
-        .accessibilityValue(filters ? narrowed?.name ?? "All projects" : "")
+        .tint(narrowed != nil || fewer ? palette.accent : palette.ink)
+        .accessibilityValue([fewer ? shown.map(\.name).joined(separator: ", ") : nil, narrowed?.name].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    /// Ticks a computer on or off. Every one ticked is the same as none.
+    private func pick(_ computer: ComputerThreads, _ on: Bool) {
+        var picked = fewer ? Set(shown.map(\.origin.absoluteString)) : []
+        if on { picked.insert(computer.origin.absoluteString) } else { picked.remove(computer.origin.absoluteString) }
+        model.pickedComputers = picked.count == computers.count ? [] : picked
     }
 
     @ViewBuilder
-    private func sectionView(id: String, label: String, threads: [MobileThreadEntry], activity: MobileActivity) -> some View {
+    private func sectionView(id: String, label: String, threads: [ListedThread], list: ThreadList) -> some View {
         let key = "activity:\(id)"
         let open = !model.folded.contains(key)
-        let dismissable = id == "priority" ? activity.priority.filter(\.attention) : []
-        let first = Self.sections.first { !activity[keyPath: $0.key].isEmpty }?.id
+        let dismissable = id == "priority" ? threads.filter { $0.thread.attention && !$0.away } : []
+        let first = Self.sections.first { !list[keyPath: $0.key].isEmpty }?.id
         Section {
-            SectionHeading(label: label, count: threads.count, open: open, mark: open ? nil : Format.groupMark(threads), onToggle: {
+            SectionHeading(label: label, count: threads.count, open: open, mark: open ? nil : Format.groupMark(threads.filter { !$0.away }.map(\.thread)), onToggle: {
                 withAnimation(.glide) { model.toggleFolded(key) }
-            }, onDismissAll: dismissable.isEmpty || searching ? nil : { model.dismissAll(projectId: narrowed?.projectId) }, quiet: model.notice != nil)
+            }, onDismissAll: dismissable.isEmpty || searching ? nil : { model.dismissAll(dismissable, projectId: narrowed?.id) }, quiet: model.notice != nil)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: id == first ? 4 : 14, leading: ThreadRow.leading, bottom: 2, trailing: Space.page))
             if open {
-                ForEach(threads) { thread in
-                    ThreadRow(thread: thread, now: now, snoozed: id == "snoozed", last: thread.id == threads.last?.id, model: model, onRename: { renaming = thread }, onArchive: { archiving = $0 })
+                ForEach(threads) { row in
+                    ThreadRow(row: row, now: now, snoozed: id == "snoozed", last: row.id == threads.last?.id, model: model, onRename: { renaming = row }, onArchive: { archiving = $0 })
                 }
             }
         }
@@ -275,7 +300,7 @@ private struct EmptyList: View {
 }
 
 struct ThreadRow: View {
-    var thread: MobileThreadEntry
+    var row: ListedThread
     var now: Date
     var snoozed = false
     /// The last row of its section, which draws no line beneath it.
@@ -290,13 +315,14 @@ struct ThreadRow: View {
     static let spacing: CGFloat = 6
     static let textEdge = leading + Space.gutter + spacing
 
+    private var thread: MobileThreadEntry { row.thread }
     private var needsYou: Bool { thread.status == "awaiting-approval" || thread.waiting == true }
-    private var running: Bool { thread.status == "running" && !needsYou }
+    private var running: Bool { thread.status == "running" && !needsYou && !row.away }
     /// A row with news for the user is set heavier than one they have read.
-    private var fresh: Bool { needsYou || thread.unread || thread.attention }
+    private var fresh: Bool { needsYou || thread.unread && !row.away || thread.attention }
 
     var body: some View {
-        Button { model.openThread(thread.id, title: thread.title, project: thread.projectName) } label: {
+        Button { model.openThread(thread.id, title: thread.title, project: thread.projectName, on: model.computers.line(row.origin)) } label: {
             HStack(alignment: .firstTextBaseline, spacing: Self.spacing) {
                 mark
                     .frame(width: Space.gutter)
@@ -325,6 +351,7 @@ struct ThreadRow: View {
                 }
             }
             .padding(.vertical, 11)
+            .opacity(row.away ? 0.5 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowPress())
@@ -337,24 +364,31 @@ struct ThreadRow: View {
         .contextMenu { menuItems }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if thread.attention {
-                Button { model.dismiss(thread.id) } label: { Label("Dismiss", systemImage: "checkmark") }
+                Button { send(.dismiss(thread.id)) } label: { Label("Dismiss", systemImage: "checkmark") }
                     .tint(palette.success)
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityValue([needsYou ? "Needs you" : nil, running ? "Running" : nil, thread.unread ? "Unread" : nil].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAction(named: "Fork") { model.send(.fork(thread.id, worktree: false)) }
+        .accessibilityValue([row.away ? "Offline" : nil, needsYou ? "Needs you" : nil, running ? "Running" : nil, thread.unread ? "Unread" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAction(named: "Fork") { send(.fork(thread.id, worktree: false)) }
     }
 
-    /// The project, then what the thread is doing; a thread that needs the user says so in the accent.
+    /// The project and the computer, then what the thread is doing; a thread that needs the user says so in
+    /// the accent. Long names give way before what it is doing does.
     private var meta: some View {
         let until = thread.snoozedUntil.map { "Snoozed until \(Format.liftTime($0, now: now))" } ?? "Snoozed"
-        let state = needsYou ? "Needs you" : snoozed ? until : Format.stateLabel(thread)
-        return (Text(thread.projectName ?? "No project").foregroundStyle(palette.muted)
-            + Text(state == nil ? "" : " · ").foregroundStyle(palette.muted)
-            + Text(state ?? "").foregroundStyle(needsYou ? palette.accent : !snoozed && thread.outcome == "failed" && thread.status == "idle" ? palette.danger : palette.muted))
-            .font(.footnote)
-            .lineLimit(1)
+        let state = row.away ? "Offline" : needsYou ? "Needs you" : snoozed ? until : Format.stateLabel(thread)
+        let failed = !row.away && !snoozed && thread.outcome == "failed" && thread.status == "idle"
+        return HStack(spacing: 0) {
+            Text(thread.projectName ?? "No project").truncationMode(.middle)
+            if let computer = row.computer { Text(" · \(computer)").truncationMode(.middle) }
+            if let state {
+                (Text(" · ") + Text(state).foregroundStyle(needsYou && !row.away ? palette.accent : failed ? palette.danger : palette.muted)).layoutPriority(1)
+            }
+        }
+        .foregroundStyle(palette.muted)
+        .font(.footnote)
+        .lineLimit(1)
     }
 
     @ViewBuilder private var mark: some View {
@@ -362,6 +396,8 @@ struct ThreadRow: View {
             StatusDot(kind: .needsYou)
         } else if running {
             RunningMark()
+        } else if row.away {
+            Color.clear.frame(height: 8)
         } else if thread.unread, thread.status == "stopped" {
             RoundedRectangle(cornerRadius: 2).fill(palette.mutedStrong).frame(width: 8, height: 8)
         } else if thread.unread {
@@ -378,33 +414,35 @@ struct ThreadRow: View {
     }
 
     private func askArchive() {
-        onArchive(ArchiveAsk(id: thread.id, title: thread.title, running: thread.status == "running" || thread.status == "awaiting-approval"))
+        onArchive(ArchiveAsk(id: thread.id, title: thread.title, running: thread.status == "running" || thread.status == "awaiting-approval", origin: row.origin))
     }
+
+    private func send(_ command: PhoneCommand) { model.send(command, to: row.origin) }
 
     @ViewBuilder private var menuItems: some View {
         if thread.attention {
             Section {
-                Button { model.dismiss(thread.id) } label: { Label("Dismiss", systemImage: "checkmark.circle") }
+                Button { send(.dismiss(thread.id)) } label: { Label("Dismiss", systemImage: "checkmark.circle") }
             }
         }
         if let pinned = thread.pinned {
-            Button { model.send(.taskSetPinned(taskId: thread.id, pinned: !pinned)) } label: { Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") }
+            Button { send(.taskSetPinned(taskId: thread.id, pinned: !pinned)) } label: { Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") }
         }
         if thread.snoozable == true {
             Menu {
                 ForEach(SnoozeOption.allCases) { option in
-                    Button(option.label) { model.send(.snooze(thread.id, hours: option.hours)) }
+                    Button(option.label) { send(.snooze(thread.id, hours: option.hours)) }
                 }
             } label: {
                 Label("Snooze", systemImage: "moon.zzz")
             }
         } else if thread.snoozedUntil != nil {
-            Button { model.send(.unsnooze(thread.id)) } label: { Label("Unsnooze", systemImage: "sun.max") }
+            Button { send(.unsnooze(thread.id)) } label: { Label("Unsnooze", systemImage: "sun.max") }
         }
         Section {
             Button(action: onRename) { Label("Rename…", systemImage: "pencil") }
-            Button { model.send(.fork(thread.id, worktree: false)) } label: { Label("Fork", systemImage: "arrow.triangle.branch") }
-            if thread.coordinator != true { MoveUnderMenu(model: model, threadId: thread.id) }
+            Button { send(.fork(thread.id, worktree: false)) } label: { Label("Fork", systemImage: "arrow.triangle.branch") }
+            if thread.coordinator != true, let line = model.computers.line(row.origin) { MoveUnderMenu(computer: line, threadId: thread.id) }
         }
         Button(role: .destructive) { askArchive() } label: { Label("Archive…", systemImage: "archivebox") }
     }

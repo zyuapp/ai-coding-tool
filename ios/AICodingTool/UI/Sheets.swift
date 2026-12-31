@@ -200,64 +200,125 @@ struct OptionRow: View {
     }
 }
 
-/// A project found by typing its name, or the one choice that is no project at all.
-struct ProjectSheet: View {
-    var projects: [MobileProjectGroup]
+/// Where a new thread starts: which computer first, then a project there or none. With one computer
+/// there is nothing to pick first, and the projects are all there is.
+struct StartSheet: View {
+    var model: PhoneModel
+    /// The draft's project, on the computer on screen.
     var selected: String?
-    var none: String
-    var label: String
-    /// Present where a new project can be started from, which opens the folder browser.
-    var onAddProject: (() -> Void)? = nil
-    var onSelect: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
-    @State private var query = ""
+    @State private var path: [URL] = []
 
     var body: some View {
-        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        let matches = Matching.ranked(projects, query: query) { $0.name }
-        SheetFrame(title: "Project") {
-            List {
-                Section {
-                    if !searching {
-                        OptionRow(label: none, symbol: "square.stack", selected: selected == nil) { choose(nil) }
-                    }
-                    ForEach(matches, id: \.projectId) { project in
-                        OptionRow(label: project.name, symbol: "folder", selected: project.projectId == selected) { choose(project.projectId) }
-                    }
-                } header: {
-                    SectionLabel(label)
-                }
-                if let onAddProject {
-                    Section {
-                        Button {
-                            dismiss()
-                            onAddProject()
-                        } label: {
-                            Label("Add project…", systemImage: "folder.badge.plus").foregroundStyle(palette.accent)
-                        }
-                        .sheetRow()
-                    }
-                }
-                if searching, matches.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("No project matches “\(query.trimmingCharacters(in: .whitespaces))”").foregroundStyle(palette.muted)
-                        Button("Clear search") { query = "" }.foregroundStyle(palette.accent)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                }
+        let lines = model.computers.lines
+        NavigationStack(path: $path) {
+            Group {
+                if lines.count > 1 { computers(lines) } else { projects(on: model.connection) }
             }
-            .searchableWhen(projects.count > 8, text: $query, prompt: "Search projects")
-        } actions: {
-            SheetClose { dismiss() }
+            .toolbar { SheetClose { dismiss() } }
+            .navigationDestination(for: URL.self) { origin in
+                if let line = model.computers.line(origin) { projects(on: line) }
+            }
         }
+        .tint(palette.accent)
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .sheetPresentationGround(palette)
     }
 
-    private func choose(_ projectId: String?) {
-        dismiss()
-        onSelect(projectId)
+    private func computers(_ lines: [PhoneConnection]) -> some View {
+        List {
+            Section {
+                ForEach(lines, id: \.origin) { line in
+                    let away = line.threads.reach.label
+                    NavigationLink(value: line.origin) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "desktopcomputer")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(line === model.connection ? palette.accent : palette.muted)
+                                .frame(width: 26)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(line.name).foregroundStyle(palette.ink).lineLimit(1).truncationMode(.middle)
+                                if let said = away ?? (model.computers.twin(line) ? line.computer?.address : nil) { Text(said).font(.footnote).foregroundStyle(palette.muted).lineLimit(1) }
+                            }
+                            Spacer(minLength: 8)
+                            if line === model.connection { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(palette.accent) }
+                        }
+                    }
+                    .disabled(away != nil)
+                    .opacity(away == nil ? 1 : 0.5)
+                    .sheetRow()
+                    .accessibilityAddTraits(line === model.connection ? [.isSelected] : [])
+                }
+            } header: {
+                SectionLabel("Run on")
+            }
+        }
+        .sheetPage("Computer", palette: palette)
+    }
+
+    private func projects(on line: PhoneConnection) -> some View {
+        StartProjects(line: line, recent: model.recentProjects(on: line), selected: line === model.connection ? .some(selected) : nil, title: model.computers.several ? line.name : "Project") { project in
+            dismiss()
+            model.pick(project, on: line)
+        } onAdd: { folder in
+            dismiss()
+            model.startIn(folder: folder, on: line)
+        }
+    }
+}
+
+/// One computer's projects to start in: none, those picked lately, then all of them by name.
+private struct StartProjects: View {
+    var line: PhoneConnection
+    var recent: [String]
+    /// The draft's project, or nil when the draft is on another computer.
+    var selected: String??
+    var title: String
+    var onPick: (MobileProjectGroup?) -> Void
+    var onAdd: (String) -> Void
+    @Environment(\.palette) private var palette
+    @State private var query = ""
+    @State private var adding = false
+
+    var body: some View {
+        let wanted = query.trimmingCharacters(in: .whitespaces)
+        let all = line.threads.projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let matches = Matching.ranked(all, query: query) { $0.name }
+        let lately = wanted.isEmpty ? recent.compactMap { id in all.first { $0.projectId == id } } : []
+        List {
+            if wanted.isEmpty {
+                Section { OptionRow(label: "No project", symbol: "square.stack", selected: selected == .some(nil)) { onPick(nil) } }
+            }
+            if !lately.isEmpty {
+                Section { ForEach(lately, id: \.projectId, content: row) } header: { SectionLabel("Recent") }
+            }
+            if !matches.isEmpty {
+                Section { ForEach(matches, id: \.projectId, content: row) } header: { SectionLabel(wanted.isEmpty ? "All projects" : "Projects") }
+            }
+            if wanted.isEmpty {
+                Section {
+                    Button { adding = true } label: { Label("Add project…", systemImage: "folder.badge.plus").foregroundStyle(palette.accent) }.sheetRow()
+                }
+            } else if matches.isEmpty {
+                VStack(spacing: 8) {
+                    Text("No project matches “\(wanted)”").foregroundStyle(palette.muted)
+                    Button("Clear search") { query = "" }.foregroundStyle(palette.accent)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+        }
+        .sheetPage(title, palette: palette)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search projects"))
+        .sheet(isPresented: $adding) {
+            AddProjectSheet(connection: line, note: "A thread starts in it once it is added.", onAdd: onAdd).environment(\.palette, palette)
+        }
+    }
+
+    private func row(_ project: MobileProjectGroup) -> some View {
+        OptionRow(label: project.name, symbol: "folder", selected: selected == .some(project.projectId)) { onPick(project) }
     }
 }
 
@@ -309,6 +370,8 @@ struct ArchiveAsk: Identifiable, Equatable {
     var id: String
     var title: String
     var running: Bool
+    /// The computer a listed thread is on. Nil for the one open, on the computer on screen.
+    var origin: URL?
 }
 
 extension View {
@@ -488,15 +551,16 @@ struct MemberTranscript: View {
 /// A folder on the computer opened as a project, found by typing its path as the desktop's own add
 /// dialog does: each keystroke lists the folders that path could go on to.
 struct AddProjectSheet: View {
-    var model: PhoneModel
-    /// Whether the next thread starts in it.
-    var starts = true
+    var connection: PhoneConnection
+    /// What adding it comes to.
+    var note: String
+    var onAdd: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var path = "~/"
 
     var body: some View {
         SheetFrame(title: "Add project") {
-            FolderPicker(connection: model.connection, path: $path, note: starts ? "A thread starts in it once it is added." : "Threads can start in it once it is added.", onDone: add)
+            FolderPicker(connection: connection, path: $path, note: note, onDone: add)
         } actions: {
             SheetConfirm(label: "Add", enabled: FolderPicker.folder(path) != nil, onCancel: { dismiss() }, onConfirm: add)
         }
@@ -505,8 +569,8 @@ struct AddProjectSheet: View {
 
     private func add() {
         guard let folder = FolderPicker.folder(path) else { return }
-        model.send(starts ? .addProject(folder) : .projectAdd(root: folder))
         dismiss()
+        onAdd(folder)
     }
 }
 

@@ -1,60 +1,26 @@
 import SwiftUI
 
-/// The computer in use, laid open: how it stands, its software and usage, then the others to switch to, pairing, and forgetting it.
+/// Every computer the phone is paired with, whose Home the list shows, and pairing another. An only
+/// computer is laid open here; several each have a page.
 struct ComputersSheet: View {
     var model: PhoneModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
     @State private var path: [Page] = []
-    @State private var token: String?
-    @State private var forgetting: PairedComputer?
+    @State private var forgetting: PhoneConnection?
 
-    enum Page: Hashable { case pairing, projects, project(String) }
-
-    private var current: PairedComputer? { model.connection.computers.first { $0.origin == model.connection.origin } }
+    enum Page: Hashable { case pairing, computer(URL) }
 
     var body: some View {
-        let computers = model.connection.computers
-        let others = computers.filter { $0.origin != model.connection.origin }
+        let lines = model.computers.lines
         NavigationStack(path: $path) {
             List {
-                if let current {
-                    Section { identity(current).sheetRow() }
-                    software
-                    if model.live, let usage = model.view.usage {
-                        Section {
-                            NavigationLink {
-                                UsageList(model: model).sheetPage("Usage", palette: palette)
-                            } label: {
-                                HStack {
-                                    Text("Usage").foregroundStyle(palette.ink)
-                                    Spacer(minLength: 12)
-                                    if let summary = usage.summary { Text(summary).font(.subheadline).foregroundStyle(palette.muted).lineLimit(1) }
-                                }
-                            }
-                            .sheetRow()
-                        }
-                    }
-                    if model.live, let settings = model.view.settings {
-                        Section {
-                            NavigationLink { SettingsPage(model: model) } label: { Text("Settings").foregroundStyle(palette.ink) }.sheetRow()
-                            NavigationLink(value: Page.projects) {
-                                LabeledContent { Text("\(settings.projects.count)").foregroundStyle(palette.muted) } label: { Text("Projects").foregroundStyle(palette.ink) }
-                            }
-                            .sheetRow()
-                            NavigationLink { WorktreesPage(model: model) } label: { Text("Worktrees").foregroundStyle(palette.ink) }.sheetRow()
-                        }
-                    }
+                if lines.count == 1 {
+                    ComputerSections(computer: lines[0])
+                } else {
+                    Section { ForEach(lines, id: \.origin) { row($0).sheetRow() } }
                 }
-                if !others.isEmpty {
-                    Section {
-                        ForEach(others) { computer in
-                            other(computer, twin: computers.contains { $0.id != computer.id && $0.title == computer.title }).sheetRow()
-                        }
-                    } header: {
-                        SectionLabel("Switch To")
-                    }
-                }
+                if !lines.isEmpty { homeSection(lines) }
                 Section {
                     Button { path.append(.pairing) } label: {
                         HStack(spacing: 12) {
@@ -65,50 +31,124 @@ struct ComputersSheet: View {
                     }
                     .sheetRow()
                 }
-                if let current {
-                    Section {
-                        Button(role: .destructive) { forgetting = current } label: {
-                            Text("Forget \(current.title)…").foregroundStyle(palette.danger).lineLimit(1).truncationMode(.middle)
-                        }
-                        .sheetRow()
-                    }
-                }
+                if lines.count == 1 { ForgetSection(computer: lines[0]) { forgetting = lines[0] } }
             }
             .sheetPage("Computers", palette: palette)
             .toolbar { SheetClose { dismiss() } }
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .pairing: GateView(model: model).navigationBarTitleDisplayMode(.inline)
-                case .projects: ProjectsPage(model: model)
-                case .project(let id): ProjectPage(model: model, projectId: id)
+                case .pairing:
+                    GateView(model: model)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .onDisappear { model.computers.cancelPairing() }
+                case .computer(let origin):
+                    if let line = model.computers.line(origin) {
+                        List {
+                            ComputerSections(computer: line)
+                            ForgetSection(computer: line) { forgetting = line }
+                        }
+                        .sheetPage(line.name, palette: palette)
+                    }
                 }
             }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .sheetPresentationGround(palette)
-        .onAppear {
-            token = model.state.credential?.token
-            model.checkForUpdates()
-            model.readUsage(within: 15 * 60)
+        .onChange(of: lines.map(\.origin)) { was, now in
+            if now.count > was.count { path = [] }
+            if now.isEmpty { dismiss() }
         }
-        .onChange(of: model.state.credential?.token) { _, next in
-            if let next, next != token { dismiss() }
-        }
-        .confirmationDialog(forgetting.map { "Forget \($0.title)?" } ?? "", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(forgetting.map { "Forget \($0.name)?" } ?? "", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }), titleVisibility: .visible) {
             Button("Forget", role: .destructive) {
                 guard let computer = forgetting else { return }
-                let here = computer.origin == model.connection.origin
-                model.connection.forget(computer)
-                if here { dismiss() }
+                path = []
+                model.computers.forget(computer)
             }
         } message: {
             Text("This phone stops connecting to it. Remove the phone from that computer's Settings › Devices too.")
         }
     }
 
-    private func identity(_ computer: PairedComputer) -> some View {
-        let live = model.live && !model.restarting
+    /// One of several computers: how it stands and whether it offers an update. A swipe forgets it.
+    private func row(_ line: PhoneConnection) -> some View {
+        NavigationLink(value: Page.computer(line.origin ?? URL(string: "about:blank")!)) {
+            HStack(spacing: 12) {
+                Image(systemName: "desktopcomputer").font(.body.weight(.medium)).foregroundStyle(palette.muted).frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(line.name).foregroundStyle(palette.ink).lineLimit(1).truncationMode(.middle)
+                    Text([line.restarting ? "Restarting" : line.threads.reach.label ?? "Connected", model.computers.twin(line) ? line.computer?.address : nil].compactMap { $0 }.joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if line.live, line.view.updateOffered {
+                    Circle().fill(palette.accent).frame(width: 7, height: 7).accessibilityLabel("Update available")
+                }
+            }
+        }
+        .swipeActions {
+            Button("Forget") { forgetting = line }.tint(palette.danger)
+        }
+    }
+
+    private func homeSection(_ lines: [PhoneConnection]) -> some View {
+        Section {
+            Picker("Home", selection: Binding(get: { model.computers.home?.origin }, set: { model.computers.homeOrigin = $0 })) {
+                Text("Off").tag(URL?.none)
+                ForEach(lines, id: \.origin) { Text($0.name).tag($0.origin) }
+            }
+            .foregroundStyle(palette.ink)
+            .tint(palette.muted)
+            .id(palette.id)
+            .sheetRow()
+        } footer: {
+            Text("The computer whose Home sits above your threads.").foregroundStyle(palette.muted)
+        }
+    }
+}
+
+/// One computer: how it stands, its software and usage, and its own settings, projects and worktrees.
+private struct ComputerSections: View {
+    var computer: PhoneConnection
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Section { identity.sheetRow() }
+            .onAppear {
+                computer.checkForUpdates()
+                computer.readUsage(within: 15 * 60)
+            }
+        software
+        if computer.live, let usage = computer.view.usage {
+            Section {
+                NavigationLink {
+                    UsageList(computer: computer).sheetPage("Usage", palette: palette)
+                } label: {
+                    HStack {
+                        Text("Usage").foregroundStyle(palette.ink)
+                        Spacer(minLength: 12)
+                        if let summary = usage.summary { Text(summary).font(.subheadline).foregroundStyle(palette.muted).lineLimit(1) }
+                    }
+                }
+                .sheetRow()
+            }
+        }
+        if computer.live, let settings = computer.view.settings {
+            Section {
+                NavigationLink { SettingsPage(computer: computer) } label: { Text("Settings").foregroundStyle(palette.ink) }.sheetRow()
+                NavigationLink { ProjectsPage(computer: computer) } label: {
+                    LabeledContent { Text("\(settings.projects.count)").foregroundStyle(palette.muted) } label: { Text("Projects").foregroundStyle(palette.ink) }
+                }
+                .sheetRow()
+                NavigationLink { WorktreesPage(computer: computer) } label: { Text("Worktrees").foregroundStyle(palette.ink) }.sheetRow()
+            }
+        }
+    }
+
+    private var identity: some View {
+        let live = computer.live && !computer.restarting
         return HStack(spacing: 14) {
             Image(systemName: "desktopcomputer")
                 .font(.system(size: 20, weight: .medium))
@@ -116,7 +156,7 @@ struct ComputersSheet: View {
                 .frame(width: 44, height: 44)
                 .background(palette.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.state.computerName ?? computer.title)
+                Text(computer.name)
                     .font(.headline)
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
@@ -124,10 +164,10 @@ struct ComputersSheet: View {
                 HStack(spacing: 6) {
                     if live {
                         Circle().fill(palette.success).frame(width: 7, height: 7)
-                    } else if model.state.connection != .offline {
+                    } else if computer.state.connection != .offline {
                         Spinner(size: 11)
                     }
-                    Text(model.restarting ? "Restarting" : live ? "Connected" : model.state.connection.label)
+                    Text(computer.restarting ? "Restarting" : live ? "Connected" : computer.state.connection.label)
                 }
                 .font(.footnote)
                 .foregroundStyle(palette.muted)
@@ -140,10 +180,10 @@ struct ComputersSheet: View {
 
     @ViewBuilder private var software: some View {
         Section {
-            if !model.live {
+            if !computer.live {
                 Text("Connect to the computer to manage it.").foregroundStyle(palette.muted).sheetRow()
-            } else if let upkeep = model.view.upkeep, !upkeep.isEmpty {
-                ForEach(upkeep) { SoftwareRow(model: model, item: $0).sheetRow() }
+            } else if let upkeep = computer.view.upkeep, !upkeep.isEmpty {
+                ForEach(upkeep) { SoftwareRow(computer: computer, item: $0).sheetRow() }
             } else {
                 Text("Checking…").foregroundStyle(palette.muted).sheetRow()
             }
@@ -151,33 +191,26 @@ struct ComputersSheet: View {
             SectionLabel("Software")
         }
     }
+}
 
-    /// Another computer: a tap switches to it, and a swipe forgets it. Its address shows only when its name is shared.
-    private func other(_ computer: PairedComputer, twin: Bool) -> some View {
-        Button {
-            model.connection.switchTo(computer)
-            dismiss()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "desktopcomputer").font(.subheadline).foregroundStyle(palette.muted).frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(computer.title).foregroundStyle(palette.ink).lineLimit(1).truncationMode(.middle)
-                    if twin { Text(computer.address).font(.footnote).foregroundStyle(palette.muted).lineLimit(1) }
-                }
-                Spacer(minLength: 0)
+private struct ForgetSection: View {
+    var computer: PhoneConnection
+    var onForget: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Section {
+            Button(role: .destructive, action: onForget) {
+                Text("Forget \(computer.name)…").foregroundStyle(palette.danger).lineLimit(1).truncationMode(.middle)
             }
-            .contentShape(Rectangle())
-        }
-        .accessibilityHint("Switches to this computer")
-        .swipeActions {
-            Button("Forget") { forgetting = computer }.tint(palette.danger)
+            .sheetRow()
         }
     }
 }
 
 /// The app or an engine: its version when it is current, otherwise where it stands and the one step it offers.
 private struct SoftwareRow: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     var item: MobileUpkeepItem
     @Environment(\.palette) private var palette
 
@@ -195,7 +228,7 @@ private struct SoftwareRow: View {
             Spacer(minLength: 8)
             if let action = item.action {
                 let primary = action.label == "Update"
-                Button { model.send(action.command) } label: {
+                Button { computer.send(action.command) } label: {
                     Text(action.label)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(primary ? palette.accent : palette.inkDim)

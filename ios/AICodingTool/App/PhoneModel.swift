@@ -26,12 +26,15 @@ struct Opening: Equatable {
     var requests: [String] = []
 }
 
-/// The phone's screens and what they ask of the computer. The computer keeps this phone's open thread
-/// apart from its own window's, so the phone asks for a thread and shows it once it arrives.
+/// The phone's screens and what they ask of its computers. The list holds every computer's threads; the
+/// thread or draft past it is on one of them, whose `connection` everything there speaks to. A computer keeps
+/// this phone's open thread apart from its own window's, so the phone asks for a thread and shows it once it arrives.
 @MainActor
 @Observable
 final class PhoneModel {
-    let connection: PhoneConnection
+    let computers: PairedComputers
+    /// The computer whose thread or draft is open.
+    var connection: PhoneConnection { computers.active }
     @ObservationIgnored let pictures = PictureStore()
     var path: [Route] = []
     private(set) var opening: Opening?
@@ -43,6 +46,10 @@ final class PhoneModel {
     @ObservationIgnored private var reasked: String?
     var activityProject: String? {
         didSet { storage.activityProject = activityProject }
+    }
+    /// The computers the list is narrowed to, by origin, or none for every one.
+    var pickedComputers: Set<String> {
+        didSet { storage.pickedComputers = pickedComputers }
     }
     var folded: Set<String> {
         didSet { storage.folded = folded }
@@ -59,8 +66,8 @@ final class PhoneModel {
     /// The commits each thread's messages name that its checkout holds.
     private(set) var commits: [String: Set<String>] = [:]
     @ObservationIgnored private var commitsAsked: [String: Set<String>] = [:]
-    @ObservationIgnored private var refilledFrom: String?
-    @ObservationIgnored private var returnedFrom: String?
+    /// The refills and refusals already taken, by the request each answered.
+    @ObservationIgnored private var taken: Set<String> = []
     /// The draft last filled from outside its composer, so a composer showing it reads it again, and
     /// takes the keyboard when the words are ones to rewrite.
     private(set) var refilled: (id: UUID, key: String, focus: Bool)?
@@ -68,17 +75,17 @@ final class PhoneModel {
     @ObservationIgnored private let storage: PhoneStorage
     /// The thread whose panel is on screen.
     @ObservationIgnored private var panelOf: String?
-    @ObservationIgnored private var updatesChecked: (origin: URL?, at: Date)?
-    @ObservationIgnored private var usageRead: (origin: URL?, at: Date)?
     /// Each "/" menu read, by computer, checkout and engine: empty when the computer had none to give.
     private(set) var commandLists: [String: [SlashCommand]] = [:]
     @ObservationIgnored private var commandsRead: [String: Date] = [:]
 
-    init(connection: PhoneConnection, storage: PhoneStorage = PhoneStorage()) {
-        self.connection = connection
+    init(computers: PairedComputers, storage: PhoneStorage = PhoneStorage()) {
+        self.computers = computers
         self.storage = storage
         activityProject = storage.activityProject
+        pickedComputers = storage.pickedComputers
         folded = storage.folded
+        computers.onActiveReplaced = { [weak self] in self?.leaveForList() }
     }
 
     var state: MobileClientState { connection.state }
@@ -87,9 +94,19 @@ final class PhoneModel {
     /// Commands only wait on the line while it is down; on a live one they are simply on their way.
     var waiting: Int { live ? 0 : state.outbox.count }
     var catalog: EngineCatalog { EngineCatalog(vocabulary: state.vocabulary, engines: view.engines) }
-    /// The coordinators the list holds, each of which can take a thread under it.
-    var coordinators: [MobileThreadEntry] { view.groups.flatMap { $0.threads.filter { $0.coordinator == true } } }
-    var notice: String? { state.notice ?? (view.error != state.dismissedError ? view.error : nil) }
+    /// The computer the notice on show is from: the one on screen before any other.
+    private var noticed: PhoneConnection? { ([connection] + computers.lines).first { $0.notice != nil } }
+    /// What a computer has to say, by name where it could be any of several.
+    var notice: String? {
+        if let lost = computers.lost { return lost }
+        guard let noticed, let notice = noticed.notice else { return nil }
+        return computers.several && (path.isEmpty || noticed !== connection) ? "\(noticed.name): \(notice)" : notice
+    }
+
+    func dismissNotice() {
+        if computers.lost != nil { computers.dismissLost() } else { noticed?.dismissNotice() }
+    }
+
     /// Whether holding Send can listen: the computer has its speech model and the line is up.
     var canDictate: Bool { live && view.dictation == true }
 
@@ -136,6 +153,11 @@ final class PhoneModel {
         connection.send(command)
     }
 
+    /// Asks something of the computer a listed row is on, whichever is on screen.
+    func send(_ command: PhoneCommand, to origin: URL) {
+        computers.line(origin)?.send(command)
+    }
+
     /// Tells the computer a recording has begun, so its speech model is loaded by the time the words arrive.
     func prepareDictation() {
         Task { _ = try? await connection.query(.listening) }
@@ -147,12 +169,13 @@ final class PhoneModel {
         struct Heard: Decodable { var text: String }
         let audio = ((state.lean ? PackedSpeech.pack(wav) : nil) ?? wav).base64EncodedString()
         let patience = Date().addingTimeInterval(60)
+        let connection = connection
         while true {
             do {
                 return try await connection.query(.transcribe(audio: audio)).decode(Heard.self).text
             } catch let error as PhoneConnection.QueryError where error.message == PhoneConnection.offline {
-                repeat { try await Task.sleep(for: .milliseconds(200)) } while !live && Date() < patience
-                guard live, Date() < patience else { throw error }
+                repeat { try await Task.sleep(for: .milliseconds(200)) } while !connection.live && Date() < patience
+                guard connection.live, Date() < patience else { throw error }
             }
         }
     }
@@ -162,16 +185,51 @@ final class PhoneModel {
     func isHome(_ taskId: String?) -> Bool { taskId != nil && taskId == view.home?.id }
 
     func openHome() {
-        guard let home = view.home else { return }
-        openThread(home.id, title: MobileHome.title, project: nil)
+        guard let line = computers.home, let home = line.threads.home else { return }
+        openThread(home.id, title: MobileHome.title, project: nil, on: line)
     }
 
-    func openThread(_ taskId: String, title: String, project: String?) {
+    /// The computer to open a thread on: the one on screen if it lists or leads it, else any that lists it.
+    private func holder(of taskId: String) -> PhoneConnection {
+        if connection.threads.holds(taskId) || view.thread?.members?.contains(where: { $0.id == taskId }) == true { return connection }
+        return computers.lines.first { $0.threads.holds(taskId) } ?? connection
+    }
+
+    func openThread(_ taskId: String, title: String, project: String?, on line: PhoneConnection? = nil) {
+        computers.activate(line ?? holder(of: taskId))
         request(Opening(title: title, project: project, want: taskId, was: current, commands: [.select(taskId)]))
     }
 
-    func newThread(projectId: String?, project: String?, worktreeId: String? = nil, then extra: [PhoneCommand] = []) {
-        request(Opening(title: "New thread", project: project, want: "draft", was: current, commands: [.newThread(projectId: projectId, worktreeId: worktreeId)] + extra))
+    /// Starts a draft on a computer, the one on screen unless another is named. What was typed into the draft stays.
+    func newThread(projectId: String?, project: String?, worktreeId: String? = nil, on line: PhoneConnection? = nil) {
+        if let line { computers.activate(line) }
+        request(Opening(title: "New thread", project: project, want: "draft", was: current, commands: [.newThread(projectId: projectId, worktreeId: worktreeId)]))
+    }
+
+    /// Where a thread started from the list begins.
+    var start: (line: PhoneConnection, project: MobileProjectGroup?)? {
+        guard let start = ThreadList.start(computers.threads, picked: pickedComputers, chosen: activityProject), let line = computers.line(start.origin) else { return nil }
+        return (line, start.project)
+    }
+
+    func startFromList() {
+        let start = start
+        newThread(projectId: start?.project?.projectId, project: start?.project?.name, on: start?.line)
+    }
+
+    func recentProjects(on line: PhoneConnection) -> [String] { line.origin.map(storage.recentProjects) ?? [] }
+
+    /// Points the draft at what was picked in its project picker.
+    func pick(_ project: MobileProjectGroup?, on line: PhoneConnection) {
+        if let projectId = project?.projectId, let origin = line.origin { storage.rememberProject(projectId, on: origin) }
+        guard line !== connection || project?.projectId != view.draft?.projectId else { return }
+        newThread(projectId: project?.projectId, project: project?.name, on: line)
+    }
+
+    /// Adds a folder as a project on a computer and points the draft at it.
+    func startIn(folder: String, on line: PhoneConnection) {
+        computers.activate(line)
+        request(Opening(title: "New thread", project: folder.split(separator: "/").last.map(String.init), want: "draft", was: current, commands: [.addProject(folder)]))
     }
 
     func retryMissed() {
@@ -237,6 +295,12 @@ final class PhoneModel {
         if path.isEmpty { leaveThread() }
     }
 
+    /// Back to the list, with nothing asked for or open.
+    private func leaveForList() {
+        leaveThread()
+        path = []
+    }
+
     private func leaveThread() {
         opening = nil
         missed = nil
@@ -299,30 +363,7 @@ final class PhoneModel {
         send(.sideChatClose(chatId: chat.id))
     }
 
-    // MARK: Updates
-
-    /// Whether the line dropped because the computer is restarting into the update it was installing.
-    var restarting: Bool { !live && view.installingUpdate }
-
-    /// Has the computer look for a newer app and engines now, at most once a minute per computer.
-    func checkForUpdates() {
-        guard live, view.upkeep != nil else { return }
-        let origin = connection.origin
-        if let checked = updatesChecked, checked.origin == origin, Date().timeIntervalSince(checked.at) < 60 { return }
-        updatesChecked = (origin, Date())
-        send(.checkForUpdates)
-        send(.rereadEngines)
-    }
-
-    /// Has the computer read its plan limits again, unless this phone asked it within `gap` seconds.
-    /// Each read starts a session with every provider, so only a pull asks with no gap.
-    func readUsage(within gap: TimeInterval) {
-        guard live, view.usage != nil else { return }
-        let origin = connection.origin
-        if let read = usageRead, read.origin == origin, Date().timeIntervalSince(read.at) < gap { return }
-        usageRead = (origin, Date())
-        send(.readUsage)
-    }
+    // MARK: Pull requests
 
     /// What GitHub last said of each thread's branch, asked while the thread is open.
     private var pullRequests: [String: PullRequestAnswer] = [:]
@@ -340,7 +381,7 @@ final class PhoneModel {
         guard live, let thread = view.thread, thread.offers != nil, thread.reviewable else { return }
         if let read = pullRequestsRead[thread.id], Date().timeIntervalSince(read) < gap { return }
         pullRequestsRead[thread.id] = Date()
-        Task {
+        Task { [connection] in
             guard let answer = try? await connection.query(.pullRequest(taskId: thread.id)).decode(PullRequestAnswer.self) else {
                 pullRequestsRead[thread.id] = nil
                 return
@@ -351,31 +392,24 @@ final class PhoneModel {
 
     // MARK: Actions
 
-    func archive(_ taskId: String, leaving: Bool) {
-        if leaving { back() }
+    /// Archives the open thread and leaves it.
+    func archiveOpen(_ taskId: String) {
+        back()
         send(.archive(taskId))
     }
 
-    func dismiss(_ taskId: String) {
-        send(.dismiss(taskId))
+    /// Dismisses what a list shows on each computer it shows it from.
+    func dismissAll(_ rows: [ListedThread], projectId: String?) {
+        for origin in Set(rows.map(\.origin)) { send(.dismissAll(projectId: projectId), to: origin) }
     }
 
-    func dismissAll(projectId: String?) {
-        send(.dismissAll(projectId: projectId))
+    /// Marks every thread read on the computers the list shows.
+    func readAll() {
+        for computer in ThreadList.shown(computers.threads, picked: pickedComputers) where computer.unread { send(.taskReadAll(localOnly: true), to: computer.origin) }
     }
 
     func toggleFolded(_ key: String) {
         if folded.contains(key) { folded.remove(key) } else { folded.insert(key) }
-    }
-
-    /// The project a new thread from the list starts in: the one the list is narrowed to, else the most recently active.
-    var startingProject: MobileProjectGroup? {
-        if let activityProject, let group = view.groups.first(where: { $0.projectId == activityProject }) { return group }
-        var latest: (MobileProjectGroup, Double)?
-        for group in view.groups {
-            for entry in group.threads where latest == nil || entry.lastActivityAt > latest!.1 { latest = (group, entry.lastActivityAt) }
-        }
-        return latest?.0.projectId != nil ? latest?.0 : nil
     }
 
     // MARK: Composer
@@ -410,7 +444,7 @@ final class PhoneModel {
         if let read = commandsRead[key], Date().timeIntervalSince(read) < 60 { return }
         let started = Date()
         commandsRead[key] = started
-        Task {
+        Task { [connection] in
             do {
                 let answer = try await connection.query(.commands(taskId: scope.taskId)).decode(CommandDiscovery.self)
                 commandLists[key] = answer.commands ?? commandLists[key] ?? []
@@ -438,7 +472,7 @@ final class PhoneModel {
         guard readingEarlier == nil else { return }
         readingEarlier = taskId
         earlierFailed = nil
-        Task {
+        Task { [connection] in
             defer { readingEarlier = nil }
             do {
                 for _ in 0..<3 {
@@ -473,9 +507,12 @@ final class PhoneModel {
     /// Words the computer turned down go back to the draft they left, whichever screen is showing,
     /// unless something has been typed there since.
     func takeReturned() {
-        guard let returned = state.returned, returned.requestId != returnedFrom else { return }
-        returnedFrom = returned.requestId
-        reconsiderOpening()
+        for line in computers.lines { takeReturned(from: line) }
+    }
+
+    private func takeReturned(from line: PhoneConnection) {
+        guard let returned = line.state.returned, taken.insert(returned.requestId).inserted else { return }
+        if line === connection { reconsiderOpening() }
         let command = returned.command
         let words: String? = switch command.kind {
         case .viewSetPrompt: command.taskId == nil ? command.json["prompt"]?.stringValue : nil
@@ -520,9 +557,12 @@ final class PhoneModel {
     }
 
     /// Words of an edit the computer took join its thread's draft, whichever screen is showing.
-    func takeRefill() {
-        guard let refill = state.refill, refill.requestId != refilledFrom else { return }
-        refilledFrom = refill.requestId
+    func takeRefills() {
+        for line in computers.lines { takeRefill(from: line) }
+    }
+
+    private func takeRefill(from line: PhoneConnection) {
+        guard let refill = line.state.refill, taken.insert(refill.requestId).inserted else { return }
         let typed = draft(for: refill.taskId).trimmingCharacters(in: .whitespacesAndNewlines)
         keepDraft(typed.isEmpty ? refill.words : "\(typed)\n\n\(refill.words)", for: refill.taskId)
         refilled = (UUID(), refill.taskId, true)

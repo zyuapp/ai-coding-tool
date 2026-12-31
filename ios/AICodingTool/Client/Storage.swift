@@ -38,6 +38,9 @@ struct PhoneStorage {
     private static let outboxKey = "aicodingtool.mobile.outbox"
     private static let foldedKey = "aicodingtool.mobile.folded"
     private static let activityProjectKey = "aicodingtool.mobile.activity-project"
+    private static let pickedComputersKey = "aicodingtool.mobile.picked-computers"
+    private static let homeComputerKey = "aicodingtool.mobile.home-computer"
+    private static let recentProjectsKey = "aicodingtool.mobile.recent-projects"
     private static let themeKey = "aicodingtool.mobile.theme"
     private static let vocabularyKey = "aicodingtool.mobile.vocabulary"
     private static let originKey = "aicodingtool.mobile.origin"
@@ -63,7 +66,7 @@ struct PhoneStorage {
         return keychainWrite(data, account: Self.computersAccount)
     }
 
-    /// The computer the app last dialled, kept apart from the token so a forgotten token still knows where to pair again.
+    /// The computer last on screen or paired with, kept apart from the token so a forgotten token still knows where to pair again.
     var origin: URL? {
         get { defaults.string(forKey: Self.originKey).flatMap(URL.init(string:)) }
         nonmutating set { defaults.set(newValue?.absoluteString, forKey: Self.originKey) }
@@ -101,6 +104,38 @@ struct PhoneStorage {
         nonmutating set {
             if let newValue, !newValue.isEmpty { defaults.set(newValue, forKey: Self.activityProjectKey) } else { defaults.removeObject(forKey: Self.activityProjectKey) }
         }
+    }
+
+    /// The computers the list is narrowed to, by origin, or none for every one.
+    var pickedComputers: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.pickedComputersKey) ?? []) }
+        nonmutating set { defaults.set(newValue.sorted(), forKey: Self.pickedComputersKey) }
+    }
+
+    /// The computer whose Home the list shows. None until the user picks one.
+    var homeComputer: URL? {
+        get { defaults.string(forKey: Self.homeComputerKey).flatMap(URL.init(string:)) }
+        nonmutating set { defaults.set(newValue?.absoluteString, forKey: Self.homeComputerKey) }
+    }
+
+    static let recentProjectsLimit = 5
+
+    /// The projects last picked to start a thread in on one computer, newest first.
+    func recentProjects(on origin: URL) -> [String] {
+        defaults.stringArray(forKey: "\(Self.recentProjectsKey).\(origin.absoluteString)") ?? []
+    }
+
+    func rememberProject(_ projectId: String, on origin: URL) {
+        let recent = [projectId] + recentProjects(on: origin).filter { $0 != projectId }
+        defaults.set(Array(recent.prefix(Self.recentProjectsLimit)), forKey: "\(Self.recentProjectsKey).\(origin.absoluteString)")
+    }
+
+    /// Lets go of what is kept for a computer this phone no longer pairs with.
+    func forgetComputer(_ origin: URL) {
+        writeOutbox([], for: origin)
+        defaults.removeObject(forKey: "\(Self.recentProjectsKey).\(origin.absoluteString)")
+        pickedComputers.remove(origin.absoluteString)
+        if homeComputer == origin { homeComputer = nil }
     }
 
     var theme: MobileTheme? {

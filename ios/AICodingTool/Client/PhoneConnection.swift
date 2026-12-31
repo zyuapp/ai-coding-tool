@@ -3,17 +3,31 @@ import Network
 import Observation
 import UIKit
 
-/// The one impure part: a socket, its timers, and what iOS does to an app it suspends. Every
-/// decision comes from `MobileClient.reduce`; this only performs the effects and feeds back what it hears.
+/// The line to one computer, and the one impure part: a socket, its timers, and what iOS does to an app
+/// it suspends. Every decision comes from `MobileClient.reduce`; this only performs the effects and feeds
+/// back what it hears.
 @MainActor
 @Observable
 final class PhoneConnection {
     private(set) var state: MobileClientState
+    /// What the computer brings to the thread list, set only when it moves, so a list is not drawn again for each word of a reply.
+    private(set) var threads: ComputerThreads
+    /// What the computer has to say to the user, set only when it changes.
+    private(set) var notice: String?
     var live: Bool { state.connection == .live }
-    /// The computer this connection dials: one of `computers`, or one being paired.
-    private(set) var origin: URL?
-    /// Every computer this phone is paired with. The connection talks to one at a time.
-    private(set) var computers: [PairedComputer]
+    var view: MobileView { state.view }
+    /// The computer this connection dials. Nil only before the phone has ever dialled one.
+    let origin: URL?
+    /// The computer as this phone is paired with it, or nil until it is.
+    private(set) var computer: PairedComputer?
+    /// Hears that the computer took the phone in or its name changed, or, with nil, that it no longer knows the phone.
+    @ObservationIgnored var onPairing: ((PhoneConnection, PairedComputer?) -> Void)?
+    /// Whether a screen shows what the computer has open for this phone. Off screen, it is asked to let
+    /// that go, or it would take the thread for one being read.
+    @ObservationIgnored var onScreen = false {
+        didSet { releaseUnseen() }
+    }
+    @ObservationIgnored private var released = false
 
     /// How long a line is given to come up, more each time it has not.
     static func connectTimeout(attempt: Int) -> Duration { .seconds(min(30, 10 * (attempt + 1))) }
@@ -27,9 +41,11 @@ final class PhoneConnection {
     static let keepEvery: Duration = .seconds(10)
     private static let disk = DispatchQueue(label: "com.zyuapp.aicodingtool.views", qos: .utility)
     static let offline = "Not connected to your computer."
+    /// How long a line may be down before its computer is said to be out of reach, so one picked up again at once never flickers.
+    static let awayAfter: Duration = .seconds(3)
 
     @ObservationIgnored private let storage: PhoneStorage
-    @ObservationIgnored private let session = URLSession(configuration: .default)
+    private static let session = URLSession(configuration: .default)
     @ObservationIgnored private var socket: URLSessionWebSocketTask?
     @ObservationIgnored private var socketDelegate: SocketDelegate?
     @ObservationIgnored private var retry: Task<Void, Never>?
@@ -58,21 +74,37 @@ final class PhoneConnection {
     @ObservationIgnored private var pathSignature: String?
     @ObservationIgnored private var foreground = true
     @ObservationIgnored private var storedVocabulary: MobileVocabulary?
-    /// Where this phone takes notices, kept across computers since every one it is paired with is told.
-    @ObservationIgnored private var push: PhonePush?
+    @ObservationIgnored private var leaving: Task<Void, Never>?
+    @ObservationIgnored private var updatesChecked: Date?
+    @ObservationIgnored private var usageRead: Date?
 
-    init(storage: PhoneStorage = PhoneStorage()) {
+    /// The line to a paired computer, opening with what this phone last held of it.
+    convenience init(computer: PairedComputer, storage: PhoneStorage) {
+        var state = MobileClientState(credential: computer.credential, code: nil, deviceName: Self.deviceName, outbox: storage.readOutbox(for: computer.origin), vocabulary: storage.vocabulary(for: computer.origin))
+        state.computerName = computer.name
+        if let saved = storage.readView(for: computer.origin) { state.restore(saved) }
+        self.init(origin: computer.origin, computer: computer, state: state, storage: storage)
+    }
+
+    /// The line to a computer being paired with, by the code its QR names.
+    convenience init(pairing link: PairingLink, storage: PhoneStorage) {
+        self.init(origin: link.origin, computer: nil, state: MobileClientState(credential: nil, code: link.code, deviceName: Self.deviceName, vocabulary: storage.vocabulary(for: link.origin)), storage: storage)
+    }
+
+    /// No line at all, standing in while the phone is paired with nothing. `origin` is the computer it last dialled.
+    convenience init(unpaired origin: URL?, storage: PhoneStorage) {
+        self.init(origin: origin, computer: nil, state: MobileClientState(credential: nil, code: nil, deviceName: Self.deviceName), storage: storage)
+    }
+
+    private init(origin: URL?, computer: PairedComputer?, state: MobileClientState, storage: PhoneStorage) {
+        self.origin = origin
+        self.computer = computer
+        self.state = state
         self.storage = storage
-        let computers = storage.readComputers()
-        self.computers = computers
-        let current = computers.first { $0.origin == storage.origin } ?? computers.first
-        let dialled = current?.origin ?? storage.origin
-        origin = dialled
-        let vocabulary = storage.vocabulary(for: dialled)
-        storedVocabulary = vocabulary
-        state = MobileClientState(credential: current?.credential, code: nil, deviceName: Self.deviceName, outbox: storage.readOutbox(for: dialled), vocabulary: vocabulary)
-        state.computerName = current?.name
-        if current != nil, let saved = storage.readView(for: dialled) { state.restore(saved) }
+        storedVocabulary = state.vocabulary
+        threads = Self.threads(of: state, origin: origin, computer: computer, away: false)
+        notice = Self.notice(of: state)
+        guard state.entry != .blocked else { return }
         reminder = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(MobileClient.resendMs))
@@ -82,8 +114,24 @@ final class PhoneConnection {
             }
         }
         watchNetwork()
-        if state.credential != nil { open() }
+        watchReach()
+        open()
     }
+
+    private static func threads(of state: MobileClientState, origin: URL?, computer: PairedComputer?, away: Bool) -> ComputerThreads {
+        ComputerThreads(
+            origin: origin ?? URL(string: "about:blank")!, name: state.computerName ?? computer?.title ?? "Computer",
+            reach: state.connection == .live ? .live : away ? .away : .connecting, loaded: state.sessionId != nil,
+            groups: state.view.groups, activity: state.view.activity, home: state.view.home, archived: state.view.archived, marksRead: state.view.settings != nil
+        )
+    }
+
+    private static func notice(of state: MobileClientState) -> String? {
+        state.notice ?? (state.view.error != state.dismissedError ? state.view.error : nil)
+    }
+
+    /// What the computer is called, on its own word or by its address.
+    var name: String { threads.name }
 
     /// Whole milliseconds since 1970, as the computer's clock fields are counted.
     static var now: Double { (Date.now.timeIntervalSince1970 * 1000).rounded() }
@@ -92,56 +140,17 @@ final class PhoneConnection {
         UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
     }
 
-    /// Pairs with the computer a QR code's link names, alongside any already paired.
-    func pair(with link: PairingLink) {
-        hangUp()
-        origin = link.origin
-        storage.origin = link.origin
-        storedVocabulary = storage.vocabulary(for: link.origin)
-        state = MobileClientState(credential: nil, code: link.code, deviceName: Self.deviceName, vocabulary: storedVocabulary)
-        state.push = push
-        storage.writeOutbox([], for: link.origin)
-        storage.forgetView(for: link.origin)
-        open()
-    }
-
-    /// Talks to another paired computer instead. What is still owed to the one left waits for the phone to come back to it.
-    func switchTo(_ computer: PairedComputer) {
-        guard computer.origin != origin || state.credential == nil else { return }
-        keep()
-        hangUp()
-        origin = computer.origin
-        storage.origin = computer.origin
-        storedVocabulary = storage.vocabulary(for: computer.origin)
-        state = MobileClientState(credential: computer.credential, code: nil, deviceName: Self.deviceName, outbox: storage.readOutbox(for: computer.origin), vocabulary: storedVocabulary)
-        state.computerName = computer.name
-        if let saved = storage.readView(for: computer.origin) { state.restore(saved) }
-        dispatch(.pushChanged(push))
-        open()
-    }
-
-    /// Unpairs from a computer on this phone. Its own list keeps the phone until it is revoked there.
-    func forget(_ computer: PairedComputer) {
-        if computer.origin == origin, state.connection == .live, state.takesPush, let socket {
+    /// Hangs up for good. `forgetting` also has the computer stop sending this phone notices and lets go of what is kept of it.
+    func close(forgetting: Bool = false) {
+        if forgetting, state.connection == .live, state.takesPush, let socket {
             socket.send(.string(MobileClientMessage.pushToken(push: nil).text)) { _ in }
         }
-        computers.removeAll { $0.origin == computer.origin }
-        storage.writeComputers(computers)
-        storage.writeOutbox([], for: computer.origin)
-        forgetView(of: computer.origin)
-        guard computer.origin == origin else { return }
-        if let next = computers.first {
-            switchTo(next)
-        } else {
-            hangUp()
-            state = MobileClientState(credential: nil, code: nil, deviceName: Self.deviceName)
-        }
-    }
-
-    private func hangUp() {
+        onPairing = nil
         drop()
-        retry?.cancel()
-        settle?.cancel()
+        for task in [retry, settle, reminder, leaving, keeping] { task?.cancel() }
+        keeping = nil
+        monitor?.cancel()
+        if forgetting, let origin { forgetView(of: origin) }
     }
 
     /// Answers with the id the computer acknowledges the command by. `words` ride with an edit until the
@@ -154,9 +163,8 @@ final class PhoneConnection {
         return requestId
     }
 
-    /// Where this phone now takes notices, or nil once it may not; the computer on the line is told.
+    /// Where this phone now takes notices, or nil once it may not; the computer is told.
     func setPush(_ push: PhonePush?) {
-        self.push = push
         dispatch(.pushChanged(push))
     }
 
@@ -226,7 +234,61 @@ final class PhoneConnection {
         if next != state { state = next }
         for effect in effects { perform(effect) }
         rememberComputer()
+        watchReach()
+        publish()
+        releaseUnseen()
         if moved { keepSoon() }
+    }
+
+    private func publish() {
+        let next = Self.threads(of: state, origin: origin, computer: computer, away: threads.reach == .away)
+        if next != threads { threads = next }
+        let said = Self.notice(of: state)
+        if said != notice { notice = said }
+    }
+
+    /// Says the computer is out of reach once its line has been down a while.
+    private func watchReach() {
+        if live {
+            leaving?.cancel()
+            leaving = nil
+        } else if leaving == nil {
+            leaving = Task { [weak self] in
+                try? await Task.sleep(for: Self.awayAfter)
+                guard !Task.isCancelled, let self, !self.live else { return }
+                self.threads.reach = .away
+            }
+        }
+    }
+
+    private func releaseUnseen() {
+        guard state.view.thread != nil else { return released = false }
+        guard !onScreen, live, !released else { return }
+        released = true
+        send(.newThread(projectId: nil, worktreeId: nil))
+    }
+
+    // MARK: Upkeep
+
+    /// Whether the line dropped because the computer is restarting into the update it was installing.
+    var restarting: Bool { !live && view.installingUpdate }
+
+    /// Has the computer look for a newer app and engines now, at most once a minute.
+    func checkForUpdates() {
+        guard live, view.upkeep != nil else { return }
+        if let updatesChecked, Date().timeIntervalSince(updatesChecked) < 60 { return }
+        updatesChecked = Date()
+        send(.checkForUpdates)
+        send(.rereadEngines)
+    }
+
+    /// Has the computer read its plan limits again, unless this phone asked it within `gap` seconds.
+    /// Each read starts a session with every provider, so only a pull asks with no gap.
+    func readUsage(within gap: TimeInterval) {
+        guard live, view.usage != nil else { return }
+        if let usageRead, Date().timeIntervalSince(usageRead) < gap { return }
+        usageRead = Date()
+        send(.readUsage)
     }
 
     private func keepSoon() {
@@ -258,10 +320,6 @@ final class PhoneConnection {
     }
 
     private func forgetView(of origin: URL) {
-        if origin == self.origin {
-            keeping?.cancel()
-            keeping = nil
-        }
         let storage = storage
         Self.disk.async { storage.forgetView(for: origin) }
     }
@@ -273,13 +331,8 @@ final class PhoneConnection {
             write(message, to: socket)
         case .store(let credential):
             guard let origin else { break }
-            if let credential {
-                remember(PairedComputer(origin: origin, credential: credential, name: state.computerName))
-            } else {
-                computers.removeAll { $0.origin == origin }
-                storage.writeComputers(computers)
-                forgetView(of: origin)
-            }
+            computer = credential.map { PairedComputer(origin: origin, credential: $0, name: state.computerName) }
+            onPairing?(self, computer)
         case .keep(let outbox):
             storage.writeOutbox(outbox, for: origin)
         case .disconnect:
@@ -301,26 +354,15 @@ final class PhoneConnection {
         }
     }
 
-    /// Adds or updates a paired computer, keeping the list in the order computers were paired.
-    private func remember(_ computer: PairedComputer) {
-        if let index = computers.firstIndex(where: { $0.origin == computer.origin }) {
-            guard computers[index] != computer else { return }
-            computers[index] = computer
-        } else {
-            computers.append(computer)
-        }
-        storage.writeComputers(computers)
-    }
-
     /// Keeps what the computer last said about itself: its vocabulary and its name.
     private func rememberComputer() {
         if state.vocabulary != storedVocabulary {
             storedVocabulary = state.vocabulary
             storage.writeVocabulary(state.vocabulary, for: origin)
         }
-        if let name = state.computerName, let origin, var computer = computers.first(where: { $0.origin == origin }), computer.name != name {
-            computer.name = name
-            remember(computer)
+        if let name = state.computerName, let known = computer, known.name != name {
+            computer?.name = name
+            onPairing?(self, computer)
         }
     }
 
@@ -369,7 +411,7 @@ final class PhoneConnection {
     private func open() {
         guard socket == nil, let origin, let url = socketURL(origin: origin) else { return }
         let delegate = SocketDelegate(owner: self)
-        let task = session.webSocketTask(with: url)
+        let task = Self.session.webSocketTask(with: url)
         task.delegate = delegate
         task.maximumMessageSize = 64 * 1024 * 1024
         socketDelegate = delegate

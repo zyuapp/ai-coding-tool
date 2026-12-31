@@ -18,7 +18,7 @@ import { NEW_THREAD_DRAFT } from "./state/composer.js";
 import { attachmentSendFor } from "./composer-attachments.js";
 import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
 import { describeToolCall } from "../domain/tool-call.js";
-import { coordinatedThreadIds, isCoordinator } from "../domain/coordination.js";
+import { coordinatedThreadIds, isCoordinator, remoteLeadOf } from "../domain/coordination.js";
 import type { CoordinationDecisionView, ProposalView } from "./coordination-view.js";
 import { ARCHIVE_RETENTION_MS } from "../domain/thread-retention.js";
 import type { ConversationMessage } from "../domain/conversation.js";
@@ -209,6 +209,7 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
     const roster = thread ? coordinatorRoster(state, thread, here) : undefined;
     const waiting = roster ? waitingLine(roster.waiting) : null;
     const headline = thread ? rowHeadline(thread, waiting) : null;
+    const lead = remoteLeadOf(thread)?.threadId;
     const blocked = home.blockedThreadIds.has(summary.id) || Boolean(roster?.blocked) || (thread !== undefined && siteAsker(state, thread) !== undefined);
     const running = summary.status === "running" || Boolean(roster?.running);
     const entry: MobileThreadEntry = {
@@ -227,6 +228,7 @@ export function projectMobileView(state: WorkspaceState, at: number, sight?: Pho
       ...(members.has(summary.id) ? {} : { pinned: summary.pinned === true }),
       ...(thread?.snoozedUntil !== undefined ? { snoozedUntil: thread.snoozedUntil } : {}),
       ...(isCoordinator(thread) ? { coordinator: true as const } : {}),
+      ...(lead !== undefined ? { lead } : {}),
     };
     entries.get(key)?.push(entry) ?? entries.set(key, [entry]);
     entriesById.set(entry.id, entry);

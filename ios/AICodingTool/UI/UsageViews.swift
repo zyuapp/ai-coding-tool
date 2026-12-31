@@ -126,7 +126,7 @@ struct UsageSheet: View {
 
     var body: some View {
         SheetFrame(title: "Usage") {
-            UsageList(model: model, spends: spends, thread: thread)
+            UsageList(computer: model.connection, spends: spends, thread: thread)
         } actions: {
             SheetClose { dismiss() }
         }
@@ -136,13 +136,13 @@ struct UsageSheet: View {
 
 /// Each engine's plan windows as list sections, refreshed on pull.
 struct UsageList: View {
-    var model: PhoneModel
+    var computer: PhoneConnection
     var spends: Set<String> = []
     var thread: MobileThreadView?
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let engines = model.view.usage?.engines ?? []
+        let engines = computer.view.usage?.engines ?? []
         List {
             if let thread, let context = thread.context {
                 Section {
@@ -161,14 +161,14 @@ struct UsageList: View {
                     .accessibilityElement(children: .combine)
                     .sheetRow()
                     if thread.offers?.compact == true {
-                        Button("Compact Now") { model.send(.compact(thread.id)) }.foregroundStyle(palette.accent).sheetRow()
+                        Button("Compact Now") { computer.send(.compact(thread.id)) }.foregroundStyle(palette.accent).sheetRow()
                     }
                 } header: {
                     SectionLabel("This thread")
                 }
             }
             if engines.isEmpty {
-                Text(model.live ? "No plan limits reported yet." : "Connect to the computer to see its limits.")
+                Text(computer.live ? "No plan limits reported yet." : "Connect to the computer to see its limits.")
                     .foregroundStyle(palette.muted)
                     .listRowBackground(Color.clear)
             }
@@ -189,8 +189,8 @@ struct UsageList: View {
                 }
             }
         }
-        .refreshable { model.readUsage(within: 0) }
-        .onAppear { model.readUsage(within: 60) }
+        .refreshable { computer.readUsage(within: 0) }
+        .onAppear { computer.readUsage(within: 60) }
     }
 
     private func row(_ window: MobileUsageWindow, spent: Bool) -> some View {

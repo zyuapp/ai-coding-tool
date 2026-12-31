@@ -574,7 +574,8 @@ private struct MemberWorktreesPage: View {
 
 /// Moves a thread under a coordinator, or out from under the one it has.
 struct MoveUnderMenu: View {
-    var model: PhoneModel
+    /// The computer the thread is listed on, whose coordinators can take it.
+    var computer: PhoneConnection
     var threadId: String
     var leadId: String?
     var lead: String?
@@ -582,11 +583,11 @@ struct MoveUnderMenu: View {
     var elsewhere = false
 
     var body: some View {
-        let leads = elsewhere ? [] : model.coordinators.filter { $0.id != threadId }
+        let leads = elsewhere ? [] : computer.threads.groups.flatMap(\.threads).filter { $0.coordinator == true && $0.id != threadId }
         if !leads.isEmpty {
             Menu {
                 ForEach(leads) { item in
-                    Button { model.send(.taskSetCoordinator(taskId: threadId, coordinatorId: item.id)) } label: {
+                    Button { computer.send(.taskSetCoordinator(taskId: threadId, coordinatorId: item.id)) } label: {
                         if item.id == leadId { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
                     }
                 }
@@ -595,7 +596,7 @@ struct MoveUnderMenu: View {
             }
         }
         if let lead {
-            Button { model.send(.taskSetCoordinator(taskId: threadId, coordinatorId: nil)) } label: { Label("Move Out of \(lead)", systemImage: "arrow.turn.up.left") }
+            Button { computer.send(.taskSetCoordinator(taskId: threadId, coordinatorId: nil)) } label: { Label("Move Out of \(lead)", systemImage: "arrow.turn.up.left") }
         }
     }
 }
