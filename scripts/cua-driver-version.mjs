@@ -23,9 +23,9 @@ const releases = {
   "0.91.0": {
     sourceCommit: "cb5bef92c6c4c0acaa693a6ba6b2247d16a0f5c0",
     archiveSha256: "b8975e46f7ebca8258135c38bdd73a636b6d781c128fa24fab32b5022469110a",
-    linuxX64ArchiveSha256: "831eef4954583cc021f07048348e223324fe1d540ef565937258dea891f1eaeb",
-    linuxArm64ArchiveSha256: "6357cd4dfb84234c1e2775ccd49f91d47ed18d743bbe8531a9792546dac91466",
-    windowsX64ArchiveSha256: "db97b005c9f0ac45773307054a8a90a84f7f24b245fd5661dc7e9c341ee718c2",
+    linuxX64ArchiveSha256: "c561b163cbb2503104718aa448587667e8f06ef2ca9d5de297a115e4a813eb9b",
+    linuxArm64ArchiveSha256: "9cb4c86338ce25e5ca46deeb845d5146cfa6b26d4c01026ab18276afe256c7d7",
+    windowsX64ArchiveSha256: "663faed3a91760a0a41f86246b5ad22cca34e4561986466e2a8edaed8e280f9f",
     ubjsVersion: "0.31.0-3",
     ubjsCommit: "dcb5c4ab2350d57f6d26f5fa81a99c77ed86d449",
     uniffiVersion: "0.31.0",
