@@ -95,7 +95,7 @@ export function createWorkspaceRuntime(host: WorkspaceRuntimeHost) {
     if (disposed || next === state) return;
     const previous = state;
     state = next;
-    if (next.prompts !== previous.prompts) drafts.changed();
+    if (next.prompts !== previous.prompts || next.computers.outgoing !== previous.computers.outgoing) drafts.changed();
     releaseThreadWaiters(waiters, next);
     if (badgeCount === -1 || next.threads !== previous.threads || next.sideChats !== previous.sideChats || next.computers.paired !== previous.computers.paired || next.computers.picked !== previous.computers.picked) {
       const count = threadLists(next).unreadCount + remoteUnreadCount(next.computers);

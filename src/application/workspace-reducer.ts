@@ -1,4 +1,7 @@
 import { attachmentSendFor } from "./composer-attachments.js";
+import { composerOf, wordsSentIn } from "./composer-drafts.js";
+import { startsThere, withOutgoing } from "./outgoing-messages.js";
+import { afterward } from "./workspace-reducer/slice.js";
 import { apply } from "./workspace-reducer/dispatch.js";
 import { reconcileSnoozes } from "./thread-snooze.js";
 import { reconcileSimulators } from "./workspace-reducer/simulator.js";
@@ -126,11 +129,18 @@ function leftBehind(before: WorkspaceState, after: WorkspaceState): WorkspaceEff
  */
 function forwarded(state: WorkspaceState, route: Extract<InputRoute, { kind: "computer" }>, quiet: boolean): WorkspaceTransition {
   let next = state;
-  const attachments = route.draft?.attachments;
+  const { draft } = route;
+  const attachments = draft?.attachments;
+  /** One message at a time starts a thread's run, so a second waits in its composer until the first is there. */
+  if (draft?.message && route.computer.state && startsThere(withOutgoing(route.computer.state, state.computers.outgoing), draft.key)) return settled(state);
   if (attachments) {
     const send = attachmentSendFor(state.attachmentSends, attachments.key);
     if (send.busy) return settled(state);
-    next = { ...next, attachmentSends: { ...next.attachmentSends, [attachments.key]: { ...send, busy: true, error: null } } };
+    next = { ...next, attachmentSends: { ...next.attachmentSends, [attachments.key]: { ...send, busy: true, error: null, ...(draft.message ? { leaving: attachments.ids } : {}) } } };
+  }
+  if (draft?.message) {
+    next = afterward(next, { edits: [wordsSentIn(composerOf(next), draft)] });
+    next = { ...next, computers: { ...next.computers, outgoing: [...next.computers.outgoing, { ...draft, message: draft.message }] } };
   }
   if (route.select) next = { ...next, computers: { ...next.computers, active: route.computer.id, dropped: null }, actionError: null };
   return { state: next, effects: [...leftBehind(state, next), forwardEffect(route, quiet)], result: { ok: true } };

@@ -1,4 +1,4 @@
-import { REMOTE_UNSUPPORTED, supportsComputerCommand } from "../contracts/computer-capabilities.js";
+import { REMOTE_UNSUPPORTED, supportsComputerCommand, takesImagesAhead } from "../contracts/computer-capabilities.js";
 /**
  * Threads that live on other computers. Each paired computer's whole workspace state is mirrored
  * here as it changes there, so its threads can be listed beside this computer's own and one of
@@ -7,11 +7,12 @@ import { REMOTE_UNSUPPORTED, supportsComputerCommand } from "../contracts/comput
  */
 import type { AppCommand } from "../contracts/commands.js";
 import { commandLeaves, commandPlacement, isAppCommandType, type CommandPlacement, type PlacedCommand } from "../contracts/workspace-view-input.js";
-import type { Annotation, OutgoingAttachment, PastedText } from "../domain/conversation.js";
+import type { Annotation, ConversationMessage, OutgoingAttachment, PastedText } from "../domain/conversation.js";
 import { offlineMessage, type ComputerLink } from "../domain/computers.js";
 import { findProject, folderName, matchingProjects, projectName, type Project } from "../domain/project.js";
 import type { Thread } from "../domain/thread.js";
 import type { Worktree } from "../domain/worktree.js";
+import { outgoingMessage } from "./outgoing-messages.js";
 import { MAIN_COMPOSER } from "./composer-attachments.js";
 import { annotationsFor, filesFor, pastesFor } from "./composer-drafts.js";
 import { promptKey, type WorkspaceState } from "./workspace-state.js";
@@ -102,6 +103,10 @@ export type SentDraft = {
   key: string; prompt: string; pastes: PastedText[]; annotations: Annotation[];
   /** The sending strip: the main composer or a named side chat, independent of the thread's draft key. */
   attachments?: { key: string; ids: string[] };
+  /** The message as its thread shows it until that computer has it. Absent when the draft waits in its composer instead. */
+  message?: ConversationMessage;
+  /** Whether it was sent to steer the run going there rather than to wait behind it. */
+  steer?: true;
 };
 
 const LOCAL = { kind: "local" } as const;
@@ -137,9 +142,12 @@ function selecting(state: WorkspaceState, computer: PairedComputer, inputs: Work
   return forwarded(computer, [{ type: "view.set-focused", focused: state.focused }, ...inputs], { select: true });
 }
 
-/** An image as another computer takes it: its pixels, without where they sit on this one. */
+/**
+ * An image as another computer takes it: its pixels, without where they sit on this one. Its id names
+ * its file there, so one whose marks have just been drawn in is no longer the image that id named.
+ */
 function unplaced({ path: _local, ...attachment }: OutgoingAttachment): OutgoingAttachment {
-  return attachment;
+  return attachment.annotations.length ? { ...attachment, id: crypto.randomUUID() } : attachment;
 }
 
 function withoutImages({ attachments: _none, ...send }: Extract<AppCommand, { type: "task.send" }>): Extract<AppCommand, { type: "task.send" }> {
@@ -149,8 +157,9 @@ function withoutImages({ attachments: _none, ...send }: Extract<AppCommand, { ty
 /**
  * A composer send carries the draft this computer holds for the thread: the text and what rides
  * with it are put into the other computer's own composer for that thread, whole, so a send it
- * refused leaves nothing behind for the next, and its send reads them from there. The draft stays
- * here until that computer has taken it. A send with text of its own goes as it is.
+ * refused leaves nothing behind for the next, and its send reads them from there. A thread that is
+ * already there shows the message at once; any other draft stays here until that computer has taken
+ * it. A send with text of its own goes as it is.
  */
 function forwardedSend(state: WorkspaceState, computer: PairedComputer, command: Extract<AppCommand, { type: "task.send" | "attachments.send" }>): InputRoute {
   if (command.type === "task.send" && command.attachments?.length) return { kind: "refuse", message: ATTACHMENTS_ELSEWHERE };
@@ -168,22 +177,24 @@ function forwardedSend(state: WorkspaceState, computer: PairedComputer, command:
   const prompt = state.prompts[key] ?? "";
   const annotations = annotationsFor(state, key);
   const pastes = pastesFor(state, key);
+  const attachments = command.type === "attachments.send" ? command.attachments.map(unplaced) : [];
   const outgoing: WorkspaceInput = command.type === "attachments.send"
-    ? { ...command, attachments: command.attachments.map(unplaced) }
+    ? { ...command, attachments }
     : withoutImages(sendFor(computer, command));
   /** A new thread's draft goes to whichever draft that computer's own composer reads. */
   const target = key === NEW_THREAD_DRAFT ? {} : { taskId: key };
-  const inputs: WorkspaceInput[] = [
-    { type: "view.set-prompt", ...target, prompt },
-    { type: "annotation.recall", ...target, annotations },
-    { type: "paste.recall", ...target, pastes },
-    { ...outgoing, ...target },
-  ];
   const draft: SentDraft = {
     key, prompt, pastes, annotations,
     ...(command.type === "attachments.send" ? { attachments: { key: command.taskId ?? MAIN_COMPOSER, ids: command.attachments.map((attachment) => attachment.id) } } : {}),
   };
-  return forwarded(computer, inputs, { draft });
+  const message = takesImagesAhead(computer.capabilities) && remote.threads.some((thread) => thread.id === key) ? outgoingMessage(draft, attachments) : undefined;
+  const inputs: WorkspaceInput[] = [
+    { type: "view.set-prompt", ...target, prompt },
+    { type: "annotation.recall", ...target, annotations },
+    { type: "paste.recall", ...target, pastes },
+    { ...outgoing, ...target, ...(message ? { messageId: message.id } : {}) },
+  ];
+  return forwarded(computer, inputs, { draft: { ...draft, ...(message ? { message, ...(command.steer ? { steer: true as const } : {}) } : {}) } });
 }
 
 type Route<C extends AppCommand> = (state: WorkspaceState, input: C, active: PairedComputer | null) => InputRoute;
@@ -318,6 +329,11 @@ const OWN: { [Type in Exclude<PlacedCommand<"own">["type"], "project.add">]: Rou
   "attachments.send": (state, input, active) => input.start
     ? computerOfPlace(state, input.start) ? { kind: "refuse", message: ATTACHMENTS_ELSEWHERE } : LOCAL
     : toward(threadHolder(state, input, active), (holder) => forwardedSend(state, holder, input)),
+  /** A head start only: an image that cannot go yet goes with its message. */
+  "attachments.prepare": (state, input, active) => {
+    const holder = threadHolder(state, input, active);
+    return holder?.status === "connected" && takesImagesAhead(holder.capabilities) ? forwarded(holder, [{ ...input, attachments: input.attachments.map(unplaced) }]) : LOCAL;
+  },
   /** The queue is the holder's and the draft is this computer's, so the message leaves there and lands here. */
   "task.edit-queued": (state, input, active) => toward(threadHolder(state, input, active), (holder) => {
     const taskId = input.taskId ?? holder.state?.currentId;

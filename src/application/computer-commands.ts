@@ -5,7 +5,9 @@ import { MAX_COMPUTER_NAME, type ComputerLink, type DiscoveredComputer } from ".
 import { isCoordinator, remoteLeadOf } from "../domain/coordination.js";
 import type { SentDraft } from "./computers.js";
 import { keepsScreen, settledFilter, type ComputersSliceState, type PairedComputer } from "./state/computers.js";
-import { composerOf, sentElsewhereIn } from "./composer-drafts.js";
+import { hasArrived, type OutgoingMessage } from "./outgoing-messages.js";
+import { attachmentSendFor } from "./composer-attachments.js";
+import { composerOf, handedBackIn, sentElsewhereIn, withAttachmentSendIn } from "./composer-drafts.js";
 import type { SliceTransition } from "./workspace-reducer/slice.js";
 import { announcedNotice } from "./notices.js";
 import type { WorkspaceEffect, WorkspaceInput } from "./workspace-reducer.js";
@@ -23,6 +25,8 @@ export type ComputerEvent =
   | { type: "computer.notice"; id: string; notice: ThreadNotice }
   /** A paired computer took the draft a send carried, so this window lets go of it. */
   | { type: "computers.forwarded"; draft: SentDraft }
+  /** A message already shown in its thread there never got to it, or its answer never came. */
+  | { type: "computers.returned"; draft: SentDraft & { message: OutgoingMessage["message"] }; message: string }
   /** The thread or project a paired computer says a carried command acted on, such as one it just started, for whoever asked. */
   | { type: "computers.answered"; taskId?: string; projectId?: string }
   /** Why what a thread asked of a paired computer was not done, which answers that thread alone. */
@@ -55,6 +59,11 @@ type ComputersTransition = SliceTransition<ComputersSliceState>;
 
 function withComputers(state: WorkspaceState, computers: Partial<WorkspaceState["computers"]>, effects: WorkspaceEffect[] = []): ComputersTransition {
   return { patch: { computers: { ...state.computers, ...computers } }, effects };
+}
+
+/** A message shown on its way is there, or back in its composer. */
+function landed(state: WorkspaceState, { message }: SentDraft): ComputersTransition {
+  return message ? withComputers(state, { outgoing: state.computers.outgoing.filter((sent) => sent.message.id !== message.id) }) : {};
 }
 
 /** The links as the host reports them, each keeping the state this window already holds for it. */
@@ -137,7 +146,17 @@ export function reduceComputers(state: WorkspaceState, input: ComputerInput): Co
     case "computers.filter":
       return withComputers(state, { picked: settledFilter(input.computers, computers.paired) });
     case "computers.forwarded":
-      return { edits: [sentElsewhereIn(composerOf(state), input.draft)] };
+      return { ...landed(state, input.draft), edits: [sentElsewhereIn(composerOf(state), input.draft)] };
+    case "computers.returned": {
+      const { draft, message } = input;
+      /** Only the answer was lost: the message is there, so putting it back would send it twice. */
+      if (computers.paired.some((computer) => computer.state && hasArrived(computer.state, draft))) return reduceComputers(state, { type: "computers.forwarded", draft });
+      const words = handedBackIn(composerOf(state), draft.key, [{ text: draft.prompt, annotations: draft.annotations, pastes: draft.pastes, attachments: [] }]);
+      if (!draft.attachments) return { ...landed(state, draft), edits: [words], refusal: message };
+      const { key } = draft.attachments;
+      const { sent } = attachmentSendFor(state.attachmentSends, key);
+      return { ...landed(state, draft), edits: [withAttachmentSendIn(words, key, { busy: false, error: message, sent })], result: { ok: false, message } };
+    }
     case "computers.answered":
       return { result: { ok: true, ...(input.taskId === undefined ? {} : { taskId: input.taskId }), ...(input.projectId === undefined ? {} : { projectId: input.projectId }) } };
     case "computers.refused":

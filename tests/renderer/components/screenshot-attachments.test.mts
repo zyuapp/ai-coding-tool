@@ -7,6 +7,8 @@ import { settleUntil } from "../../support/settle.mts";
 import { useComposerAttachments, type ComposerAttachments } from "../../../src/renderer/components/ComposerAttachments.tsx";
 import { useSavingOutbox } from "../../support/composer-outbox.mts";
 import { renderAnnotatedSource } from "../../../src/renderer/annotate/marks.ts";
+import { CommandControlsProvider } from "../../../src/renderer/components/CommandControl.tsx";
+import type { AppCommand } from "../../../src/contracts/commands.ts";
 import type { RunAttachment, StagedImage } from "../../../src/domain/conversation.ts";
 import type { ScreenshotContext } from "../../../src/domain/screenshot-context.ts";
 
@@ -205,4 +207,27 @@ test("an image that left while its thread was parked is not brought back with it
     await view.render(React.createElement(Harness, { scope: "task-1" }));
     assert.deepEqual(controller.items, []);
   } finally { await view.unmount(); }
+});
+
+test("an image starts on its way to the computer its thread is on once, and its chip is gone while its message shows it", async () => {
+  window.desktop = fakeDesktop({});
+  let controller: ComposerAttachments;
+  const ahead: AppCommand[] = [];
+  const dispatch = (command: AppCommand) => { ahead.push(command); };
+  const images: StagedImage[] = [{ id: "shot", path: "/tmp/shot.png", label: "Editor" }];
+  function Strip({ leaving }: { leaving?: string[] }) {
+    controller = useComposerAttachments("task-1", images, { state: { busy: false, error: null, sent: [], ...(leaving ? { leaving } : {}) }, send: () => {}, notice: () => {} });
+    return null;
+  }
+  const on = (computer: string | null, leaving?: string[]) => React.createElement(CommandControlsProvider, { value: { computer, available: () => true, dispatch } }, React.createElement(Strip, { leaving }));
+  const view = await mount(on(null));
+  await settleUntil(() => controller.items.length === 1);
+  assert.equal(ahead.length, 0, "an image for a thread here goes nowhere before it is sent");
+  await view.render(on("linux"));
+  await view.render(on("linux", ["shot"]));
+  assert.deepEqual(ahead.map((command) => command.type === "attachments.prepare" && [command.taskId, command.attachments.map(({ id }) => id)]), [["task-1", ["shot"]]]);
+  assert.equal(controller!.items.length, 0);
+  await view.render(on("linux"));
+  assert.equal(controller!.items.length, 1, "one handed back is in the strip again");
+  await view.unmount();
 });

@@ -4,6 +4,7 @@ import { markPrefix } from "../../application/attachments";
 import type { AttachmentSendState } from "../../application/composer-attachments";
 import { MAX_ATTACHMENTS, type OutgoingAttachment, type StagedImage } from "../../domain/conversation";
 import type { ScreenshotContext } from "../../domain/screenshot-context";
+import { useCommandControls } from "./CommandControl";
 import { ImageAnnotator, type Annotation } from "./ImageAnnotator";
 import { renderAnnotatedSource } from "../annotate/marks";
 import { attachmentContext, attachmentDataUrl } from "../attachment-reads";
@@ -63,6 +64,33 @@ export type ComposerAttachments = {
 };
 
 /**
+ * A marked image leaves with its marks drawn in. Each mark's letter follows the image's place in
+ * the send, which is only settled there, so the marks are drawn as the images go out.
+ */
+function leaving(attachment: Attachment, source: string): OutgoingAttachment {
+  return {
+    id: attachment.id,
+    source,
+    annotations: attachment.annotations,
+    ...(attachment.path === undefined ? {} : { path: attachment.path }),
+    ...(attachment.context ? { context: attachment.context } : {}),
+  };
+}
+
+/** Starts images on their way to the computer the thread runs on as they are attached. A marked one waits for its marks. */
+function useHeadStart(scope: string, attachments: Attachment[]) {
+  const { computer, dispatch } = useCommandControls();
+  const started = useRef(new Set<string>());
+  useEffect(() => {
+    if (!computer) return;
+    const fresh = attachments.filter(({ id, annotations }) => annotations.length === 0 && !started.current.has(`${computer} ${id}`));
+    if (!fresh.length) return;
+    for (const { id } of fresh) started.current.add(`${computer} ${id}`);
+    dispatch({ type: "attachments.prepare", ...(scope ? { taskId: scope } : {}), attachments: fresh.map((attachment) => leaving(attachment, attachment.source)) });
+  }, [attachments, computer, scope, dispatch]);
+}
+
+/**
  * The images riding the next send, whether they were pasted in or staged by the workspace. `scope`
  * names the draft they belong to: another draft parks this one's strip and brings back its own.
  */
@@ -114,20 +142,6 @@ export function useComposerAttachments(scope: string, images: StagedImage[], out
     }
   }
 
-  /**
-   * A marked image leaves with its marks drawn in. Each mark's letter follows the image's place in
-   * the send, which is only settled here, so the marks are drawn as the images go out.
-   */
-  function leaving(attachment: Attachment, source: string): OutgoingAttachment {
-    return {
-      id: attachment.id,
-      source,
-      annotations: attachment.annotations,
-      ...(attachment.path === undefined ? {} : { path: attachment.path }),
-      ...(attachment.context ? { context: attachment.context } : {}),
-    };
-  }
-
   function send(steer: boolean) {
     if (drawing.current) return;
     if (loading || images.some((image) => takenImages.current.has(image.id) && !attachments.some((attachment) => attachment.id === image.id))) {
@@ -151,6 +165,8 @@ export function useComposerAttachments(scope: string, images: StagedImage[], out
       (error: unknown) => { if (currentScope.current === drawnFor) outgoing.current.notice(error instanceof Error ? error.message : String(error)); },
     ).finally(() => { drawing.current = false; });
   }
+
+  useHeadStart(scope, attachments);
 
   /** Sent images leave the strip on screen and every parked one. */
   const sent = outbox.state.sent;
@@ -210,8 +226,9 @@ export function useComposerAttachments(scope: string, images: StagedImage[], out
     };
   }, [images]);
 
+  const { leaving: gone } = outbox.state;
   return {
-    items: attachments,
+    items: gone ? attachments.filter((attachment) => !gone.includes(attachment.id)) : attachments,
     error: outbox.state.error,
     note,
     dismissNotice: () => {

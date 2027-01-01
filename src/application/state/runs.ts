@@ -35,6 +35,8 @@ export type PendingRun = Pick<HeldMessage, "usersOwn"> & {
   /** Composer only: which draft to clear once the run starts, and its text as sent. */
   draftKey?: string;
   draftText?: string;
+  /** The id its message goes by, named by a computer already showing it. */
+  messageId?: string;
   /** What the user typed, before attachments are appended. Titles a brand new thread that `title` does not name. */
   text: string;
   title?: string;

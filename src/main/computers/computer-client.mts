@@ -1,4 +1,4 @@
-import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED, supportsComputerCommand, landsInOrder, supportsComputerQuery, supportsPresence, type ComputerCapabilities } from "../../contracts/computer-capabilities.js";
+import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED, supportsComputerCommand, landsInOrder, supportsComputerQuery, supportsPresence, takesImagesAhead, type ComputerCapabilities } from "../../contracts/computer-capabilities.js";
 import { isAppCommandType, isWorkspaceViewInput } from "../../contracts/workspace-view-input.js";
 import type { AppCommand } from "../../contracts/commands.js";
 import { createRemoteWorkspaceReplica } from "../../application/remote-workspace.js";
@@ -17,6 +17,7 @@ import { CLONE_ANSWER_MS } from "../../contracts/project-port.js";
 import { isClone, isComputerTransfer, type ComputerClientMessage } from "../../application/computer-requests.js";
 import { MOBILE_PING_INTERVAL_MS } from "../../domain/mobile.js";
 import type { ComputerStatus } from "../../domain/computers.js";
+import { createAttachmentUploads } from "./attachment-uploads.mjs";
 import { WORKSPACE_SOCKET_PATH } from "../mobile/mobile-server.mjs";
 
 /** How long a dial may sit unanswered before the next try. */
@@ -298,6 +299,7 @@ export function createComputerClient(options: ComputerClientOptions) {
 
   const owed = createOwed({ live: () => socket?.readyState === WebSocket.OPEN && status === "connected", deliver, current: () => ({ line: dials, instance }) });
 
+  const uploads = createAttachmentUploads({ takesParts: () => takesImagesAhead(capabilities), ask: owed.query, send: owed.send });
   /** The line answers again. What is still waiting goes again once the line names the app it reached. */
   function connected() {
     attempt = 0;
@@ -405,11 +407,10 @@ export function createComputerClient(options: ComputerClientOptions) {
     get state() { return displayed; },
     send: (inputs: WorkspaceInput[]) => {
       if (!inputs.every((input) => carries(capabilities, input))) return Promise.reject(new Error(REMOTE_UNSUPPORTED));
-      const sent = owed.send(inputs);
-      return status === "connected" && landsInOrder(capabilities) ? prediction.until(sent, inputs) : sent;
+      return status === "connected" && landsInOrder(capabilities) ? prediction.until(uploads.send(inputs), inputs) : uploads.send(inputs);
     },
     tellPresence: () => tellPresence(options, capabilities, write),
-    query: (query: ComputerQuery) => supportsComputerQuery(capabilities, query) ? owed.query(query) : Promise.reject(new Error(REMOTE_UNSUPPORTED)),
+    query: (query: ComputerQuery) => supportsComputerQuery(capabilities, query) ? uploads.query(query) : Promise.reject(new Error(REMOTE_UNSUPPORTED)),
     /**
      * Dials now rather than at the end of the pause, and asks a computer that refused the line again.
      * A line that is up is left alone; one that only looks up, after the network moved under it, is

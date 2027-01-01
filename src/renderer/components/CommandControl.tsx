@@ -4,6 +4,8 @@ import { REMOTE_UNSUPPORTED } from "../../contracts/computer-capabilities";
 import { Button, IconButton, type ButtonLook, type IconButtonProps } from "../ui/Button";
 
 type CommandControls = {
+  /** The paired computer whose thread is on screen, or null for this one's. */
+  computer?: string | null;
   available: (command: AppCommand) => boolean;
   dispatch: (command: AppCommand) => void;
 };

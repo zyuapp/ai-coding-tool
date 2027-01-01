@@ -42,10 +42,15 @@ function draftOwners(state: DraftState): Set<string> | null {
   return owners;
 }
 
+/** What is typed, with what has left for another computer ahead of it, which a quit before it lands would otherwise lose. */
+function unsentPrompts({ prompts, computers }: DraftState): Record<string, string> {
+  return computers.outgoing.reduceRight((held, { key, prompt }) => prompt ? { ...held, [key]: [prompt, held[key]].filter(Boolean).join("\n\n") } : held, prompts);
+}
+
 function saveDraftPrompts(storage: KeyValueStorage, state: DraftState): void {
   const temporary = sideChatIds(state);
   const owners = draftOwners(state);
-  const kept = Object.entries(state.prompts).filter(([owner]) => !temporary.has(owner) && (owners === null || owners.has(owner)));
+  const kept = Object.entries(unsentPrompts(state)).filter(([owner]) => !temporary.has(owner) && (owners === null || owners.has(owner)));
   storage.setItem(DRAFT_PROMPTS_KEY, JSON.stringify(Object.fromEntries(kept)));
 }
 

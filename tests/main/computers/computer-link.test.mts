@@ -1,7 +1,7 @@
 import { createRemoteWorkspaceReader } from "../../../src/application/remote-workspace.ts";
 import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED, type ComputerCapabilities } from "../../../src/contracts/computer-capabilities.ts";
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_ENCODED_BYTES, MAX_ATTACHMENTS } from "../../../src/domain/conversation.ts";
-import { COMPUTER_PROTOCOL_VERSION, COMPUTER_SEND_TOO_LARGE, type ComputerServerMessage } from "../../../src/contracts/computers.ts";
+import { ATTACHMENT_PART_LENGTH, COMPUTER_PROTOCOL_VERSION, COMPUTER_SEND_TOO_LARGE, type ComputerQuery, type ComputerServerMessage } from "../../../src/contracts/computers.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import net from "node:net";
@@ -22,6 +22,8 @@ import { MOBILE_PROTOCOL_VERSION } from "../../../src/contracts/mobile.ts";
 import { MobileServer, WORKSPACE_SOCKET_PATH } from "../../../src/main/mobile/mobile-server.mts";
 import { PairingStore } from "../../../src/main/mobile/pairing.mts";
 import { COMPUTER_RESTARTED, createComputerClient, type ComputerClient, type ComputerClientOptions } from "../../../src/main/computers/computer-client.mts";
+import { useAttachmentsDirectory } from "../../../src/main/attachment-store.ts";
+import { takeAttachmentPart } from "../../../src/main/attachment-uploads.ts";
 import { createComputerLinks } from "../../../src/main/computers/computer-links.mts";
 import { task } from "../../application/workspace-reducer-fixtures.mts";
 
@@ -35,7 +37,7 @@ async function until<T>(check: () => T | null | false | undefined, message: stri
 }
 
 /** A host with a workspace of its own, taking computers on the bridge the way the app and aic serve do. */
-async function host(t: { onTestFinished(callback: () => void | Promise<void>): void }, options: { gate?: Promise<void> } = {}) {
+async function host(t: { onTestFinished(callback: () => void | Promise<void>): void }, options: { gate?: Promise<void>; query?: (query: ComputerQuery) => Promise<unknown> } = {}) {
   const folder = await mkdtemp(path.join(os.tmpdir(), "aicodingtool-computers-"));
   const devices = new PairingStore(path.join(folder, "mobile-devices.v1.json"));
   let state: WorkspaceState = { ...emptyWorkspaceState(), threads: [task("first", { title: "First" })] };
@@ -60,7 +62,7 @@ async function host(t: { onTestFinished(callback: () => void | Promise<void>): v
         if (batch.some((input) => input.type === "task.rename" && input.title === "refuse")) return { ok: false, message: "Refused by the host", revision };
         return { ok: true, revision };
       },
-      query: async (query) => ({ status: "available", patch: `patch for ${query.kind}` }),
+      query: options.query ?? (async (query) => ({ status: "available", patch: `patch for ${query.kind}` })),
     },
   });
   await server.start("127.0.0.1");
@@ -518,6 +520,61 @@ test("a strip larger than the old socket cap crosses intact, and oversize images
   assert.deepEqual(await mac.link.query({ kind: "attachment", name: "shot.png" }), { status: "available", patch: "patch for attachment" });
 });
 
+
+test("images sent ahead cross once through a dropped line, their message only names them, and they are shown here without being read back", async (t) => {
+  const asked: ComputerQuery[] = [];
+  let line: Awaited<ReturnType<typeof cuttable>>;
+  const served = await host(t, { query: async (query) => {
+    asked.push(query);
+    if (asked.length === 4) line.cut();
+    return query.kind === "attachment-part" ? takeAttachmentPart(query) : null;
+  } });
+  useAttachmentsDirectory(served.folder);
+  line = await cuttable(t, served.url);
+  const pairing = client({ url: line.url, credential: { code: served.mint() } });
+  const { token } = await until(() => pairing.paired(), "the pairing");
+  pairing.link.stop();
+  const mac = client({ url: line.url, credential: { token } });
+  t.onTestFinished(() => mac.link.stop());
+  await until(() => mac.link.status === "connected", "the first connection");
+
+  const bytes = (fill: number) => Buffer.alloc(300_000, fill).toString("base64");
+  const ahead = { id: "ahead", source: `data:image/png;base64,${bytes(1)}`, annotations: [] };
+  const marked = { id: "marked", source: `data:image/png;base64,${bytes(2)}`, annotations: [{ kind: "box" as const, x: 0, y: 0, width: 1, height: 1, text: "here" }] };
+  await mac.link.send([{ type: "attachments.prepare", attachments: [ahead] }]);
+  const sent = mac.link.send([{ type: "attachments.send", attachments: [ahead, marked] }]);
+  const moved = mac.link.send([{ type: "task.select", taskId: "first" }]);
+  assert.equal((await sent).ok, true);
+  await moved;
+  assert.ok(mac.statuses.some(([status]) => status === "offline"), "the line dropped on the way");
+  const asks = served.inputs.filter((input) => input.type !== "view.set-focused");
+  assert.deepEqual(asks.map((input) => input.type), ["attachments.send", "task.select"], "a new thread's send goes before what would move that computer off its draft");
+  assert.deepEqual(asks[0]?.type === "attachments.send" && asks[0].attachments, [
+    { ...ahead, source: "", path: path.join(served.folder, "attachments", "ahead.png") },
+    { ...marked, source: "", path: path.join(served.folder, "attachments", "marked.png") },
+  ]);
+  assert.equal(await readFile(path.join(served.folder, "attachments", "ahead.png"), "base64"), bytes(1));
+  assert.equal(await readFile(path.join(served.folder, "attachments", "marked.png"), "base64"), bytes(2));
+  assert.equal(await mac.link.query({ kind: "attachment", name: "ahead.png" }), bytes(1));
+  assert.ok(asked.every((query) => query.kind === "attachment-part"), "nothing sent from here is read back");
+});
+
+test("an image's parts may arrive in any order and twice, and never write over one already kept", async (t) => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), "aicodingtool-parts-"));
+  t.onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  useAttachmentsDirectory(folder);
+  const data = Buffer.alloc(40_000, 3).toString("base64");
+  const part = (at: number) => ({ name: "parts.png", size: data.length, at, data: data.slice(at, at + ATTACHMENT_PART_LENGTH) });
+  assert.equal(await takeAttachmentPart(part(ATTACHMENT_PART_LENGTH)), null);
+  assert.equal(await takeAttachmentPart(part(ATTACHMENT_PART_LENGTH)), null);
+  const file = await takeAttachmentPart(part(0));
+  assert.ok(file);
+  assert.equal(await readFile(file, "base64"), data);
+  assert.equal(await takeAttachmentPart(part(0)), file, "a part carried again after the last is answered the same");
+  await writeFile(path.join(folder, "attachments", "kept.png"), "kept");
+  await takeAttachmentPart({ name: "kept.png", size: 4, at: 0, data: "AQID" });
+  assert.equal(await readFile(path.join(folder, "attachments", "kept.png"), "utf8"), "kept");
+});
 
 test("a full strip of images just under the decoded byte limit crosses intact", async (t) => {
   const served = await host(t);

@@ -15,6 +15,7 @@ import { jumpView } from "./workspace-jump.js";
 import { shownViewCollections, workspaceViewCollections } from "./workspace-view-collections.js";
 import { findView } from "./workspace-find.js";
 import { visibleToasts } from "./toasts.js";
+import { withOutgoing } from "./outgoing-messages.js";
 import { pairedId, selectedComputer } from "./state/computers.js";
 import { overlaidView } from "./workspace-view-overlay.js";
 import { workspaceDialogsView } from "./workspace-dialogs.js";
@@ -134,7 +135,8 @@ const ENGINE_SETTINGS: { section: SettingsSection; settingId: string | null } = 
 /** Everything the UI reads, derived in one place so components never reach into raw state. */
 export function deriveView(state: WorkspaceState) {
   const own = deriveOwnView(state);
-  const remote = selectedComputer(state)?.state;
+  const held = selectedComputer(state)?.state;
+  const remote = held && withOutgoing(held, state.computers.outgoing);
   if (remote) return overlaidView(state, own, remote, (shown, window) => deriveOwnView(shown, window, shownViewCollections));
   shownViewCollections.release();
   return own;

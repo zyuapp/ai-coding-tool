@@ -29,6 +29,9 @@ export const MAX_COMPUTER_MESSAGE_BYTES = MAX_ATTACHMENTS * MAX_ATTACHMENT_ENCOD
 export const COMPUTER_TRANSFER_TIMEOUT_MS = 5 * 60_000;
 export const COMPUTER_SEND_TOO_LARGE = "This message is too large to send to another computer. Use smaller images or send fewer attachments.";
 
+/** How much of an image's base64 one part carries: small enough that a click sent after it is not held up. */
+export const ATTACHMENT_PART_LENGTH = 32_768;
+
 /** Reads that are content rather than state, which the window asks its own desktop for. */
 export type ComputerQuery =
   | ComputerThreadQuery
@@ -36,6 +39,8 @@ export type ComputerQuery =
   | { kind: "terminal-page"; terminalId: string; seen?: TerminalSeen; fit?: TerminalFit }
   | { kind: "directories"; prefix: string }
   | { kind: "attachment"; name: string }
+  /** One part of an image sent ahead of its message. Answered with its path there once every part is in, and with null until then. */
+  | { kind: "attachment-part"; name: string; size: number; at: number; data: string }
   | { kind: "message-image"; path: string; root: string; message: string; thumbnail?: boolean }
   | { kind: "diff-patch"; workspaceId: string; range: DiffRange; path: string; previousPath?: string; ignoreWhitespace?: boolean }
   | { kind: "branches"; workspaceId: string }
@@ -102,6 +107,12 @@ const queryShapes = {
   "terminal-page": { terminalId: isString, seen: (v) => v === undefined || isTerminalSeen(v), fit: (v) => v === undefined || isTerminalFit(v) },
   directories: { prefix: (v) => typeof v === "string" && v.length <= MAX_PATH_LENGTH && !v.includes("\0") },
   attachment: { name: (v) => isString(v) && attachmentType(v) !== null },
+  "attachment-part": {
+    name: (v) => isString(v) && attachmentType(v) !== null,
+    size: (v) => isCount(v) && v > 0 && v <= MAX_ATTACHMENT_ENCODED_BYTES,
+    at: (v) => isCount(v) && v % ATTACHMENT_PART_LENGTH === 0,
+    data: (v) => isString(v, ATTACHMENT_PART_LENGTH),
+  },
   "message-image": { path: (v) => typeof v === "string", root: (v) => typeof v === "string", message: (v) => typeof v === "string", thumbnail: (v) => v === undefined || typeof v === "boolean" },
   "diff-patch": { workspaceId: isString, range: isDiffRange, path: (v) => isString(v, MAX_PATH_LENGTH), previousPath: (v) => v === undefined || isString(v, MAX_PATH_LENGTH), ignoreWhitespace: (v) => v === undefined || typeof v === "boolean" },
   branches: { workspaceId: isString },

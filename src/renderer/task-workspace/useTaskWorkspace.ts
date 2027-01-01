@@ -47,6 +47,7 @@ export function useTaskWorkspace() {
   const capabilitySnapshot = useMemo(createComputerCapabilitySnapshot, []);
   const capabilityRevision = capabilitySnapshot(state.computers);
   const commandControls = useMemo(() => ({
+    computer: capabilityRevision.active,
     available: (command: AppCommand) => computerCommandAvailable(runtime.getState(), command),
     dispatch: dispatchCommand,
   }), [capabilityRevision, dispatchCommand]);

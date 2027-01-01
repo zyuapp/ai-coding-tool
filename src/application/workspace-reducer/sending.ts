@@ -191,7 +191,7 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
   const draining = Boolean(thread && Object.values(state.pendingRuns).some((pending) => pending.taskId === thread.id && pending.queuedIds));
   if (thread && (state.activeRuns[thread.id] || held || draining)) {
     const queued: QueuedMessage = {
-      id: crypto.randomUUID(),
+      id: input.messageId ?? crypto.randomUUID(),
       text,
       prompt: signed,
       ...originFields(sentBy),
@@ -237,6 +237,7 @@ function sent(state: WorkspaceState, input: Extract<SendInput, { type: "task.sen
     ...(thread || input.title === undefined ? {} : { title: input.title }),
     ...(thread ? {} : coordinationSendOf(state, { ...input, ...coordination })),
     ...(draftKey === undefined ? {} : { draftKey, draftText: state.prompts[draftKey] ?? "" }),
+    ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
     text,
     prompt: signed,
     ...(sentBy ? { messageOrigin: sentBy } : {}),

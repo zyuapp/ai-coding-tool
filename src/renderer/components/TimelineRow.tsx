@@ -58,7 +58,7 @@ function UserMessage({ message, onView }: { message: ConversationMessage; onView
           <div className="message-attachments">
             {message.attachments!.map((file, index) => (
               <button
-                type="button" key={file} className="message-attachment"
+                type="button" key={sources[index]} className="message-attachment"
                 aria-label={`View ${pathName(file)}`}
                 data-tip={pathName(file)}
                 onClick={() => onView(sources[index]!, sources)}

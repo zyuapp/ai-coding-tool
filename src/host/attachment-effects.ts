@@ -7,9 +7,10 @@ import type { HostModule } from "./host-module.js";
 /**
  * A staged image that carries no marks is already on disk. One that does arrives with the marks
  * already drawn into its source by the composer that drew them, so only the file needs writing.
+ * One another computer sent ahead arrives as its file alone, marks and all.
  */
 async function written(attachment: OutgoingAttachment, desktop: RuntimeDesktop): Promise<RunAttachment> {
-  const path = attachment.path !== undefined && attachment.annotations.length === 0
+  const path = attachment.path !== undefined && (attachment.annotations.length === 0 || !attachment.source)
     ? attachment.path
     : await desktop.saveAttachment(attachment.source.replace(/^data:[^,]*,/, ""), attachment.path);
   return {

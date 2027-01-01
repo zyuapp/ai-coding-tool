@@ -11,11 +11,11 @@ import type { ThreadStart } from "../../contracts/task-commands.js";
 
 const MOVED_DRAFT_ERROR = "The images were not sent because you left the new thread. Send them again from there.";
 
-export const ATTACHMENT_INPUTS = ["attachments.send", "attachments.saved", "attachments.failed", "attachments.notice"] as const;
+export const ATTACHMENT_INPUTS = ["attachments.send", "attachments.saved", "attachments.failed", "attachments.notice", "attachments.prepare"] as const;
 type AttachmentInput = Extract<WorkspaceInput, { type: (typeof ATTACHMENT_INPUTS)[number] }>;
 
 /** Where the images are going, and the message they ride when it comes with its own words, as a phone's does. */
-type Carrier = { taskId?: string; steer?: boolean; text?: string; annotations?: Annotation[]; start?: ThreadStart };
+type Carrier = { taskId?: string; messageId?: string; steer?: boolean; text?: string; annotations?: Annotation[]; start?: ThreadStart };
 
 export type AttachmentEvent =
   /** The composer's images, now on disk, and the ids of the ones the strip can let go of. */
@@ -42,9 +42,10 @@ function withWrittenImages(state: WorkspaceState, { taskId, ids, attachments }: 
 }
 
 /** What of `input` says where its images go and what they ride. */
-function carrierOf({ taskId, steer, text, annotations, start }: Carrier): Carrier {
+function carrierOf({ taskId, messageId, steer, text, annotations, start }: Carrier): Carrier {
   return {
     ...(taskId === undefined ? {} : { taskId }),
+    ...(messageId === undefined ? {} : { messageId }),
     ...(steer ? { steer } : {}),
     ...(text === undefined ? {} : { text }),
     ...(annotations?.length ? { annotations } : {}),
@@ -54,10 +55,11 @@ function carrierOf({ taskId, steer, text, annotations, start }: Carrier): Carrie
 
 /** The images' send. Words that came with them, even none, go with them; otherwise the composer's own are sent. */
 function sent(state: WorkspaceState, input: Carrier, attachments: RunAttachment[], files: AttachedFile[] = []): SliceTransition<Own> {
-  const { taskId, steer, text, annotations, start } = input;
+  const { taskId, messageId, steer, text, annotations, start } = input;
   return reduceSending(state, {
     type: "task.send",
     ...(taskId === undefined ? {} : { taskId }),
+    ...(messageId === undefined ? {} : { messageId }),
     attachments,
     ...(steer && !start ? { steer } : {}),
     ...(text !== undefined || start ? { text: text ?? "", ...(annotations ? { annotations } : {}), ...(files.length ? { files } : {}) } : {}),
@@ -104,6 +106,10 @@ export function reduceComposerAttachments(state: WorkspaceState, input: Attachme
     case "attachments.failed":
       if (input.start) return { result: { ok: false, message: input.message } };
       return { patch: withSend(state, input.taskId, { busy: false, error: input.message, sent: send.sent }), result: { ok: false, message: input.message } };
+
+    /** Only another computer's images have a way to go before they are sent. */
+    case "attachments.prepare":
+      return {};
 
     case "attachments.notice":
       if (send.error === input.message) return {};

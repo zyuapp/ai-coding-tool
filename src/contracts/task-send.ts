@@ -16,6 +16,7 @@ const SEND_REACH: { readonly [Field in keyof Omit<TaskSend, "type">]-?: SendReac
   taskId: "anyone",
   project: "anyone",
   computerId: "window",
+  messageId: "window",
   text: "anyone",
   steer: "anyone",
   worktree: "anyone",

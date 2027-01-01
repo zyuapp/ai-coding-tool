@@ -1,5 +1,6 @@
 import type { ComputerFilter, ComputerLink, ComputerPairing, DiscoveredComputer } from "../../domain/computers.js";
 import type { WorkspaceState } from "../workspace-state.js";
+import type { OutgoingMessage } from "../outgoing-messages.js";
 import { frontDock } from "../workspace-dock.js";
 
 /** A paired computer as this one holds it: the link, and the last state it published. */
@@ -30,12 +31,14 @@ export type ComputersState = {
    * newest last.
    */
   discardedLeads: string[];
+  /** Messages on their way to threads on paired computers, oldest first. Session-only. */
+  outgoing: OutgoingMessage[];
 };
 
 /** How many coordinators gone from here are remembered for threads elsewhere that may still work under them. */
 export const MAX_DISCARDED_LEADS = 50;
 
-export const NO_COMPUTERS: ComputersState = { name: "", found: [], searching: false, searchError: null, paired: [], pairing: null, active: null, dropped: null, picked: [], discardedLeads: [] };
+export const NO_COMPUTERS: ComputersState = { name: "", found: [], searching: false, searchError: null, paired: [], pairing: null, active: null, dropped: null, picked: [], discardedLeads: [], outgoing: [] };
 
 export type ComputersSliceState = {
   /** The computers this one is paired with, each mirrored here as it changes there. Session-only. */

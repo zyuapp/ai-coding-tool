@@ -127,9 +127,9 @@ export function createConversationMessage(kind: ConversationMessage["kind"], tex
 }
 
 /** A user message as sent: typed by the user, or by whoever its origin names. */
-export function createSentMessage(sent: { text: string; origin?: MessageOrigin; attachments?: string[]; annotations?: Annotation[]; pastes?: PastedText[]; files?: AttachedFile[] }): ConversationMessage {
+export function createSentMessage(sent: { messageId?: string; text: string; origin?: MessageOrigin; attachments?: string[]; annotations?: Annotation[]; pastes?: PastedText[]; files?: AttachedFile[] }): ConversationMessage {
   const { detail, origin } = originFields(sent.origin);
-  return { ...createConversationMessage("user", sent.text, detail, sent.attachments, sent.annotations, sent.pastes, sent.files), ...(origin ? { origin } : {}) };
+  return { ...createConversationMessage("user", sent.text, detail, sent.attachments, sent.annotations, sent.pastes, sent.files), ...(sent.messageId === undefined ? {} : { id: sent.messageId }), ...(origin ? { origin } : {}) };
 }
 
 export function createFailureMessage(text: string): ConversationMessage {

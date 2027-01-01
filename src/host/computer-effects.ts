@@ -79,10 +79,10 @@ export const computerEffects = {
     } catch (error) {
       /**
        * Whether anyone here is looking is told anew when the thread is next selected, and a computer's
-       * limits and its threads' pull requests are asked anew on the next refresh, so a line that
+       * limits and its threads' pull requests are asked anew on the next refresh, and an image sent ahead goes with its message instead, so a line that
        * dropped any of them is no error, and neither is housekeeping retried once the line is back.
        */
-      if (effect.silent || effect.inputs.every((input) => input.type === "view.set-focused" || input.type === "usage.read" || input.type === "pull-request.read-member")) return;
+      if (effect.silent || effect.inputs.every((input) => input.type === "view.set-focused" || input.type === "usage.read" || input.type === "attachments.prepare" || input.type === "pull-request.read-member")) return;
       if (effect.proposal) {
         await dispatch({ type: "proposal.settled", ...effect.proposal, message: errorMessage(error) });
         return;
@@ -95,7 +95,12 @@ export const computerEffects = {
         await dispatch({ type: "computers.refused", message: errorMessage(error) });
         return;
       }
-      const composer = effect.draft?.attachments?.key;
+      const { draft } = effect;
+      if (draft?.message) {
+        await dispatch({ type: "computers.returned", draft: { ...draft, message: draft.message }, message: errorMessage(error) });
+        return;
+      }
+      const composer = draft?.attachments?.key;
       /** A project is removed from Settings, so that computer's refusal is shown on the Projects page. */
       const page = effect.inputs.some((input) => input.type === "project.remove") ? { page: "projects" as const } : {};
       await dispatch(composer === undefined

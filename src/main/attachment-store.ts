@@ -43,17 +43,19 @@ export function savedAttachmentPath(file: string) {
   return path.resolve(file) === saved ? saved : null;
 }
 
-/** Puts base64 PNG or JPEG bytes in the attachments directory under a name of this app's own making, which says which they are. */
-export async function writeAttachment(data: string, context?: ScreenshotContext | null) {
+/** Puts base64 PNG or JPEG bytes in the attachments directory under a name of this app's own making, which says which they are, or the one the computer that sent them gave. */
+export async function writeAttachment(data: string, context?: ScreenshotContext | null, name?: string) {
   if (data.length === 0 || data.length > MAX_ATTACHMENT_ENCODED_BYTES) throw new Error("Attachment is empty or too large.");
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error("Attachment payload is not base64.");
   const bytes = Buffer.from(data, "base64");
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("Attachment is empty or too large.");
+  if (name !== undefined && !isSavedAttachmentName(name)) throw new Error("Invalid attachment name.");
   const directory = attachmentsDirectory();
   await mkdir(directory, { recursive: true });
   const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
-  const file = path.join(directory, `${randomUUID()}.${jpeg ? "jpg" : "png"}`);
-  await writeFile(file, bytes);
+  const file = path.join(directory, name ?? `${randomUUID()}.${jpeg ? "jpg" : "png"}`);
+  /** A given name is that image's alone, so one already kept under it is never written over. */
+  await writeFile(file, bytes, { flag: name === undefined ? "w" : "wx" }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "EEXIST") throw error; });
   // Context is optional: a sidecar storage failure must not discard a successful screenshot.
   if (context) await writeFile(`${file}.context.json`, JSON.stringify(context)).catch(() => undefined);
   return file;

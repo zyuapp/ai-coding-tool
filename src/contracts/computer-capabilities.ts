@@ -48,6 +48,11 @@ export function landsInOrder(capabilities: ComputerCapabilities): boolean {
   return capabilities !== undefined && supports(capabilities, [PROMPT_FOCUS]);
 }
 
+/** Whether a host takes images ahead of their message, and the message under an id it was given. Never tried on one that has not said so. */
+export function takesImagesAhead(capabilities: ComputerCapabilities): boolean {
+  return capabilities !== undefined && supports(capabilities, ["query:attachment-part", "command:attachments.send:messageId"]);
+}
+
 /** Shared by routing, controls and the socket. A new option cannot silently disappear on an old host. */
 export function supportsComputerCommand(capabilities: ComputerCapabilities, command: AppCommand): boolean {
   return supports(capabilities, requirements(`command:${command.type}`, command, "type"));

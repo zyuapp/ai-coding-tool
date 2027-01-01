@@ -153,13 +153,16 @@ export type TaskCommand =
    * keeps as the thread reads it; a lead naming a suggestion of its already started here names that
    * thread back instead. `computerId` starts it on that paired computer, with no project unless one there is named.
    */
-  | { type: "task.send"; taskId?: string; project?: string; computerId?: string; text?: string; attachments?: RunAttachment[]; annotations?: Annotation[]; files?: AttachedFile[]; steer?: boolean; worktree?: boolean; worktreeId?: string; branch?: StartBranch; model?: AgentModel; engine?: AgentEngine; effort?: AgentEffort; role?: ThreadRole; coordinatorId?: string; brief?: ThreadBrief; title?: string; from?: string; sender?: RemoteSender; lead?: RemoteLead; memory?: string; policy?: ExecutionPolicy; fastMode?: boolean }
+  /** `messageId` is the id a computer already showing the message gave it, which it keeps here. */
+  | { type: "task.send"; taskId?: string; messageId?: string; project?: string; computerId?: string; text?: string; attachments?: RunAttachment[]; annotations?: Annotation[]; files?: AttachedFile[]; steer?: boolean; worktree?: boolean; worktreeId?: string; branch?: StartBranch; model?: AgentModel; engine?: AgentEngine; effort?: AgentEffort; role?: ThreadRole; coordinatorId?: string; brief?: ThreadBrief; title?: string; from?: string; sender?: RemoteSender; lead?: RemoteLead; memory?: string; policy?: ExecutionPolicy; fastMode?: boolean }
   /**
    * Sends the composer's message with the images in its strip, which are written out to disk first:
    * the run is started only once they are all there, and a failure to write one stops the send.
    */
   /** `text` is the words a phone sends with its images; the desktop sends its composer's own. `start` is the new thread a phone's go to. */
-  | { type: "attachments.send"; taskId?: string; steer?: boolean; attachments: OutgoingAttachment[]; files?: OutgoingFile[]; annotations?: Annotation[]; text?: string; start?: ThreadStart }
+  | { type: "attachments.send"; taskId?: string; messageId?: string; steer?: boolean; attachments: OutgoingAttachment[]; files?: OutgoingFile[]; annotations?: Annotation[]; text?: string; start?: ThreadStart }
+  /** Images now in a composer, which start on their way to the computer its thread is on before they are sent. */
+  | { type: "attachments.prepare"; taskId?: string; attachments: OutgoingAttachment[] }
   /** What the composer's image strip has to say for itself, such as an image it could not read. */
   | { type: "attachments.notice"; taskId?: string; message: string | null }
   /** Moves to the thread `delta` away in the sidebar, which is where the keyboard walks the list. */
@@ -345,7 +348,7 @@ const PHONE_FILE = /^[A-Za-z0-9+/]*={0,2}$/;
  * the phone holds, so never a path on this computer, a screenshot's context, or marks drawn over it,
  * and passages it quotes.
  */
-const sendsAttachments: phone.PhoneRule = (command) => phone.named(command) && command.start === undefined
+const sendsAttachments: phone.PhoneRule = (command) => phone.named(command) && command.start === undefined && command.messageId === undefined
   && (command.steer === undefined || typeof command.steer === "boolean")
   && (command.text === undefined || phone.isString(command.text, phone.MAX_PROMPT_LENGTH))
   && carries(command.attachments, MAX_PHONE_IMAGES, (attachment) => phone.isString(attachment.id)
@@ -407,8 +410,9 @@ export const taskCommands = {
   "task.move-project": { fields: { taskId: optionalText, project: text, afterRun: optional(literals(true)), sender: optional(remoteSender), then: optional(promptText) }, at: "thread", agent: movesToProject },
   "task.set-branch": { fields: { branch: nullableText, create: optionalBoolean }, at: "thread" },
   "task.checkout-branch": { fields: { taskId: optionalText, branch: text, create: optionalBoolean }, at: "thread", phone: checksOutBranch },
-  "task.send": { fields: { taskId: optionalText, project: optionalText, computerId: optional(deviceId), text: optionalText, attachments: optional(array(runAttachment)), annotations: optional(array(annotation)), files: optional(array(attachedFile)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, branch: optional(startBranch), model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), policy: optional(isExecutionPolicy), fastMode: optionalBoolean }, at: "own", agent: agentSend, phone: sends },
-  "attachments.send": { fields: { taskId: optionalText, steer: optionalBoolean, attachments: array(outgoingAttachment), files: optional(array(outgoingFile)), annotations: optional(array(annotation)), text: optionalText, start: optional(threadStart) }, at: "own", phone: sendsAttachments },
+  "task.send": { fields: { taskId: optionalText, messageId: optional(deviceId), project: optionalText, computerId: optional(deviceId), text: optionalText, attachments: optional(array(runAttachment)), annotations: optional(array(annotation)), files: optional(array(attachedFile)), steer: optionalBoolean, worktree: optionalBoolean, worktreeId: optionalText, branch: optional(startBranch), model: optional(isModelId), engine: optional(isAgentEngine), effort: optional(isAgentEffort), role: optional(isThreadRole), coordinatorId: optionalText, brief: optional(isThreadBrief), title: optional(startTitle), from: optionalText, sender: optional(remoteSender), lead: optional(remoteLead), memory: optional(memoryText), policy: optional(isExecutionPolicy), fastMode: optionalBoolean }, at: "own", agent: agentSend, phone: sends },
+  "attachments.send": { fields: { taskId: optionalText, messageId: optional(deviceId), steer: optionalBoolean, attachments: array(outgoingAttachment), files: optional(array(outgoingFile)), annotations: optional(array(annotation)), text: optionalText, start: optional(threadStart) }, at: "own", phone: sendsAttachments },
+  "attachments.prepare": { fields: { taskId: optionalText, attachments: array(outgoingAttachment) }, at: "own" },
   "attachments.notice": { fields: { taskId: optionalText, message: nullableText }, at: "local" },
   "task.steer-queued": { fields: { taskId: optionalText, messageId: text }, at: "thread", phone: namesQueued },
   "task.drop-queued": { fields: { taskId: optionalText, messageId: text, ifWaiting: optional(literals(true)) }, at: "thread", phone: namesQueued },

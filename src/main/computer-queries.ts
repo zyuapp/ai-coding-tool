@@ -10,6 +10,7 @@ import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_ENCODED_BYTES } from "../domain/co
 import { errorMessage } from "../contracts/errors.js";
 import { fromHome } from "./home-path.js";
 import { readSavedAttachment } from "./attachment-store.js";
+import { takeAttachmentPart } from "./attachment-uploads.js";
 import { messageImageBytes, preserveMessageImage, readMessageImage } from "./message-image-store.js";
 import { readTerminalOutput, readTerminalPage } from "./terminal-host.js";
 import type { WorkspaceService } from "./workspace/workspace-service.mjs" with { "resolution-mode": "import" };
@@ -37,6 +38,7 @@ type Answers = {
   "terminal-page": TerminalPage | null;
   directories: string[];
   attachment: Buffer<ArrayBuffer>;
+  "attachment-part": string | null;
   "message-image": { bytes: Buffer<ArrayBuffer>; contentType: string };
   "diff-patch": DiffPatchResult;
   branches: BranchesResult;
@@ -117,6 +119,10 @@ const reads: { [K in Kind]: Read<K> } = {
       const bytes = Buffer.from(value, "base64");
       return bytes.length > 0 && bytes.length <= MAX_ATTACHMENT_BYTES ? bytes : refuse("attachment");
     },
+  },
+  "attachment-part": {
+    here: takeAttachmentPart,
+    received: (value) => value === null || isStrings([value]) ? value as string | null : refuse("attachment"),
   },
   "message-image": {
     here: (query) => readMessageImage(query.path, query.root, query.message, query.thumbnail),

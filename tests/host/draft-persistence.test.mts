@@ -3,6 +3,7 @@ import { test } from "vitest";
 import type { KeyValueStorage } from "../../src/application/task-store.ts";
 import type { WorkspaceState } from "../../src/application/workspace-state.ts";
 import { createDraftPersistence } from "../../src/host/draft-persistence.ts";
+import { createSentMessage } from "../../src/domain/conversation.ts";
 import { DRAFT_PROMPTS_KEY } from "../../src/application/view-preferences.ts";
 import { PROJECT, task, workspace } from "../application/workspace-reducer-fixtures.mts";
 
@@ -51,4 +52,12 @@ test("new-thread drafts saved per project come back as the one new-thread draft"
   assert.deepEqual(legacy.state().prompts, { "draft:": "for a folder here" });
   const empty = await restored(workspace({ projects: [PROJECT] }), { "draft:": "", [`draft:${PROJECT.id}`]: "for a folder here" });
   assert.deepEqual(empty.state().prompts, { "draft:": "for a folder here" });
+});
+
+test("a message on its way to another computer is kept as a draft until it is there", async () => {
+  const remote = workspace({ threads: [task("remote-thread")] });
+  const outgoing = [{ key: "remote-thread", prompt: "on its way", pastes: [], annotations: [], message: createSentMessage({ text: "on its way" }) }];
+  const sending = await restored({ ...workspace(), computers: { ...workspace().computers, paired: [{ ...linux, state: remote }], outgoing } }, { "remote-thread": "typed since" });
+  sending.drafts.flush();
+  assert.deepEqual(sending.saved(), { "remote-thread": "on its way\n\ntyped since" });
 });

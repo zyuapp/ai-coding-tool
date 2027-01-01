@@ -41,6 +41,17 @@ export function draftsForgottenIn(edit: ComposerEdit, removed: Set<string>): Com
 /** What a paired computer has taken is let go of here; what was typed after it went stays. */
 export function sentElsewhereIn(edit: ComposerEdit, draft: SentDraft): ComposerEdit {
   const { key } = draft;
+  /** Shown in its thread since it was sent, so its words have left and only its images are still held. */
+  const words = draft.message ? edit : wordsSentIn(edit, draft);
+  if (!draft.attachments) return words;
+  const { key: composer, ids } = draft.attachments;
+  const images = withImages(words.view, key, imagesFor(words.view, key).filter((image) => !ids.includes(image.id)));
+  return withAttachmentSendIn(new ComposerChange(images), composer, { busy: false, error: null, sent: ids });
+}
+
+/** A draft's words leave its composer, for the thread that now shows them. */
+export function wordsSentIn(edit: ComposerEdit, draft: SentDraft): ComposerEdit {
+  const { key } = draft;
   const state = edit.view;
   const typed = state.prompts[key] ?? "";
   const kept = textAfterSend(typed, draft.prompt);
@@ -48,13 +59,7 @@ export function sentElsewhereIn(edit: ComposerEdit, draft: SentDraft): ComposerE
   const prompts = kept ? { ...rest, [key]: kept } : rest;
   const annotations = annotationsFor(state, key).filter((annotation) => !draft.annotations.some((sent) => sent.id === annotation.id && sent.note === annotation.note));
   const pastes = pastesFor(state, key).filter((paste) => !draft.pastes.some((sent) => sent.id === paste.id));
-  let next = withPastes(withAnnotations({ ...state, prompts }, key, annotations), key, pastes);
-  if (draft.attachments) {
-    const { key: composer, ids } = draft.attachments;
-    next = withImages(next, key, imagesFor(next, key).filter((image) => !ids.includes(image.id)));
-    next = { ...next, attachmentSends: { ...next.attachmentSends, [composer]: { busy: false, error: null, sent: ids } } };
-  }
-  return new ComposerChange(next);
+  return new ComposerChange(withPastes(withAnnotations({ ...state, prompts }, key, annotations), key, pastes));
 }
 
 export function withPromptIn(edit: ComposerEdit, key: string, prompt: string): ComposerEdit {
