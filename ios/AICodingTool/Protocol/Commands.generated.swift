@@ -145,7 +145,7 @@ extension PhoneCommand {
     static func decisionAnswer(taskId: String, decisionId: String, answer: String) -> PhoneCommand { PhoneCommand(.decisionAnswer, ["taskId": JSONValue.string(taskId), "decisionId": JSONValue.string(decisionId), "answer": JSONValue.string(answer)]) }
     static func dictationCancelDownload() -> PhoneCommand { PhoneCommand(.dictationCancelDownload) }
     static func dictationDownload() -> PhoneCommand { PhoneCommand(.dictationDownload) }
-    static func engineRead(refresh: Bool? = nil) -> PhoneCommand { PhoneCommand(.engineRead, ["refresh": refresh.map { JSONValue.bool($0) }]) }
+    static func engineRead(refresh: Bool? = nil, picker: Bool? = nil) -> PhoneCommand { PhoneCommand(.engineRead, ["refresh": refresh.map { JSONValue.bool($0) }, "picker": picker.map { JSONValue.bool($0) }]) }
     static func engineReloadSettings() -> PhoneCommand { PhoneCommand(.engineReloadSettings) }
     static func engineUpdate(engine: String) -> PhoneCommand { PhoneCommand(.engineUpdate, ["engine": JSONValue.string(engine)]) }
     static func limitCancel(taskId: String) -> PhoneCommand { PhoneCommand(.limitCancel, ["taskId": JSONValue.string(taskId)]) }

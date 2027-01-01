@@ -374,13 +374,13 @@ test("archiving the coordinator lets its remote members stand on their own, and 
   const forwards = archived.effects.filter((effect) => effect.type === "computer.forward");
   assert.deepEqual(forwards, [{ type: "computer.forward", id: "studio", inputs: [released], silent: true }], "only a line that is up carries it");
   const back = reduce(archived.state, { type: "computers.changed", name: "This Mac", links: [link("studio", { capabilities: COMPUTER_CAPABILITIES }), link("linux", { capabilities: COMPUTER_CAPABILITIES })] });
-  assert.deepEqual(back.effects.filter((effect) => effect.type === "computer.forward" && effect.silent), [{ type: "computer.forward", id: "linux", inputs: [{ ...released, taskId: "away" }], silent: true }]);
+  assert.deepEqual(back.effects.filter((effect) => effect.type === "computer.forward" && effect.inputs[0]?.type !== "engine.read" && effect.silent), [{ type: "computer.forward", id: "linux", inputs: [{ ...released, taskId: "away" }], silent: true }]);
 });
 
 test("a computer that restarted is told once its state comes in after its line", () => {
   const restarted = withComputers(workspace({ threads: [task("lead", { role: "coordinator", title: "Lead", archivedAt: 5 })] }), [paired("studio", null, { status: "offline", capabilities: COMPUTER_CAPABILITIES })]);
   const connected = reduce(restarted, { type: "computers.changed", name: "This Mac", links: [link("studio", { capabilities: COMPUTER_CAPABILITIES })] });
-  assert.deepEqual(connected.effects.filter((effect) => effect.type === "computer.forward"), [], "nothing is known there yet");
+  assert.deepEqual(connected.effects.filter((effect) => effect.type === "computer.forward" && effect.inputs[0]?.type !== "engine.read"), [], "nothing is known there yet");
   const said = mirrored(connected.state, workspace({ threads: [far(), task("other")] }));
   assert.deepEqual(said.effects.filter((effect) => effect.type === "computer.forward"), [{ type: "computer.forward", id: "studio", inputs: [{ type: "task.set-lead-away", taskId: "far", away: true }], silent: true }]);
   const letGo = mirrored(said.state, workspace({ threads: [far({ remoteLead: { ...FAR, away: true } }), task("other")] }));
@@ -433,7 +433,7 @@ test("a coordinator cleared from the archive while a computer holding its thread
   for (const before of [cleared.state, restarted]) {
     const back = reduce(before, { type: "computers.changed", name: "This Mac", links: [link("studio", { capabilities: COMPUTER_CAPABILITIES })] });
     const said = mirrored(back.state, workspace({ threads: [far()] }));
-    const forwards = [...back.effects, ...said.effects].filter((effect) => effect.type === "computer.forward");
+    const forwards = [...back.effects, ...said.effects].filter((effect) => effect.type === "computer.forward" && effect.inputs[0]?.type !== "engine.read");
     assert.ok(forwards.length > 0);
     assert.deepEqual(new Set(forwards.map((effect) => JSON.stringify(effect))), new Set([JSON.stringify({ type: "computer.forward", id: "studio", inputs: [{ type: "task.set-coordinator", taskId: "far", coordinatorId: null }], silent: true })]));
   }
@@ -466,7 +466,7 @@ test("a coordinator whose role was taken off while a computer holding its thread
 
   const back = reduce(cleared.state, { type: "computers.changed", name: "This Mac", links: [link("studio", { capabilities: COMPUTER_CAPABILITIES })] });
   const said = mirrored(back.state, workspace({ threads: [far()] }));
-  const forwards = [...back.effects, ...said.effects].filter((effect) => effect.type === "computer.forward");
+  const forwards = [...back.effects, ...said.effects].filter((effect) => effect.type === "computer.forward" && effect.inputs[0]?.type !== "engine.read");
   assert.ok(forwards.length > 0);
   assert.deepEqual(new Set(forwards.map((effect) => JSON.stringify(effect))), new Set([JSON.stringify({ type: "computer.forward", id: "studio", inputs: [{ type: "task.set-coordinator", taskId: "far", coordinatorId: null }], silent: true })]));
 });

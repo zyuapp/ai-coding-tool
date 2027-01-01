@@ -271,7 +271,7 @@ export function engineIsBlocked(engine: AgentEngine, readiness: EngineReadiness)
 
 /** True when any engine has something wrong with it, whether it stops a run or only loses models. */
 export function engineNeedsAttention(status: EngineStatus | null): boolean {
-  return AGENT_ENGINES.some((engine) => status?.[engine] && engineNotice(engine, status[engine]) !== null);
+  return AGENT_ENGINES.some((engine) => status?.[engine] && (status[engine].access === "signed-out" || engineNotice(engine, status[engine]) !== null));
 }
 
 const EFFORT_IDS = new Set<string>(AGENT_EFFORTS);

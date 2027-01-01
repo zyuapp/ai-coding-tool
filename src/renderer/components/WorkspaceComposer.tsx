@@ -140,7 +140,7 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
       onModelChange={workspace.actions.setModel}
       onEffortChange={workspace.actions.setEffort}
       onEngineRead={workspace.actions.readEngineStatus}
-      onSignIn={workspace.actions.signInEngine}
+      onSignIn={workspace.actions.signInPickerEngine}
       onOpenEngineSettings={() => void workspace.actions.openSettingsSection(workspace.engineSettingsPage.section, workspace.engineSettingsPage.settingId)}
       outbox={{
         state: attachmentSendFor(workspace.attachmentSends),

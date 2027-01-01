@@ -161,7 +161,7 @@ function leadPanel(workspace: Workspace): DockPanel[] {
           onModelFavorite: (engine, model, favorite) => void workspace.dispatch({ type: "view.set-model-favorite", engine, model, favorite }),
           onSetThreadModel: (engine, model, effort) => void workspace.actions.setThreadModel(lead.id, engine, model, effort),
           onEngineRead: workspace.actions.readEngineStatus,
-          onSignIn: workspace.actions.signInEngine,
+          onSignIn: workspace.actions.signInPickerEngine,
           onOpenEngineSettings: () => void workspace.actions.openSettingsSection(workspace.engineSettingsPage.section, workspace.engineSettingsPage.settingId),
         }}
         memory={{ ...notes, purpose, onSetPurpose: (next) => void workspace.actions.setPurpose(lead.id, next) }}

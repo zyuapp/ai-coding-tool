@@ -8,19 +8,19 @@ import { always, type PhoneRule } from "./phone-commands.js";
  */
 export type EngineCommand =
   /** `refresh` throws away what the app was told before, for a user who just installed or upgraded one. */
-  | { type: "engine.read"; refresh?: boolean }
-  | { type: "engine.sign-in"; engine: AgentEngine }
+  | { type: "engine.read"; refresh?: boolean; picker?: boolean }
+  | { type: "engine.sign-in"; engine: AgentEngine; picker?: boolean }
   /** `computerId` names a paired computer whose engine is upgraded there. */
   | { type: "engine.update"; engine: AgentEngine; computerId?: string }
   | { type: "engine.reload-settings" };
 
 const updatesEngineHere: PhoneRule = (command) => isAgentEngine(command.engine) && command.computerId === undefined;
 
-const rereadsEngines: PhoneRule = (command) => command.refresh === true;
+const rereadsEngines: PhoneRule = (command) => command.refresh === true && command.picker === undefined;
 
 export const engineCommands = {
-  "engine.read": { fields: { refresh: optionalBoolean }, at: "local", phone: rereadsEngines },
-  "engine.sign-in": { fields: { engine: isAgentEngine }, at: "local" },
+  "engine.read": { fields: { refresh: optionalBoolean, picker: optionalBoolean }, at: "own", phone: rereadsEngines },
+  "engine.sign-in": { fields: { engine: isAgentEngine, picker: optionalBoolean }, at: "own" },
   "engine.update": { fields: { engine: isAgentEngine, computerId: optionalText }, at: "own", phone: updatesEngineHere },
   "engine.reload-settings": { fields: {}, at: "local", phone: always },
 } satisfies Declarations<EngineCommand>;

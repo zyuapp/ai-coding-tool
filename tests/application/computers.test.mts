@@ -302,10 +302,10 @@ test("whether the window is looking is kept here and told to the computer on scr
   assert.equal(home.threads[0]?.outcomeUnread, undefined);
 });
 
-test("a line that comes back is told nothing until one of its threads is selected again", () => {
+test("a line that comes back refreshes engines without taking focus", () => {
   const state = withComputers(workspace({ focused: false }), [paired("linux", remoteState, { status: "offline" })]);
   const back = reduce(state, { type: "computers.changed", name: "This Mac", links: [link("linux")] });
-  assert.equal(back.effects.length, 0);
+  assert.deepEqual(back.effects, [{ type: "computer.forward", id: "linux", inputs: [{ type: "engine.read", refresh: true }], silent: true }]);
   assert.equal(back.state.computers.active, null);
   const chosen = reduce(back.state, { type: "task.select", taskId: "remote-thread" });
   assert.equal(chosen.state.computers.active, "linux");
@@ -663,7 +663,8 @@ test("remote terminals stay with their host across selection changes and reconne
   assert.equal(reduce(dropped, command).result?.ok, false);
   assert.equal(reduce(dropped, { type: "terminal.open" }).result?.ok, false);
   const back = reduce(dropped, { type: "computers.changed", name: "This Mac", links: [link("linux")] });
-  assert.deepEqual(back.effects, [{ type: "computer.forward", id: "linux", inputs: [{ type: "view.set-focused", focused: back.state.focused }] }], "reconnection says only whether anyone is looking, and never replays keyboard input");
+  assert.deepEqual(back.effects.flatMap((effect) => effect.type === "computer.forward" ? effect.inputs : []),
+    [{ type: "view.set-focused", focused: back.state.focused }, { type: "engine.read", refresh: true }], "never replay keyboard input");
   assert.equal(deriveView(back.state).terminals[0].id, terminal.id);
   const search = reduce(back.state, { type: "view.find-open" });
   assert.deepEqual(search.state.find?.target, { kind: "terminal", terminalId: terminal.id });

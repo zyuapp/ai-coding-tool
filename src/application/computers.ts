@@ -20,7 +20,7 @@ import { doingWork, threadActivity, threadLists, type ThreadActivity } from "./t
 import { stoppableCoordinators } from "./coordination.js";
 import type { WorkspaceInput } from "./workspace-reducer.js";
 import { drainingQueued, editableQueued, QUEUED_SENT } from "./state/runs.js";
-import { isAgentEngine, unopenableEngine, type EngineId } from "../domain/agent-engine.js";
+import { engineNeedsAttention, isAgentEngine, unopenableEngine, type EngineId } from "../domain/agent-engine.js";
 import { MAX_DISCARDED_LEADS, selectedComputer, type ComputersSliceState, type ComputersState, type PairedComputer } from "./state/computers.js";
 
 /** The paired computers as one input leaves them. Only the functions here make one. */
@@ -350,6 +350,14 @@ const OWN: { [Type in Exclude<PlacedCommand<"own">["type"], "project.add">]: Rou
   },
   "app.update": namedComputer,
   "app.cancel-update": namedComputer,
+  /** Settings and startup stay here. The picker reads the same host that supplied its models.
+   * Send an explicit refresh for blocked engines so older hosts also notice an external login. */
+  "engine.read": (_state, input, active) => input.picker ? toward(active, (holder) => {
+    const refresh = input.refresh || engineNeedsAttention(holder.state?.engineStatus ?? null);
+    return forwarded(holder, [refresh ? { type: "engine.read", refresh: true } : { type: "engine.read" }]);
+  }) : LOCAL,
+  "engine.sign-in": (_state, input, active) => input.picker ? toward(active, (holder) =>
+    forwarded(holder, [{ type: "engine.sign-in", engine: input.engine }])) : LOCAL,
   "engine.update": namedComputer,
   /** The confirmation is drawn from the holder's list, which it is asked for when it has none with this checkout. */
   "worktree.confirm-delete": (state, input) => {

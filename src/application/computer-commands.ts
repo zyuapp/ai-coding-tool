@@ -1,3 +1,4 @@
+import { supportsComputerCommand } from "../contracts/computer-capabilities.js";
 import type { ComputerCommand } from "../contracts/commands.js";
 import type { ThreadNotice } from "../contracts/ipc.js";
 import { MAX_COMPUTER_NAME, type ComputerLink, type DiscoveredComputer } from "../domain/computers.js";
@@ -147,7 +148,14 @@ export function reduceComputers(state: WorkspaceState, input: ComputerInput): Co
       const pairing = computers.pairing && paired.some((computer) => computer.host === computers.pairing?.host) ? null : computers.pairing;
       const { active, dropped } = onScreen(computers, paired);
       const picked = settledFilter(computers.picked, paired);
-      return withComputers(state, { name: input.name, paired, pairing, active, dropped, picked }, lookingAgain(state, paired, active));
+      const effects = lookingAgain(state, paired, active);
+      const refresh = { type: "engine.read", refresh: true } as const;
+      for (const computer of paired) {
+        if (computer.status !== "connected" || !supportsComputerCommand(computer.capabilities, refresh)) continue;
+        const before = computers.paired.find((item) => item.id === computer.id);
+        if (before?.status !== "connected") effects.push({ type: "computer.forward", id: computer.id, inputs: [refresh], silent: true });
+      }
+      return withComputers(state, { name: input.name, paired, pairing, active, dropped, picked }, effects);
     }
     case "computer.state": {
       const computer = computers.paired.find((item) => item.id === input.id);

@@ -69,7 +69,7 @@ export class EngineAccessHost {
     this.signingIn ??= signIn(openUrl)
       .then(async (access) => {
         /** Only the access changed; the version and the models found earlier still hold. */
-        const current = await this.read();
+        const current = await (this.reading ?? this.status ?? this.read());
         const status: EngineStatus = { ...current, [engine]: { ...current[engine], access } };
         this.status = status;
         return status;

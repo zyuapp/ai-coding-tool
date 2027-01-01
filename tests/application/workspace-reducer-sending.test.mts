@@ -439,7 +439,7 @@ test("engine access is asked of main once while every engine is fine, and again 
 
   const answered = reduce(asked.state, { type: "engine.status", status: { codex: { access: "signed-out" } } }).state;
   assert.equal(answered.engineChecking, false);
-  assert.deepEqual(reduce(answered, { type: "engine.read" }).effects, [], "an engine that only wants signing in to is not asked about again");
+  assert.deepEqual(reduce(answered, { type: "engine.read" }).effects, [{ type: "engine.read", refresh: true }], "an external login may have completed");
   assert.deepEqual(deriveView(answered).engineAccess, { ...EVERY_ENGINE_READY, codex: { access: "signed-out" } });
 
   const behind = reduce(asked.state, { type: "engine.status", status: { codex: { access: "missing", fix: "brew install --cask codex" } } }).state;
