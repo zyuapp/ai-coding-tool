@@ -37,11 +37,11 @@ function modeRules(policy: ExecutionPolicy): PermissionRule[] {
   }
 }
 
-type PolicySources = { policy: ExecutionPolicy; channel: RunChannel; coordinationRole?: CoordinationRole };
+type PolicySources = { policy: ExecutionPolicy; channel: RunChannel; coordinationRole?: CoordinationRole; subagent?: true };
 
 /**
  * The rules a session runs under: the mode's, then the app's tools each granted as Claude grants them.
- * A coordinator delegates only to threads the user can see, so never to OpenCode's own agents.
+ * A coordinator delegates only to threads the user can see, and a subagent hands nothing on, so neither to OpenCode's own agents.
  */
 export function permissionRules(input: PolicySources, sets: readonly ServedToolSet[], computerUse: boolean): PermissionRule[] {
   const rules = modeRules(input.policy);
@@ -52,7 +52,7 @@ export function permissionRules(input: PolicySources, sets: readonly ServedToolS
     }
   }
   if (computerUse) rules.push(rule(`${COMPUTER_USE_SERVER_NAME}_*`, grantsTool("computer-use", input) ? "allow" : "ask"));
-  if (leadsThreads(input.coordinationRole)) rules.push(rule("subagent", "deny"));
+  if (leadsThreads(input.coordinationRole) || input.subagent) rules.push(rule("subagent", "deny"));
   return rules;
 }
 

@@ -2,7 +2,9 @@ import { SessionResourceMonitor, type ResourceMonitorOptions } from "./session-r
 import { isSessionResourceMessage } from "../contracts/session-resources.js";
 import type { ResourceStop } from "../domain/session-resources.js";
 import { randomUUID } from "node:crypto";
-import { isAgentSettingsReloadEvent, isAutomationRequest, isBackgroundEvent, isGoalEvent, isRunCommand, isRunEvent, isSubagentEvent, isWorkflowEvent, unreadableRequest, type AgentEvent, type AutomationFire, type AutomationRequest, type AutomationResponse, type BackgroundEvent, type RunCommand, type RunEvent, type StartRunCommand, type SubagentEvent, type ThreadRoleCommand } from "../contracts/ipc.js";
+import { isAgentSettingsReloadEvent, isAutomationRequest, isBackgroundEvent, isGoalEvent, isRunCommand, isRunEvent, isSubagentEvent, isWorkflowEvent, unreadableRequest, type AgentEvent, type AutomationFire, type AutomationRequest, type AutomationResponse, type BackgroundEvent, type RunCommand, type RunEvent, type StartRunCommand, type StartSubagentCommand, type SubagentEvent, type ThreadRoleCommand } from "../contracts/ipc.js";
+import { errorMessage } from "../contracts/errors.js";
+import { policyFor } from "../domain/agent-engine.js";
 import { isThreadRequest } from "../contracts/thread-requests.js";
 import type { ThreadRequest, ThreadResponse } from "../contracts/threads.js";
 import { CLONE_ANSWER_MS } from "../contracts/project-port.js";
@@ -50,6 +52,7 @@ type AutomationDispatchState = {
   settle?: (status: AutomationRunStatus) => void;
 };
 
+const MEMORY_STOPPED = "Stopped due to high memory usage.";
 const AUTOMATION_ACK_TIMEOUT = 30_000;
 /** Shorter than the agent's own wait, so a lost answer still comes back as a tool error. */
 const THREAD_REQUEST_TIMEOUT = 8_000;
@@ -82,6 +85,8 @@ class AgentRunHost {
   /** Session-scoped Codex children, and the subset whose turns an agent-process death would cut short. */
   private readonly sessionSubagents = new Map<string, Set<string>>();
   private readonly liveSubagents = new Map<string, Set<string>>();
+  /** The subagents the app runs itself, and the thread each works for. Kept once it ends, so a late word of it is dropped. */
+  private readonly hostedSubagents = new Map<string, { taskId: string; stage: "starting" | "running" | "ended" }>();
   private readonly automationDispatches = new Map<string, AutomationDispatchState>();
   private readonly threadRequests = new Map<string, { taskId: string; timer: ReturnType<typeof setTimeout> }>();
   private settingsReloadPending = false;
@@ -118,10 +123,20 @@ class AgentRunHost {
   }
 
   private stopForMemory(taskId: string, sessionId: string, stop: ResourceStop) {
+    /** A subagent the app runs holds a session of its own, so it alone goes and its thread works on. */
+    if (this.hostedSubagents.has(taskId)) {
+      this.endSubagent(taskId, "failed", MEMORY_STOPPED);
+      this.agent?.post({ type: "terminate-session", taskId, sessionId });
+      return;
+    }
     this.resourceStops.set(taskId, `${sessionId}:${stop.at}`);
     this.send({ type: "resource.stopped", taskId, stop });
-    for (const event of this.ledger.failuresFor("Stopped due to high memory usage.")) {
+    for (const event of this.ledger.failuresFor(MEMORY_STOPPED)) {
       if (event.taskId === taskId && event.type === "run.status") this.publishRun({ ...event, status: "cancelled" });
+    }
+    for (const [id, subagent] of this.hostedSubagents) if (subagent.taskId === taskId && subagent.stage !== "ended") {
+      this.endSubagent(id, "stopped", MEMORY_STOPPED);
+      this.agent?.post({ type: "stop-process", taskId, processId: id });
     }
     this.ledger.cancelStarts(taskId);
     for (const [id, pending] of this.threadRequests) if (pending.taskId === taskId) {
@@ -151,6 +166,9 @@ class AgentRunHost {
 
   /** Kept outside the run gate because a Codex child thread may work between parent turns. */
   private publishSubagent(event: SubagentEvent) {
+    const hosted = this.hostedSubagents.get(event.id);
+    if (hosted?.stage === "ended") return;
+    if (hosted && event.type === "subagent.finished") hosted.stage = "ended";
     if (event.type === "subagent.started" && event.sessionScoped) {
       idsFor(this.sessionSubagents, event.taskId).add(event.id);
       idsFor(this.liveSubagents, event.taskId).add(event.id);
@@ -161,6 +179,34 @@ class AgentRunHost {
       this.liveSubagents.get(event.taskId)?.delete(event.id);
     }
     this.send(event);
+  }
+
+  /** Ends a subagent the app runs, whatever its process goes on to say. */
+  private endSubagent(id: string, status: "failed" | "stopped", summary: string) {
+    const hosted = this.hostedSubagents.get(id);
+    if (hosted) this.publishSubagent({ type: "subagent.finished", taskId: hosted.taskId, id, status, summary });
+  }
+
+  /** A subagent runs under the mode of the run that asked for it, which a tick may hold lower than its thread's. */
+  private async dispatchSubagent(command: StartSubagentCommand) {
+    const { subagentId: id, taskId } = command;
+    if (this.hostedSubagents.has(id)) return;
+    const hosted = { taskId, stage: "starting" as "starting" | "running" | "ended" };
+    this.hostedSubagents.set(id, hosted);
+    idsFor(this.sessionSubagents, taskId).add(id);
+    idsFor(this.liveSubagents, taskId).add(id);
+    const ceiling = this.ledger.session(taskId)?.policy;
+    try {
+      const internal = await this.resolveStart({ ...command, ...(ceiling ? { policy: policyFor(command.engine, ceiling) } : {}) });
+      /** Stopped, or cut off with the agent process, while its checkout was being found. */
+      if (hosted.stage === "ended" || this.hostedSubagents.get(id) !== hosted) return;
+      this.connect();
+      if (!this.agent) throw new Error("Agent process is unavailable.");
+      this.agent.post(internal);
+      hosted.stage = "running";
+    } catch (error) {
+      this.endSubagent(id, "failed", errorMessage(error));
+    }
   }
 
   /** Hands the tick to the runtime, which owns the transcript, then waits for that run to settle. */
@@ -293,11 +339,12 @@ class AgentRunHost {
       for (const taskId of this.backgroundThreads) this.send({ type: "background.changed", taskId, processes: [] });
       this.backgroundThreads.clear();
       for (const [taskId, ids] of this.liveSubagents) {
-        for (const id of ids) this.send({ type: "subagent.finished", taskId, id, status: "stopped", summary: "The agent process stopped before this subagent finished." });
+        for (const id of [...ids]) this.publishSubagent({ type: "subagent.finished", taskId, id, status: "stopped", summary: "The agent process stopped before this subagent finished." });
       }
     }
     this.sessionSubagents.clear();
     this.liveSubagents.clear();
+    this.hostedSubagents.clear();
   }
 
   killAgent() {
@@ -309,13 +356,13 @@ class AgentRunHost {
     this.ledger.clearStarts();
   }
 
-  private async resolveStart(command: StartRunCommand) {
+  private async resolveStart<Start extends StartRunCommand | StartSubagentCommand>(command: Start) {
     const [resolution, computerUse, projectRoot] = await Promise.all([
-      this.host.workspaces().resolve(command.workspaceId),
+      command.workspaceId === undefined ? this.host.workspaces().getProjectless() : this.host.workspaces().resolve(command.workspaceId),
       /** Off in settings never reaches the driver, so no permission is asked for and no host is started. */
       command.computerUseTools === false ? Promise.resolve({ status: "unavailable" as const, message: "Computer use is turned off in Settings." })
         : this.host.computerUseForRun(),
-      command.projectWorkspaceId === undefined ? undefined : this.projectRoot(command.projectWorkspaceId),
+      command.type === "start" && command.projectWorkspaceId !== undefined ? this.projectRoot(command.projectWorkspaceId) : undefined,
     ]);
     if (resolution.status !== "available") throw new Error(`Workspace is unavailable (${resolution.reason}).`);
     return {
@@ -333,7 +380,7 @@ class AgentRunHost {
     return resolution?.status === "available" && resolution.workspace.kind === "project" ? resolution.workspace.root : undefined;
   }
 
-  private postCommand(command: Exclude<RunCommand, StartRunCommand>) {
+  private postCommand(command: Exclude<RunCommand, StartRunCommand | StartSubagentCommand>) {
     try {
       if (command.type === "reload-settings") this.settingsReloadPending = true;
       this.connect();
@@ -406,6 +453,9 @@ class AgentRunHost {
       void this.dispatchStart(payload);
       return;
     }
+    if (payload.type === "start-subagent") return void this.dispatchSubagent(payload);
+    /** One stopped before it reached the agent process never does. */
+    if (payload.type === "stop-process" && this.hostedSubagents.get(payload.processId)?.stage === "starting") return this.endSubagent(payload.processId, "stopped", "");
     /** A stop or a label names the thread's session, which outlives its runs, so no run has to be live. */
     if (payload.type === "label") {
       this.ledger.retitleStarts(payload.taskId, payload.title);

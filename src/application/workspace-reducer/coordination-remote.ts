@@ -9,7 +9,7 @@ import { threadActivity, type ThreadChange } from "../thread-activity.js";
 import { heardFacts, type MemberFact } from "../member-facts.js";
 import { endsQuietly } from "../run-settlement.js";
 import { catchesStart, remoteTurnStop, withStopsKept } from "../outstanding-stops.js";
-import { updateThread } from "../thread-run-state.js";
+import { isTurn, updateThread } from "../thread-run-state.js";
 import { computersOf, lastWorkingIds, leadsDiscardedIn } from "../computers.js";
 import type { PairedComputer } from "../state/computers.js";
 import type { WorkspaceState } from "../workspace-state.js";
@@ -168,9 +168,9 @@ function memberNews(state: WorkspaceState, lead: Thread, member: Thread, compute
   /**
    * A run that computer last said was going and that is gone with no word of its end, as one an older
    * build there lost to quitting, ended its turn all the same. Only a quiet scheduled run that found
-   * nothing puts its thread back as if it never ran, and compacting is no turn at all.
+   * nothing puts its thread back as if it never ran, and some runs are no turn at all.
    */
-  const lost = ran !== undefined && !ran.quiet && ran.operation !== "compact" && endedAt === undefined;
+  const lost = ran !== undefined && !ran.quiet && isTurn(ran) && endedAt === undefined;
   /** A thread waiting out a session limit carries on by itself, so its turn has not ended. */
   const ended = (endedAt !== undefined || lost) && !run && !(member.limitPause && resumesOnItsOwn(member.limitPause));
   const { stopAll, answered, spent, held } = remoteTurnStop(lead, member, computer.id, run, ended, at);

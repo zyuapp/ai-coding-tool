@@ -10,15 +10,21 @@ import type { BrowserBridge } from "../tools/browser.mjs";
 import type { CoordinationBridge } from "../tools/coordination.mjs";
 import type { SimulatorBridge } from "../tools/simulator.mjs";
 import type { TerminalBridge } from "../tools/terminal.mjs";
+import type { SubagentBridge } from "../tools/subagents.mjs";
 import type { ThreadBridge } from "../tools/threads.mjs";
 import { SteerChannel } from "./steer-channel.mjs";
 import type { UsageLimit } from "../../domain/usage-limit.js";
 import type { CoordinationRole } from "../../domain/coordination.js";
 
+/** An approval nobody answered before the run it was shown in gave way. */
+const OUTLIVED = Symbol("outlived");
+
 type PendingApproval = {
   settled: boolean;
-  resolve: (decision: ToolDecision) => void;
+  resolve: (decision: ToolDecision | typeof OUTLIVED) => void;
   intent: ToolIntent;
+  /** The subagent asking, whose question outlives the run it is shown in. */
+  subagent?: string;
   /** Only an unattended run has one: the deadline after which the question is answered for it. */
   deadline?: ReturnType<typeof setTimeout>;
 };
@@ -42,6 +48,8 @@ type ActiveRun = {
   terminal: boolean;
   /** Started by the scheduler with nobody present, until somebody steers into it. */
   unattended: boolean;
+  /** Opened only to put a subagent's question to the user, so it ends with the last answer. */
+  asksOnly?: true;
   approvals: Map<string, PendingApproval>;
   questions: Map<string, PendingQuestions>;
   /** Newest streamed tail, held back until the throttle window opens. */
@@ -49,24 +57,34 @@ type ActiveRun = {
   tailTimer?: ReturnType<typeof setTimeout>;
 };
 
-type CoordinatorOptions = {
+export type CoordinatorOptions = {
   isWritePathInside?: (root: string, candidate: string) => boolean | Promise<boolean>;
   automations?: (taskId: string, currentRunId: () => string) => AutomationBridge;
   findings?: (taskId: string) => FindingBridge;
   threads?: (taskId: string) => ThreadBridge;
+  subagents?: (taskId: string) => SubagentBridge;
   coordination?: (taskId: string) => CoordinationBridge;
   browser?: (taskId: string) => BrowserBridge;
   simulator?: (taskId: string) => SimulatorBridge;
   terminal?: (taskId: string) => TerminalBridge;
   tailIntervalMs?: number;
   unattendedApprovalMs?: number;
+  /** Set for the coordinator whose every run is a subagent's. */
+  runsSubagents?: true;
+  reaskMs?: number;
 };
+
+/** Where a thread works, for a run opened on it when no command names one. */
+export type RunPlace = Pick<ActiveRun, "taskId" | "workspaceRoot" | "projectless">;
 
 /** Tails arrive per token; this is often enough to read as typing without flooding the renderer. */
 const DEFAULT_TAIL_INTERVAL_MS = 40;
 
 /** Long enough that a person who is around still decides; short enough that the next tick is not lost. */
 const DEFAULT_UNATTENDED_APPROVAL_MS = 10 * 60_000;
+
+/** Long enough for the thread's next run to begin, so a question left by the last one joins it rather than opening a run of its own. */
+const DEFAULT_REASK_MS = 1_500;
 
 const UNATTENDED_DENIAL = "Nobody is watching this scheduled run, so this action was denied rather than left waiting. Take a route that needs no approval, or stop and report what you could not do.";
 
@@ -88,7 +106,7 @@ export class RunCoordinator {
 
   start(command: InternalStartRunCommand) {
     const previous = this.runs.get(command.taskId);
-    if (previous) this.cancelActive(previous);
+    if (previous) this.cancelActive(previous, true);
     const active: ActiveRun = {
       taskId: command.taskId,
       runId: command.runId,
@@ -109,12 +127,12 @@ export class RunCoordinator {
   }
 
   /** Only the run the message was queued against can take it; anything else leaves it for the next run. */
-  steer(taskId: string, runId: string, messageId: string, prompt: string) {
+  steer(taskId: string, runId: string, messageId: string, prompt: string, ownWork = false) {
     const active = this.runs.get(taskId);
     if (!active || active.runId !== runId || active.terminal) return false;
-    /** Somebody is here after all, so the run's questions go back to waiting for them. */
-    active.unattended = false;
-    return active.steering.push({ messageId, prompt });
+    /** Somebody is here after all, so the run's questions go back to waiting for them, unless it is only the run's own subagent coming back. */
+    if (!ownWork) active.unattended = false;
+    return active.steering.push({ messageId, prompt, ...(ownWork ? { waits: true as const } : {}) });
   }
 
   cancel(taskId: string, runId: string) {
@@ -184,6 +202,8 @@ export class RunCoordinator {
         }),
         findings: this.options.findings?.(command.taskId),
         threads: this.options.threads?.(command.taskId),
+        subagents: this.options.subagents?.(command.taskId),
+        ...(this.options.runsSubagents ? { subagent: true as const } : {}),
         ...(command.coordinationRole ? { coordinationRole: command.coordinationRole, coordination: this.options.coordination?.(command.taskId) } : {}),
         browser: command.browserTools === false ? undefined : this.options.browser?.(command.taskId),
         simulator: command.simulatorTools === false ? undefined : this.options.simulator?.(command.taskId),
@@ -255,8 +275,22 @@ export class RunCoordinator {
    * Gives a turn the agent started itself somewhere to land. It is a run like any other, so what the
    * agent says is read where the thread's other turns are, and what it asks for is approved there too.
    */
-  private beginAgentTurn(seed: ActiveRun): AgentTurn | null {
-    if (this.runs.has(seed.taskId)) return null;
+  private beginAgentTurn(seed: RunPlace): AgentTurn | null {
+    const current = this.runs.get(seed.taskId);
+    /** A run that only asks for a subagent gives way, and what it asks is put again in the turn. */
+    if (current?.asksOnly) this.finish(current, "succeeded");
+    else if (current) return null;
+    const active = this.openRun(seed);
+    return {
+      emit: (event) => this.handleProviderEvent(active, event),
+      authorize: (intent) => this.authorize(active, intent),
+      steering: active.steering,
+      end: (result) => this.finish(active, result.status, result.message, result.limit),
+    };
+  }
+
+  /** Opens a run nobody asked for, so what it says or asks lands on the thread. */
+  private openRun(seed: RunPlace, asksOnly = false): ActiveRun {
     const active: ActiveRun = {
       taskId: seed.taskId,
       runId: randomUUID(),
@@ -267,18 +301,29 @@ export class RunCoordinator {
       sequence: 0,
       terminal: false,
       unattended: false,
+      ...(asksOnly ? { asksOnly } : {}),
       approvals: new Map(),
       questions: new Map(),
     };
     this.runs.set(active.taskId, active);
-    this.publish(active, { type: "run.started", agentInitiated: true });
+    this.publish(active, { type: "run.started", agentInitiated: true, ...(asksOnly ? { asksOnly } : {}) });
     this.publish(active, { type: "run.status", status: "running" });
-    return {
-      emit: (event) => this.handleProviderEvent(active, event),
-      authorize: (intent) => this.authorize(active, intent),
-      steering: active.steering,
-      end: (result) => this.finish(active, result.status, result.message, result.limit),
-    };
+    return active;
+  }
+
+  /**
+   * Puts a subagent's action to the user on the thread it works for: in the run that thread has going,
+   * or in one opened only to ask. A question the run ends around is put again in the next, since the
+   * subagent goes on working without it; one the user stopped the run on is denied with it.
+   */
+  async authorizeSubagent(place: RunPlace, subagent: string, intent: ToolIntent, signal: AbortSignal): Promise<ToolDecision> {
+    for (;;) {
+      if (signal.aborted) return "deny";
+      const current = this.runs.get(place.taskId);
+      const decision = await this.ask(current && !current.terminal ? current : this.openRun(place, true), intent, { subagent, signal });
+      if (decision !== OUTLIVED) return decision;
+      await new Promise((resolve) => setTimeout(resolve, this.options.reaskMs ?? DEFAULT_REASK_MS));
+    }
   }
 
   private queueTail(active: ActiveRun, messageId: string, text: string) {
@@ -371,9 +416,14 @@ export class RunCoordinator {
       if (!(await this.options.isWritePathInside(active.workspaceRoot, intent.writePath))) return "deny";
       if (!this.isCurrent(active) || active.terminal || active.abortController.signal.aborted) return "deny";
     }
+    const decision = await this.ask(active, intent);
+    return decision === OUTLIVED ? "deny" : decision;
+  }
+
+  private ask(active: ActiveRun, intent: ToolIntent, from?: { subagent: string; signal: AbortSignal }): Promise<ToolDecision | typeof OUTLIVED> {
     const approvalId = randomUUID();
     return new Promise((resolve) => {
-      const pending: PendingApproval = { settled: false, resolve, intent };
+      const pending: PendingApproval = { settled: false, resolve, intent, ...(from ? { subagent: from.subagent } : {}) };
       active.approvals.set(approvalId, pending);
       /**
        * Only a run the scheduler started answers for itself, and only while it stays unattended: a
@@ -389,6 +439,10 @@ export class RunCoordinator {
       active.abortController.signal.addEventListener("abort", () => {
         this.settleApproval(active, approvalId, pending, "deny");
       }, { once: true });
+      from?.signal.addEventListener("abort", () => {
+        const shown = active.approvals.keys().next().value === approvalId;
+        if (this.settleApproval(active, approvalId, pending, "deny") && shown) this.showApprovals(active);
+      }, { once: true });
       if (active.approvals.size === 1) this.showApprovals(active);
     });
   }
@@ -401,33 +455,34 @@ export class RunCoordinator {
     if (active.terminal || !this.isCurrent(active)) return;
     const next = active.approvals.entries().next();
     if (next.done) {
+      if (active.asksOnly) return this.finish(active, "succeeded");
       this.publish(active, { type: "run.status", status: "running" });
       return;
     }
-    const [approvalId, { intent }] = next.value;
+    const [approvalId, { intent, subagent }] = next.value;
     this.publish(active, {
       type: "approval.requested",
       approvalId,
       intent,
       title: `${toolLabel(intent.name)} needs approval`,
-      description: "Review this action before it runs.",
+      description: subagent === undefined ? "Review this action before it runs." : `Asked by the subagent “${subagent}”.`,
     });
     this.publish(active, { type: "run.status", status: "awaiting-approval" });
   }
 
-  private cancelActive(active: ActiveRun) {
-    if (!active.terminal) this.finish(active, "cancelled");
+  private cancelActive(active: ActiveRun, superseded = false) {
+    if (!active.terminal) this.finish(active, "cancelled", undefined, undefined, superseded);
     active.abortController.abort();
   }
 
-  private finish(active: ActiveRun, status: "succeeded" | "failed" | "cancelled", message?: string, limit?: UsageLimit) {
+  private finish(active: ActiveRun, status: "succeeded" | "failed" | "cancelled", message?: string, limit?: UsageLimit, superseded = false) {
     if (active.terminal) return;
     active.terminal = true;
     clearTimeout(active.tailTimer);
     active.tailTimer = undefined;
     active.pendingTail = undefined;
     active.steering.close();
-    this.expireApprovals(active);
+    this.expireApprovals(active, status !== "cancelled" || superseded);
     for (const pending of active.questions.values()) pending.close(null);
     if (this.isCurrent(active)) {
       this.publish(active, { type: "run.status", status, message, ...(status === "failed" && limit ? { limit } : {}) });
@@ -436,7 +491,7 @@ export class RunCoordinator {
   }
 
   /** Answers one pending approval exactly once, and stops any deadline it was under. */
-  private settleApproval(active: ActiveRun, approvalId: string, pending: PendingApproval, decision: ToolDecision) {
+  private settleApproval(active: ActiveRun, approvalId: string, pending: PendingApproval, decision: ToolDecision | typeof OUTLIVED) {
     if (pending.settled) return false;
     pending.settled = true;
     clearTimeout(pending.deadline);
@@ -445,9 +500,9 @@ export class RunCoordinator {
     return true;
   }
 
-  private expireApprovals(active: ActiveRun) {
+  private expireApprovals(active: ActiveRun, outlived: boolean) {
     for (const [approvalId, pending] of active.approvals) {
-      this.settleApproval(active, approvalId, pending, "deny");
+      this.settleApproval(active, approvalId, pending, outlived && pending.subagent !== undefined ? OUTLIVED : "deny");
       active.approvals.delete(approvalId);
     }
   }

@@ -110,8 +110,8 @@ export function withdrawRun(thread: Thread, from: number, before: ThreadMark): T
 export type RunProvenance = {
   origin: "composer" | "automation";
   quiet: boolean;
-  /** A native thread operation that starts without adding a user message. */
-  operation?: "compact" | "review";
+  /** A native thread operation that starts without adding a user message, or `approval` for a run that only asks the user what a subagent may do. */
+  operation?: "compact" | "review" | "approval";
   /** Set on a compaction the app started because the thread sat idle. */
   idle?: true;
   /**
@@ -120,6 +120,11 @@ export type RunProvenance = {
    */
   usersOwn?: true;
 };
+
+/** Whether a run is a turn of its thread's. Compacting is not, nor is asking for a subagent, so neither changes how the thread's last turn reads. */
+export function isTurn({ operation }: Pick<RunProvenance, "operation">): boolean {
+  return operation !== "compact" && operation !== "approval";
+}
 
 export const ATTENDED_RUN: RunProvenance = { origin: "composer", quiet: false };
 
@@ -153,11 +158,16 @@ function now() {
 
 /**
  * A run is open on its thread until it ends, so one the app quits under is known as cut off when the
- * thread is restored, and its start ranks the thread. Compacting is not a turn, and a quiet scheduled
+ * thread is restored, and its start ranks the thread. Some runs are no turn, and a quiet scheduled
  * run only speaks through what it finds, so neither is.
  */
 export function openedTurn(thread: Thread, provenance: Pick<RunProvenance, "origin" | "quiet" | "operation">): Thread {
-  return provenance.operation === "compact" || provenance.origin === "automation" && provenance.quiet ? thread : { ...thread, runOpen: true, rankedAt: now() };
+  return !isTurn(provenance) || provenance.origin === "automation" && provenance.quiet ? thread : { ...thread, runOpen: true, rankedAt: now() };
+}
+
+/** A thread with `tokens` more spent on `model`. */
+export function withSpent(thread: Thread, model: string, tokens: number): Thread {
+  return { ...thread, usage: { ...thread.usage, [model]: Math.min(Number.MAX_SAFE_INTEGER, (thread.usage?.[model] ?? 0) + tokens) } };
 }
 
 /** What a thread whose work finished at `at` reads as: unread unless the user was looking at it. */
@@ -285,6 +295,7 @@ function applySubagentReport<T extends RunFeedsState>(state: T, threadId: string
         description: event.description,
         ...(event.agentType ? { agentType: event.agentType } : {}),
         ...(event.sessionScoped ? { sessionScoped: true as const } : {}),
+        ...(event.engine ? { engine: event.engine } : {}),
         status: "working",
         startedAt: existing?.startedAt ?? now(),
         activity: existing?.activity ?? [],
@@ -599,8 +610,7 @@ export function applyRunEvent<T extends RunTransitionState>(state: T, event: Run
     return updateThread(withSequence, event.taskId, (thread) => {
       /** A thread that names no model on an engine with no built-in default has nothing to count it under. */
       const model = thread.model ?? defaultModelFor(thread.engine);
-      if (model === undefined) return thread;
-      return { ...thread, usage: { ...thread.usage, [model]: Math.min(Number.MAX_SAFE_INTEGER, (thread.usage?.[model] ?? 0) + event.tokens) } };
+      return model === undefined ? thread : withSpent(thread, model, event.tokens);
     });
   }
   if (event.type === "context.compaction-status") {

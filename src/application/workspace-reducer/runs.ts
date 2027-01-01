@@ -14,6 +14,7 @@ import { memberPullRequestRead } from "./pull-requests.js";
 import { withUsedWorktree } from "./worktree-claims.js";
 import { projectFolderCheck } from "./environment.js";
 import { moveAfterRunSettled } from "./project-moves.js";
+import { subagentReported, subagentsSteered, subagentStarted } from "./subagents.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import { threadTitleFor } from "../attachments.js";
 import { fileTitle } from "../files.js";
@@ -31,7 +32,7 @@ import { leavingThreadIds, projectFor, threadWorkspaceId, threadWorkspaceRoot, w
 import { DRAFT_DOCK, type PendingRun, type WorkspaceState } from "../workspace-state.js";
 import { dialogsOf, reviewPickerIn } from "../workspace-dialogs.js";
 import { draftOf } from "../state/new-thread-draft.js";
-import type { CreatedWorktree, RunEvent } from "../../contracts/ipc.js";
+import { isSubagentEvent, type CreatedWorktree, type RunEvent } from "../../contracts/ipc.js";
 import { capabilitiesFor, noModel, threadModel, unknownModel } from "../../domain/agent-engine.js";
 import { normalizeDraft } from "../../domain/agent-draft.js";
 import { catalogOf, engineOffersModel } from "../state/engines.js";
@@ -50,11 +51,12 @@ export const RUN_INPUTS = ["run.resolved", "run.event"] as const;
 type RunInput = Extract<WorkspaceInput, { type: (typeof RUN_INPUTS)[number] }>;
 
 /** What the user asks of a live run, and what a session reports from beside it, which change only the runs' own state. */
-export const RUN_CONTROL_INPUTS = ["resource.resume", "run.compact", "run.cancel", "run.stop-process", "run.decide", "thread.event", "review.open", "review.close", "review.set-step", "review.start"] as const;
+export const RUN_CONTROL_INPUTS = ["subagent.start", "resource.resume", "run.compact", "run.cancel", "run.stop-process", "run.decide", "thread.event", "review.open", "review.close", "review.set-step", "review.start"] as const;
 type RunControlInput = Extract<WorkspaceInput, { type: (typeof RUN_CONTROL_INPUTS)[number] }>;
 
 export function reduceRunControl(state: WorkspaceState, input: RunControlInput): Step {
   switch (input.type) {
+    case "subagent.start": return subagentStarted(state, input);
     case "resource.resume": return resourceResumed(state, input.taskId);
     case "review.open":
     case "review.close":
@@ -93,7 +95,7 @@ export function reduceRunControl(state: WorkspaceState, input: RunControlInput):
       const { event } = input;
       if (event.type === "resource.stopped") return resourceStopped(state, event);
       if (!state.threads.some((item) => item.id === event.taskId)) return {};
-      return { edits: [threadEventIn(runsOf(state), event)] };
+      return isSubagentEvent(event) ? subagentReported(state, event) : { edits: [threadEventIn(runsOf(state), event)] };
     }
   }
 }
@@ -156,7 +158,7 @@ export function reduceRuns(state: WorkspaceState, input: Exclude<RunInput, { typ
       if (!(reported.type === "run.status" && ["cancelled", "failed", "succeeded"].includes(reported.status)) && state.threads.find(thread => thread.id === reported.taskId)?.resourceStop) return settled(state);
       /** A turn the agent started itself belongs to no run yet, so the thread takes one on for it. */
       const opening = reported.type === "run.started" && reported.agentInitiated && !state.activeRuns[reported.taskId] && state.threads.some((thread) => thread.id === reported.taskId);
-      const opened = opening ? beginRun(state, reported.taskId, reported.runId, ATTENDED_RUN, undefined, "agent") : state;
+      const opened = opening ? beginRun(state, reported.taskId, reported.runId, reported.asksOnly ? { ...ATTENDED_RUN, operation: "approval" } : ATTENDED_RUN, undefined, "agent") : state;
       const active = opened.activeRuns[reported.taskId];
       if (!active || reported.runId !== active.runId || reported.sequence <= active.sequence) return settled(state);
       /** Settled before the run is applied: a terminal status takes the run, and its provenance, away. */
@@ -172,7 +174,7 @@ export function reduceRuns(state: WorkspaceState, input: Exclude<RunInput, { typ
           root: threadWorkspaceRoot(applied, thread) ?? "", messageId,
         }] : []);
       }
-      /** Compacting is not a turn, so it is no news for a coordinator. */
+      /** A run that was no turn is no news for a coordinator. */
       if (ending?.restoresTestimony) return settledTurn(applied, event.taskId, ending, active, now());
       const testified = ending ? withTurnTestimony(applied, event.taskId, ending, active) : applied;
       let next = event.type === "computer-use.setup-required" ? { ...testified, computerUseSetup: true } : testified;
@@ -195,7 +197,11 @@ export function reduceRuns(state: WorkspaceState, input: Exclude<RunInput, { typ
       const environment: WorkspaceEffect[] = finished && workspaceId
         ? [...folders, { type: "refresh-environment", workspaceId, taskId: event.taskId, runId: event.runId, followUp: true }, ...settledDiff.effects, ...reread ? [{ ...reread.effect, followUp: true as const }] : []]
         : folders;
-      if (!ending) return settled(next, [...environment, ...said]);
+      if (!ending) {
+        /** What subagents came back with while the run was on its way joins it now it can take a message. */
+        const steered = event.type === "run.status" && event.status === "running" ? joined(next, subagentsSteered(next, event.taskId)) : settled(next);
+        return settled(steered.state, [...environment, ...said, ...steered.effects]);
+      }
       const moved = joined(next, moveAfterRunSettled(next, event.taskId, ending.status));
       const drained = settledAfterTestimony(moved.state, event.taskId, ending, active, now());
       const heldBack = notice && saidElsewhere(drained.state, event.taskId, notice.reason);
@@ -354,6 +360,8 @@ function startComposerRun(state: WorkspaceState, pending: PendingRun, workspace:
   const existing = pending.taskId ? state.threads.find((item) => item.id === pending.taskId) : undefined;
   if (pending.taskId && !existing) return rejected(state, "This thread was removed before its message could be sent.");
   if (existing?.archivedAt !== undefined) return rejected(withUnsent(state, pending), "This thread was archived before its message could be sent. Restore it from Archived threads in Settings to send it again.");
+  /** A subagent's question reached the thread first, so a message from its queue goes once that is answered. */
+  if (pending.taskId && pending.queuedIds && state.activeRuns[pending.taskId]?.operation === "approval") return settled(state);
   if (pending.taskId && state.activeRuns[pending.taskId]) return rejected(withUnsent(state, pending), "This thread started another run before its message could be sent. Send the message again.");
   /** A checkout made on the way here has no record yet; it belongs to the project the run resolved in. */
   const created = worktree && pending.projectId ? { ...worktree, projectId: pending.projectId } : undefined;

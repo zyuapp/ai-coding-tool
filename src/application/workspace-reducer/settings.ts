@@ -115,6 +115,7 @@ function inspectSubagent(state: WorkspaceState, taskId: string | null, subagentI
   if (!subagent || !taskId) return [];
   const effects: WorkspaceEffect[] = [];
   if (!subagent.activity.length) effects.push({ type: "load-subagent-activity", taskId, subagentId });
+  if (subagent.engine) return effects;
   const thread = state.threads.find((thread) => thread.id === taskId);
   const engine = thread?.engine;
   if (engine && capabilitiesFor(engine).subagentMetadata && (!subagent.model || !subagent.effort)) {

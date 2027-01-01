@@ -1,12 +1,13 @@
-import { LuArrowUpRight as ArrowUpRight, LuMessagesSquare as MessagesSquare } from "react-icons/lu";
+import { LuArrowUpRight as ArrowUpRight, LuBot as Bot, LuMessagesSquare as MessagesSquare } from "react-icons/lu";
 import { memo, useContext, useMemo } from "react";
 import { attachmentUrl } from "../../application/attachments";
+import { replyLine } from "../../application/reply-line";
 import type { StreamingTail } from "../../application/thread-run-state";
 import type { AgentEngine } from "../../domain/agent-engine";
 import type { ConversationMessage } from "../../domain/conversation";
 import { messageLabel, type MessageOrigin } from "../../domain/message-origin";
 import { groupMessageIds, timeSteps, toSegments, type TimelineGroup } from "../timeline/grouping";
-import { MessageArtifactScope, useMessageLinks } from "./MarkdownMessage";
+import { MarkdownMessage, MessageArtifactScope, useMessageLinks } from "./MarkdownMessage";
 import { AnnotationRow } from "./AnnotationRow";
 import { Chip } from "../ui/Chip";
 import { CopyButton } from "./CopyButton";
@@ -127,25 +128,33 @@ function TimelineEntry({ engine, entry, streamingTail, onViewAttachment }: { eng
   return <UserMessage message={message} onView={onViewAttachment} />;
 }
 
-/** A message a coordinator's threads sent it, behind one row naming its sender until opened. */
+/** More than a closed row's two lines hold. */
+const PREVIEW_LIMIT = 400;
+
+/** A message a thread or a subagent sent, behind one row naming its sender until opened. */
 function ThreadMessage({ from, message }: { from: string; message: ConversationMessage }) {
-  const { selectThread } = useMessageLinks();
+  const { selectThread, openSubagent } = useMessageLinks();
   const sender = senderThread(message.origin);
+  const subagent = message.origin?.kind === "subagent" ? message.origin.id : undefined;
+  const Icon = subagent ? Bot : MessagesSquare;
+  const open = subagent ? openSubagent && (() => openSubagent(subagent)) : sender && selectThread ? () => selectThread(sender) : undefined;
   const summary = (
     <>
-      <MessagesSquare className="thread-message-icon" size={14} aria-hidden="true" />
+      <Icon className="thread-message-icon" size={14} aria-hidden="true" />
       <span className="work-lead">{from}</span>
-      <span className="thread-message-preview">{message.text}</span>
+      <span className="thread-message-preview">{(subagent && replyLine(message.text, PREVIEW_LIMIT)) ?? message.text}</span>
     </>
   );
   return (
     <Fold className="work-group thread-message" holds={[message.id]} summary={summary}>
       {() => (
         <div className="thread-message-body">
-          <div className="thread-message-text">{message.text.split("\n").filter((line) => line.trim()).map((line, index) => <p key={index}>{line}</p>)}</div>
-          {sender && selectThread && (
-            <Chip as="button" type="button" variant="link" className="message-origin-link thread-message-open" onClick={() => selectThread(sender)}>
-              Open thread<ArrowUpRight className="decision-from-arrow" size={12} aria-hidden="true" />
+          {subagent
+            ? <div className="thread-message-text markdown-body"><MarkdownMessage>{message.text}</MarkdownMessage></div>
+            : <div className="thread-message-text">{message.text.split("\n").filter((line) => line.trim()).map((line, index) => <p key={index}>{line}</p>)}</div>}
+          {open && (
+            <Chip as="button" type="button" variant="link" className="message-origin-link thread-message-open" onClick={open}>
+              {subagent ? "Open subagent" : "Open thread"}<ArrowUpRight className="decision-from-arrow" size={12} aria-hidden="true" />
             </Chip>
           )}
         </div>

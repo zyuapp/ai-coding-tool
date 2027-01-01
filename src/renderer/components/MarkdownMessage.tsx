@@ -23,6 +23,7 @@ const FILE_HREF = /^file:/i;
 /** What a link in a message can reach. A handler the host leaves out makes that link plain text. */
 export type MessageLinkActions = {
   selectThread?: (threadId: string) => void;
+  openSubagent?: (id: string) => void;
   openFile?: (path: string, line: number | null) => void;
   openUrlInApp?: (url: string) => void;
   /** `gallery` lists the pictures shown beside this one, in order. */

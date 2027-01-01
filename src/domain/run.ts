@@ -65,7 +65,7 @@ export type SubagentMetadata = {
 
 /** Provider-neutral updates for one delegated agent, before the owning thread is attached for transport. */
 export type SubagentReport =
-  | ({ type: "subagent.started"; id: string; description: string; agentType?: string; sessionScoped?: true } & SubagentMetadata)
+  | ({ type: "subagent.started"; id: string; description: string; agentType?: string; sessionScoped?: true; engine?: EngineId } & SubagentMetadata)
   | ({ type: "subagent.metadata"; id: string } & SubagentMetadata)
   | { type: "subagent.status"; id: string; status: SubagentLiveStatus; summary?: string }
   | { type: "subagent.progress"; id: string; description: string; agentType?: string; lastToolName?: string; summary?: string; totalTokens: number }
@@ -100,6 +100,8 @@ export type Subagent = SubagentMetadata & {
   agentType?: string;
   /** A session-owned agent can continue after the parent run returns. */
   sessionScoped?: true;
+  /** The engine of a subagent the app runs itself, in a session of its own. Absent for one the thread's engine runs. */
+  engine?: EngineId;
   status: SubagentStatus;
   /** Set from the moment a stop is asked for until the subagent stops working. */
   stopping?: true;
@@ -119,12 +121,6 @@ export function wholeActivity(stored: readonly SubagentActivity[], held: readonl
 
 export function subagentStatusLabel(status: SubagentStatus) {
   return { working: "Working", idle: "Idle", completed: "Completed", failed: "Failed", stopped: "Stopped" }[status];
-}
-
-/** One steady line per subagent: what it is doing now, or what it came back with. */
-export function subagentLine(subagent: Subagent) {
-  if (subagent.status === "working") return subagent.lastToolName ? `Using ${subagent.lastToolName}` : "Working";
-  return subagent.summary?.split("\n")[0]?.replace(/`|\*\*/g, "") ?? subagentStatusLabel(subagent.status);
 }
 
 /** Failures first, then the work still going: a session with a thousand subagents is read from the top. */

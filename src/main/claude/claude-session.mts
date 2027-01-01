@@ -125,8 +125,9 @@ function openStream(emit: (event: ProviderEvent) => void, model?: AgentModel): S
 /**
  * Whether a run is owed a turn past the one going. Steered messages end the turn they interrupt
  * and are answered together in the one after it, so however many arrive, they add one turn to wait for.
+ * One that `joined` without interrupting adds a turn only when the one going ended before it was read.
  */
-type Owing = { steered: boolean };
+type Owing = { steered: boolean; joined?: true };
 
 /** One turn a run asked for: the stream that answers it, and the promise the answer settles. */
 type Turn = Owing & SessionTurn & { stream: Stream };
@@ -312,18 +313,20 @@ export class ClaudeSession {
     for (let steer = await steering.next(); steer; steer = await steering.next()) {
       const owed = owing();
       if (!owed) return;
-      owed.steered = true;
-      this.push({ message: userMessage(steer.prompt, "now"), delivered: () => emit({ type: "steered", messageId: steer.messageId }) });
+      if (steer.waits) owed.joined = true;
+      else owed.steered = true;
+      this.push({ message: userMessage(steer.prompt, steer.waits ? "next" : "now"), delivered: () => emit({ type: "steered", messageId: steer.messageId }) });
     }
   }
 
   /**
    * Whether this result ends a turn a steered message cut short rather than the run. The run's
    * verdict is the last turn's: what it says about work the steering called off is not an answer.
+   * A message that only joined counts while the agent still has one to read.
    */
-  private absorbedSteering() {
+  private absorbedSteering(queuedTurns = 0) {
     const owing: Owing | null = this.turn ?? this.agentTurn;
-    if (!owing?.steered) return false;
+    if (!owing?.steered) return Boolean(owing?.joined) && queuedTurns > 0;
     owing.steered = false;
     return true;
   }
@@ -495,7 +498,7 @@ export class ClaudeSession {
       }
     } else if (message.type === "result") {
       /** The open input stream keeps the session alive, so the turn's result is what ends the run. */
-      if (this.absorbedSteering()) return;
+      if (this.absorbedSteering(message.queued_turn_count)) return;
       if (message.subtype !== "success" || message.is_error) {
         this.conclude({ status: "failed", message: message.subtype === "success" ? message.result : message.errors.join("\n"), ...usageLimitOf(this.rateLimit) });
         /** A turn that broke leaves a session nobody can vouch for; the next run resumes it instead. */

@@ -13,7 +13,7 @@ type Workspace = ReturnType<typeof useTaskWorkspace>;
 
 type WorkspaceSessionProps = {
   workspace: Workspace;
-  onInspectSubagent: (id: string) => void;
+  onOpenSubagent: (id: string) => void;
   onOpenPanel: (id: string) => void;
   onOpenWorkflow: (id: string) => void;
 };
@@ -43,7 +43,7 @@ function CoordinatorSections({ workspace }: { workspace: Workspace }) {
   );
 }
 
-function ThreadSession({ workspace, onInspectSubagent, onOpenPanel, onOpenWorkflow, children }: WorkspaceSessionProps & { children?: ReactNode }) {
+function ThreadSession({ workspace, onOpenSubagent, onOpenPanel, onOpenWorkflow, children }: WorkspaceSessionProps & { children?: ReactNode }) {
   /** Threads sharing a checkout share a workspace, so the pull request is read again per thread too. */
   usePullRequestReads(threadAsking(workspace.workspaceId, workspace.environment, workspace.currentThread?.id), pullRequestSettled(workspace.pullRequest), workspace.actions.readPullRequest);
 
@@ -62,10 +62,7 @@ function ThreadSession({ workspace, onInspectSubagent, onOpenPanel, onOpenWorkfl
       backgroundProcesses={workspace.backgroundProcesses}
       workflows={workspace.workflows}
       automationCount={workspace.automation ? 1 : 0}
-      onSelect={(id) => {
-        onInspectSubagent(id);
-        onOpenPanel("agents");
-      }}
+      onSelect={onOpenSubagent}
       onToggleChanges={() => void workspace.actions.toggleDiff()}
       onOpenAgents={() => onOpenPanel("agents")}
       onOpenAutomations={() => onOpenPanel("automation")}

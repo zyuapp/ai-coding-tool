@@ -165,10 +165,11 @@ export class ClaudeAgentProvider extends PooledProvider<ClaudeSession> implement
         cwd: input.workspaceRoot,
         ...claudeProcess(),
         spawnClaudeCodeProcess: (options: Parameters<NonNullable<Options["spawnClaudeCodeProcess"]>>[0]) => spawnClaudeProcess(options, text => session.recordProcessStderr(text)),
-        disallowedTools: [...withheldTools(input.channel), ...(leadsThreads(input.coordinationRole) ? COORDINATOR_WITHHELD_TOOLS : [])],
+        disallowedTools: [...withheldTools(input.channel), ...(leadsThreads(input.coordinationRole) || input.subagent ? COORDINATOR_WITHHELD_TOOLS : [])],
         /** The app keeps Home's memory, the same one for every engine, so its session keeps none of its own. */
         ...(input.coordinationRole === "home" ? { settings: { autoMemoryEnabled: false } } : {}),
         resume: continuation,
+        ...(input.subagent ? { persistSession: false } : {}),
         ...(input.forkContinuation && continuation ? { forkSession: true } : {}),
         permissionMode: claudePermissionMode(input.policy),
         ...(grantsTool("workspace", input) ? { allowDangerouslySkipPermissions: true } : {}),

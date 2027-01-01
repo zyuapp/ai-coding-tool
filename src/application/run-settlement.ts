@@ -13,7 +13,7 @@ import { heardFacts } from "./member-facts.js";
 import { whyTurnSurfaces, type RunSurfacing } from "./run-testimony.js";
 import { threadActivity } from "./thread-activity.js";
 import { threadOnScreen } from "./thread-attention.js";
-import { turnEndStatus, type ActiveRun } from "./thread-run-state.js";
+import { isTurn, turnEndStatus, type ActiveRun } from "./thread-run-state.js";
 import type { WorkspaceState } from "./workspace-state.js";
 import type { RunEvent } from "../contracts/ipc.js";
 import { coordinatorOf, endsAsStopped, isCoordinator } from "../domain/coordination.js";
@@ -50,7 +50,7 @@ export type Settlement = {
   dismisses: boolean;
   /** How the thread reads its last run ended, or null when the turn has not ended but carries on after a session limit. */
   runEndedAs: ThreadOutcome | null;
-  /** Compacting is not a turn, so how the last turn ended, its verdict and its report are put back. */
+  /** The run was no turn, so how the last turn ended, its verdict and its report are put back. */
   restoresTestimony: boolean;
   /** A tick that earned its silence puts its thread back as if it never ran. */
   withdraws: boolean;
@@ -96,8 +96,9 @@ export function settleTurn(end: TurnEnd): Settlement {
   const status: TurnStatus = stoppedFirst ? "cancelled" : end.status;
   const message = stoppedFirst ? undefined : end.message;
   const ended = runOutcome(status);
-  const queue = status === "cancelled" ? "hand-back" : "deliver";
-  if (end.run?.operation === "compact") {
+  /** Stopping a question a subagent asks denies it, and is no word on what waits for the thread. */
+  const queue = status === "cancelled" && end.run?.operation !== "approval" ? "hand-back" : "deliver";
+  if (end.run && !isTurn(end.run)) {
     return { status, queue, ...(message === undefined ? {} : { message }), surfacing: null, verdict: null, dismisses: false, runEndedAs: ended, restoresTestimony: true, withdraws: false, closesIssues: false, limit: null, reopens: false, heard: null, answersStopAll: false, hushesNews: false };
   }
   const surfacing = whyTurnSurfaces(end.run, status);

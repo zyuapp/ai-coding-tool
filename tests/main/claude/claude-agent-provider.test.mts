@@ -542,21 +542,6 @@ test("a steered message joins the run's input stream and only then counts as del
   );
 });
 
-test("messages steered into one turn are answered together, so the run waits for one turn more however many there were", async () => {
-  const steered = [{ messageId: "message-1", prompt: "say BANANA" }, { messageId: "message-2", prompt: "say MANGO" }];
-  const steering = { next: async () => steered.shift() ?? null };
-  const capture = liveCapture();
-  const provider = new ClaudeAgentProvider({ queryFactory: liveQueryFactory(capture) });
-
-  const run = provider.execute(input({ steering }));
-  while (capture.sent.length < 3) await tick();
-  /** The turn the steering cut short reports first, and what it says is not the run's answer. */
-  capture.emit!({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["[ede_diagnostic] result_type=user"] });
-  capture.emit!({ type: "result", subtype: "success", is_error: false, result: "BANANA MANGO" });
-  assert.deepEqual(await run, { status: "succeeded" });
-  provider.closeAll();
-});
-
 test("a run ends on its turn's result even though its input stream stays open", async () => {
   const provider = new ClaudeAgentProvider({ queryFactory: streamingQueryFactory([{ type: "result", subtype: "success", is_error: false, result: "done" }]) });
 

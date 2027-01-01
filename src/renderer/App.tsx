@@ -172,7 +172,7 @@ export function App() {
 
   useRefusedStrayDrops();
 
-  const messageLinks = useMessageLinks(dispatchRef);
+  const messageLinks = useMessageLinks(dispatchRef, inspector.open);
 
   /** The window opens before the store has loaded, and an empty workspace would read as no threads. */
   if (!workspace.restored) return <main className="app-shell" />;
@@ -239,7 +239,7 @@ export function App() {
         {sessionPanelVisible && (
           <WorkspaceSession
             workspace={workspace}
-            onInspectSubagent={inspector.inspect}
+            onOpenSubagent={inspector.open}
             onOpenPanel={workspace.actions.openDockPanel}
             onOpenWorkflow={openWorkflow}
           />

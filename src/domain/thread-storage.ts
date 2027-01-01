@@ -771,6 +771,7 @@ function isMessageOrigin(value: unknown): value is MessageOrigin {
     case "thread": return typeof value.title === "string" && (value.threadId === undefined || nonEmptyString(value.threadId)) && (value.computer === undefined || nonEmptyString(value.computer));
     case "automation": return finiteNumber(value.runNumber);
     case "coordination": return value.news === undefined || value.news === true;
+    case "subagent": return nonEmptyString(value.id) && typeof value.title === "string";
     case "legacy": return typeof value.label === "string";
     default: return false;
   }
@@ -814,6 +815,7 @@ function isSubagent(value: unknown): value is Subagent {
     nonEmptyString(value.id) &&
     typeof value.description === "string" &&
     (value.agentType === undefined || typeof value.agentType === "string") &&
+    (value.engine === undefined || typeof value.engine === "string") &&
     (value.sessionScoped === undefined || value.sessionScoped === true) &&
     (value.status === "working" || value.status === "idle" || value.status === "completed" || value.status === "failed" || value.status === "stopped") &&
     (value.lastToolName === undefined || typeof value.lastToolName === "string") &&

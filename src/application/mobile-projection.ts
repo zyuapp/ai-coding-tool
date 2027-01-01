@@ -12,6 +12,7 @@ import { worktreeChoices } from "./worktree-choices.js";
 import { coordinationMembers, coordinatorRoster, ownCoordinationSections, rowHeadline, waitingLine } from "./coordination.js";
 import { computerOfThread } from "./computers.js";
 import { selectedComputer, type PairedComputer } from "./state/computers.js";
+import { subagentLine } from "./subagent-line.js";
 import { isUsersOwn } from "../domain/message-origin.js";
 import { drainingQueued } from "./state/runs.js";
 import { NEW_THREAD_DRAFT } from "./state/composer.js";
@@ -29,7 +30,7 @@ import { diffFor } from "./workspace-diff.js";
 import { workspaceViewCollections } from "./workspace-view-collections.js";
 import { barShare, NEAR_LIMIT_SHARE, planLabel, sessionAndWeek, tightestWindow, usageWarningDismissed, usageWarningKey, windowsFor, windowSpan, type UsageWindow } from "../domain/plan-usage.js";
 import { AGENT_EFFORTS, AGENT_ENGINES, BUILT_IN_MODELS, byEngine, capabilitiesFor, efforts, engineCatalog, engineLabel, modelLabel, offeredPolicies, type AgentEngine, type EngineReadiness, type EngineStatus, type ModelCatalog } from "../domain/agent-engine.js";
-import { orderSubagents, POLICIES, processLabel, subagentLine, type BackgroundProcess, type Subagent } from "../domain/run.js";
+import { orderSubagents, POLICIES, processLabel, type BackgroundProcess, type Subagent } from "../domain/run.js";
 import { workflowLabel, type Workflow } from "../domain/workflow.js";
 import { THREAD_ROLES } from "../domain/thread-role.js";
 import { ownUpkeep } from "./computer-updates.js";
@@ -465,7 +466,7 @@ function projectMobileThread(state: WorkspaceState, view: ReturnType<typeof deri
     coordination: projectCoordination(thread, view.coordination, view.memberWorktrees),
     place: projectPlace(view.coordination),
     role: thread.role ?? null,
-    background: projectBackground(view.workflows, view.backgroundProcesses, view.subagents),
+    background: projectBackground(engineCatalog(shown.engineStatus), view.workflows, view.backgroundProcesses, view.subagents),
     decisions: projectDecisions(thread, view.coordination.decisions),
     suggestions: projectSuggestions(view.coordination.proposals),
     requests: NO_SUGGESTIONS,
@@ -545,7 +546,7 @@ export function mobileArchivedThreads(state: WorkspaceState): MobileArchivedThre
   });
 }
 
-let heldBackground: { workflows: Workflow[]; processes: BackgroundProcess[]; subagents: Subagent[]; items: MobileBackgroundItem[] } | undefined;
+let heldBackground: { catalog: ModelCatalog; workflows: Workflow[]; processes: BackgroundProcess[]; subagents: Subagent[]; items: MobileBackgroundItem[] } | undefined;
 
 /** The view hands a fresh empty list whenever a thread has none, so every empty list is the same list. */
 function sameList(held: readonly unknown[], next: readonly unknown[]): boolean {
@@ -553,9 +554,9 @@ function sameList(held: readonly unknown[], next: readonly unknown[]): boolean {
 }
 
 /** The desktop's Processes and Subagents lists as one, kept while its sources are, since a streaming run projects many times a second. */
-function projectBackground(workflows: Workflow[], processes: BackgroundProcess[], subagents: Subagent[]): MobileBackgroundItem[] {
+function projectBackground(catalog: ModelCatalog, workflows: Workflow[], processes: BackgroundProcess[], subagents: Subagent[]): MobileBackgroundItem[] {
   const held = heldBackground;
-  if (held && sameList(held.workflows, workflows) && sameList(held.processes, processes) && sameList(held.subagents, subagents)) return held.items;
+  if (held && held.catalog === catalog && sameList(held.workflows, workflows) && sameList(held.processes, processes) && sameList(held.subagents, subagents)) return held.items;
   const all: MobileBackgroundItem[] = [
     ...workflows.map((workflow): MobileBackgroundItem => {
       const running = workflow.status === "running";
@@ -564,12 +565,12 @@ function projectBackground(workflows: Workflow[], processes: BackgroundProcess[]
     ...processes.map((process): MobileBackgroundItem =>
       ({ id: process.id, kind: process.kind, title: process.description, detail: processLabel(process), status: "working", live: true, stoppable: true, ...(process.stopping ? { stopping: true as const } : {}) })),
     ...orderSubagents(subagents).map((subagent): MobileBackgroundItem => ({
-      id: subagent.id, kind: "agent", title: subagent.description, detail: clipText(subagentLine(subagent), MOBILE_BACKGROUND_DETAIL_LIMIT), status: subagent.status,
+      id: subagent.id, kind: "agent", title: subagent.description, detail: clipText(subagentLine(catalog, subagent), MOBILE_BACKGROUND_DETAIL_LIMIT), status: subagent.status,
       live: subagent.status === "working" || subagent.status === "idle", stoppable: subagent.status === "working", ...(subagent.stopping ? { stopping: true as const } : {}),
     })),
   ];
   const items = [...all.filter((item) => item.live), ...all.filter((item) => !item.live)].slice(0, MOBILE_BACKGROUND_LIMIT);
-  heldBackground = { workflows, processes, subagents, items };
+  heldBackground = { catalog, workflows, processes, subagents, items };
   return items;
 }
 

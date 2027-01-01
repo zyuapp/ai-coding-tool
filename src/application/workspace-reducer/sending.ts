@@ -1,6 +1,6 @@
 /** A send: the prompt the composer hands over, and the queue behind a run already going. */
 import { ARCHIVED_SEND_ERROR, CHECKOUT_RUNNING_ERROR, MISSING_FOLDER_ERROR, MISSING_PROJECT_ERROR, WORKTREE_CREATING_ERROR, WORKTREE_RELEASING_ERROR } from "./errors.js";
-import { attendedRun, fileThread, forkableContinuation, pendingStep, queuedFor, resolveWorkspaceEffect, sentPrompt, sideChatPrompt, undeliveredIn } from "./run-queue.js";
+import { attendedRun, fileThread, forkableContinuation, pendingStep, queuedFor, resolveWorkspaceEffect, sentPrompt, sideChatPrompt, undeliveredIn, steeredIn } from "./run-queue.js";
 import { queuedIn, questionAnswerIn, runsOf } from "./run-edits.js";
 import { drainingQueued, editableQueued, QUEUED_SENT } from "../state/runs.js";
 import { targetId } from "./shared.js";
@@ -74,13 +74,10 @@ export function reduceSending(state: WorkspaceState, input: SendInput, coordinat
       const active = taskId ? state.activeRuns[taskId] : undefined;
       const queued = taskId ? queuedFor(state, taskId) : [];
       const message = queued.find((item) => item.id === input.messageId);
-      if (!taskId || !active || !message || message.steering) return {};
+      /** A run that only asks for a subagent reads nothing, so the message waits for the answer. */
+      if (!taskId || !active || !message || message.steering || active.operation === "approval") return {};
       const thread = state.threads.find((item) => item.id === taskId);
-      const steering = { edits: [...thread ? [unsnoozed(threadsOf(state), thread)] : [], queuedIn(runsOf(state), taskId, queued.map((item) => item.id === message.id ? { ...item, steering: true } : item))] };
-      return andThen(state, steering, (next) => ({
-        ...attendedRun(next, taskId),
-        effects: [{ type: "send-run-command", command: { type: "steer", taskId, runId: active.runId, messageId: message.id, prompt: sideChatPrompt(state, taskId, message.prompt) } }],
-      }));
+      return andThen(state, { edits: thread ? [unsnoozed(threadsOf(state), thread)] : [] }, (next) => steeredIn(next, active, message));
     }
 
     /**

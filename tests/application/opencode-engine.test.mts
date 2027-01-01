@@ -125,7 +125,7 @@ test("an agent can start a thread on an engine by name, which means that engine'
   const direct = newThreadSend(state, caller, { type: "task.send", text: "Review this", model: "opencode-go/glm-5.3", effort: "high" });
   assert.ok("error" in direct, "a model that reasons at one depth takes no effort");
   const empty = newThreadSend(workspace({ threads: [caller] }), caller, { type: "task.send", text: "Review this", model: "opencode" });
-  assert.deepEqual(empty, { error: "OpenCode has no models to start a thread on. Connect a provider first." }, "never a thread on another engine's model");
+  assert.deepEqual(empty, { error: "OpenCode has no models to run on. Connect a provider first." }, "never a thread on another engine's model");
   const codex = newThreadSend(state, caller, { type: "task.send", text: "Review this", model: "codex" });
   assert.ok("command" in codex && codex.command);
   assert.equal(codex.command.model, "gpt-6.2-sol");

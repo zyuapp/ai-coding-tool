@@ -44,12 +44,12 @@ export const APP_FEATURES = ["--enable", "fast_mode", "--enable", "goals",
  */
 const questionFeatures = (coordinated: boolean) => [coordinated ? "--disable" : "--enable", "default_mode_request_user_input"];
 
-/** A coordinator hands work only to threads the user can see, so it runs without Codex's own subagents, as it does without Claude's. */
+/** A coordinator hands work only to threads the user can see, and a subagent hands none on, so each runs without Codex's own subagents, as it does without Claude's. */
 const COORDINATOR_WITHHELD_FEATURES = ["--disable", "multi_agent", "--disable", "multi_agent_v2"];
 /** The app keeps Home's memory, the same one for every engine, so its session keeps none of its own. */
 const HOME_WITHHELD_FEATURES = ["--disable", "memories"];
 
-type ConfigSources = Pick<ProviderRunInput, "channel" | "policy" | "computerUse" | "coordinationRole">;
+type ConfigSources = Pick<ProviderRunInput, "channel" | "policy" | "computerUse" | "coordinationRole" | "subagent">;
 
 /**
  * The config overrides a Codex app server is spawned with. The app's own tools are served flat
@@ -77,6 +77,6 @@ export function codexConfig(input: ConfigSources, served: ServedTools | undefine
     config[`mcp_servers.${COMPUTER_USE_SERVER_NAME}.env`] = env;
     if (grantsTool("computer-use", input)) config[`mcp_servers.${COMPUTER_USE_SERVER_NAME}.default_tools_approval_mode`] = "approve";
   }
-  const features = [...questionFeatures(input.coordinationRole !== undefined), ...leadsThreads(input.coordinationRole) ? COORDINATOR_WITHHELD_FEATURES : [], ...input.coordinationRole === "home" ? HOME_WITHHELD_FEATURES : []];
+  const features = [...questionFeatures(input.coordinationRole !== undefined), ...leadsThreads(input.coordinationRole) || input.subagent ? COORDINATOR_WITHHELD_FEATURES : [], ...input.coordinationRole === "home" ? HOME_WITHHELD_FEATURES : []];
   return [...APP_FEATURES, ...features, ...Object.entries(config).flatMap(([key, value]) => ["-c", `${key}=${toml(value)}`])];
 }

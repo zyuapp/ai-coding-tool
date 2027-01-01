@@ -65,6 +65,7 @@ export function WorkspaceComposer({ workspace, actions }: { workspace: Workspace
         onOpen: () => void workspace.actions.openSettingsSection("usage"),
       }}
       runActive={workspace.runActive}
+      canSteer={workspace.canSteer}
       question={workspace.question}
       onQuestionAnswerChange={(question, text) => { if (thread) void workspace.dispatch({ type: "question.set-answer", taskId: thread.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId, text }); }}
       onAnswerQuestion={(question) => { if (thread) void workspace.dispatch({ type: "question.answer", taskId: thread.id, runId: question.runId, requestId: question.requestId, questionId: question.questionId }); }}

@@ -157,7 +157,7 @@ const ENGINES: Record<AgentEngine, EngineSpec> = {
     models: { kind: "discovered" },
     defaultEffort: "high",
     /** Auto stands on a reviewer that judges each call, which OpenCode has none of. */
-    capabilities: { fastMode: false, workflows: false, subagents: false, subagentMetadata: false, review: false, chromeBrowser: false, policies: ["confirm", "plan", "allow-edits", "bypass"], unattendedPolicy: "bypass", idleCompactionCacheMs: null, savedSessions: null },
+    capabilities: { fastMode: false, workflows: false, subagents: true, subagentMetadata: false, review: false, chromeBrowser: false, policies: ["confirm", "plan", "allow-edits", "bypass"], unattendedPolicy: "bypass", idleCompactionCacheMs: null, savedSessions: null },
   },
 };
 
@@ -550,6 +550,11 @@ export function unopenableEngine(engine: EngineId): string {
  */
 export function modelLabel(catalog: ModelCatalog, engine: EngineId | undefined, model: string): string {
   return (engine === undefined ? catalog.byId.get(model)?.[0] : isAgentEngine(engine) ? entryOf(catalog, engine, model) : undefined)?.spec.label ?? model;
+}
+
+/** The name of the model a subagent the app runs was given. One an engine runs for itself reports its own, which goes unnamed here. */
+export function subagentModelLabel(catalog: ModelCatalog, subagent: { engine?: EngineId; model?: string }): string | undefined {
+  return subagent.engine && subagent.model ? modelLabel(catalog, subagent.engine, subagent.model) : undefined;
 }
 
 /** One value per engine, built now so a picker reads a stable list instead of building one per render. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { AgentEvent, AutomationFire, RunEvent, StartRunCommand } from "../../src/contracts/ipc.ts";
+import type { AgentEvent, AutomationFire, RunEvent, StartRunCommand, StartSubagentCommand } from "../../src/contracts/ipc.ts";
 import type { Automation } from "../../src/domain/automation.ts";
 import type { AgentMessage, StartAgentProcess } from "../../src/main/agent-process.ts";
 import { startRunHost, type RunHost } from "../../src/main/run-host.ts";
@@ -292,4 +292,33 @@ test("the host handles a real monitored stop, refuses pending requests and start
     hog.kill("SIGKILL"); healthy.kill("SIGKILL");
     h.bridge.killAgent();
   }
+});
+
+const subagentCommand = (subagentId: string, overrides: Partial<StartSubagentCommand> = {}): StartSubagentCommand => ({
+  type: "start-subagent", subagentId, taskId: "task-1", title: "Check", prompt: "check", workspaceId: "workspace-1", policy: "bypass", engine: "codex", model: "gpt-6.2-sol", effort: "high", ...overrides,
+});
+
+const endings = (events: AgentEvent[], id: string) => events.flatMap((event) => event.type === "subagent.finished" && event.id === id ? [event.status] : []);
+
+test("a subagent runs with no more say than the run that asked for it", async () => {
+  const { agents, bridge } = harness();
+  bridge.handleRunCommand(startCommand("task-1", "run-1", { policy: "confirm" }));
+  await tick();
+  bridge.handleRunCommand(subagentCommand("s1"));
+  await tick();
+  assert.partialDeepStrictEqual(agents.started[0]!.posted.at(-1), { type: "start-subagent", subagentId: "s1", policy: "confirm", workspaceRoot: "/tmp/project" });
+});
+
+test("a subagent always ends: with its process, with its checkout, or stopped before it began, and only once", async () => {
+  const { agents, bridge, events } = harness();
+  bridge.handleRunCommand(subagentCommand("gone", { workspaceId: "nowhere" }));
+  bridge.handleRunCommand(subagentCommand("early"));
+  bridge.handleRunCommand({ type: "stop-process", taskId: "task-1", processId: "early" });
+  bridge.handleRunCommand(subagentCommand("cut"));
+  await tick();
+  const agent = agents.started[0]!;
+  assert.deepEqual(agent.posted.flatMap((message) => message.type === "start-subagent" ? [message.subagentId] : []), ["cut"]);
+  agent.exit(1);
+  await tick();
+  assert.deepEqual(["gone", "early", "cut"].map((id) => endings(events(), id)), [["failed"], ["stopped"], ["stopped"]]);
 });

@@ -97,6 +97,15 @@ export type StartRunCommand = {
   projectWorkspaceId?: WorkspaceId;
 };
 
+/**
+ * Starts a subagent the app runs for a thread, on whichever engine and model it was asked for. It works
+ * in the thread's checkout under the thread's mode, and reports to the thread as its own subagents do.
+ */
+export type StartSubagentCommand =
+  /** `workspaceId` is absent for a thread in no project, which works in the app's own folder. */
+  & { type: "start-subagent"; subagentId: string; workspaceId?: WorkspaceId }
+  & Pick<StartRunCommand, "taskId" | "title" | "prompt" | "policy" | "engine" | "model" | "effort" | "fastMode" | "chromeBrowser" | "computerUseTools" | "browserTools" | "simulatorTools">;
+
 export type CreateWorktreeRequest = {
   projectRoot: string;
   carryChanges: boolean;
@@ -126,13 +135,17 @@ export type WorktreeSnapshotResult = {
   ref: string | null;
 };
 
-export type InternalStartRunCommand = StartRunCommand & {
+/** What main adds to a start before the agent process reads it. */
+type ResolvedWorkspace = {
   workspaceRoot: string;
   projectless: boolean;
   computerUse: ComputerUseRunConfig;
   /** Where `projectWorkspaceId` is, while it is there. */
   projectRoot?: string;
 };
+
+export type InternalStartRunCommand = StartRunCommand & ResolvedWorkspace;
+export type InternalStartSubagentCommand = StartSubagentCommand & ResolvedWorkspace;
 
 export type CancelRunCommand = {
   type: "cancel";
@@ -166,6 +179,8 @@ export type SteerRunCommand = {
   runId: string;
   messageId: string;
   prompt: string;
+  /** What the run's own subagent came back with, which is nobody joining it. */
+  ownWork?: true;
 };
 
 /**
@@ -192,10 +207,10 @@ export type ArchiveThreadCommand = { type: "archive"; taskId: string; channel: R
  */
 export type ThreadRoleCommand = { type: "role"; taskId: string; coordinationRole?: CoordinationRole };
 
-export type RunCommand = { type: "memory-protection"; enabled: boolean } | ReloadAgentSettingsCommand | StartRunCommand | CancelRunCommand | AnswerQuestionCommand | DismissQuestionCommand | ApprovalDecisionCommand | SteerRunCommand | StopProcessCommand | LabelThreadCommand | ArchiveThreadCommand | ThreadRoleCommand;
+export type RunCommand = { type: "memory-protection"; enabled: boolean } | ReloadAgentSettingsCommand | StartRunCommand | StartSubagentCommand | CancelRunCommand | AnswerQuestionCommand | DismissQuestionCommand | ApprovalDecisionCommand | SteerRunCommand | StopProcessCommand | LabelThreadCommand | ArchiveThreadCommand | ThreadRoleCommand;
 
 /** The same commands as the agent process reads them: a start arrives already resolved against its workspace. */
-export type InternalRunCommand = Exclude<RunCommand, StartRunCommand> | InternalStartRunCommand;
+export type InternalRunCommand = Exclude<RunCommand, StartRunCommand | StartSubagentCommand> | InternalStartRunCommand | InternalStartSubagentCommand;
 
 /** The scheduler owns the run ID so it can correlate the renderer's run back to the tick that asked for it. */
 export type AutomationFire = {
@@ -334,8 +349,8 @@ export type RunEvent =
   | (RunEventBase & { type: "question.answered"; requestId: string; questionId: string; text: string })
   /** Without a question it closes every question of the request still open. */
   | (RunEventBase & { type: "question.closed"; requestId: string; questionId?: string })
-  /** `agentInitiated` marks a turn the agent started itself, which the thread takes on a run for. */
-  | (RunEventBase & { type: "run.started"; agentInitiated?: true })
+  /** `agentInitiated` marks a turn the agent started itself, which the thread takes on a run for. `asksOnly` marks one opened only to put a subagent's question to the user. */
+  | (RunEventBase & { type: "run.started"; agentInitiated?: true; asksOnly?: true })
   /** `limit` marks a run that failed because the account reached its plan's usage limit. */
   | (RunEventBase & { type: "run.status"; status: RunStatus; message?: string; limit?: UsageLimit })
   | (RunEventBase & { type: "assistant.delta"; messageId: string; text: string; append?: boolean; artifact?: true })
@@ -486,13 +501,14 @@ export function isRunCommand(value: unknown): value is RunCommand {
   if (command.type === "start") {
     return isStartCommand(command, false);
   }
+  if (command.type === "start-subagent") return isStartSubagentCommand(command, false);
   if (command.type === "memory-protection") return typeof command.enabled === "boolean";
   if (command.type === "reload-settings") return true;
   if (command.type === "cancel") return isString(command.taskId) && isString(command.runId);
   if (command.type === "answer-question") return isString(command.taskId) && isString(command.runId) && isString(command.requestId) && isString(command.questionId) && isString(command.text, MAX_PROMPT_LENGTH) && command.text.trim().length > 0;
   if (command.type === "dismiss-question") return isString(command.taskId) && isString(command.runId) && isString(command.requestId) && isString(command.questionId);
   if (command.type === "approval") return isString(command.taskId) && isString(command.runId) && isString(command.approvalId) && typeof command.allow === "boolean";
-  if (command.type === "steer") return isString(command.taskId) && isString(command.runId) && isString(command.messageId) && isString(command.prompt, MAX_PROMPT_LENGTH);
+  if (command.type === "steer") return isString(command.taskId) && isString(command.runId) && isString(command.messageId) && isString(command.prompt, MAX_PROMPT_LENGTH) && (command.ownWork === undefined || command.ownWork === true);
   if (command.type === "stop-process") return isString(command.taskId) && isString(command.processId);
   if (command.type === "label") return isString(command.taskId) && isString(command.title, MAX_TITLE_LENGTH);
   if (command.type === "archive") return isString(command.taskId) && isRunChannel(command.channel) && (command.continuation === undefined || isContinuation(command.continuation)) && typeof command.archived === "boolean";
@@ -503,6 +519,7 @@ export function isRunCommand(value: unknown): value is RunCommand {
 export function isInternalRunCommand(value: unknown): value is InternalRunCommand {
   const command = value as Record<string, unknown> | null;
   if (command?.type === "start") return isStartCommand(command, true);
+  if (command?.type === "start-subagent") return isStartSubagentCommand(command, true);
   return isRunCommand(value);
 }
 
@@ -525,6 +542,13 @@ function isStartCommand(command: Record<string, unknown>, internal: boolean) {
   if (!base || !(command.fastMode === undefined || isAgentEngine(command.engine) && capabilitiesFor(command.engine).fastMode && typeof command.fastMode === "boolean")) return false;
   if (!internal) return !["workspaceRoot", "projectless", "computerUse", "projectRoot", "cwd", "folder", "sessionId", "mode", "requestId"].some((key) => key in command);
   return isString(command.workspaceRoot, 4_096) && typeof command.projectless === "boolean" && isComputerUseRunConfig(command.computerUse) && (command.projectRoot === undefined || isString(command.projectRoot, 4_096));
+}
+
+/** A subagent's start is held to what a run's first turn on the same engine is. */
+function isStartSubagentCommand(command: Record<string, unknown>, internal: boolean) {
+  return isString(command.subagentId)
+    && ["operation", "continuation", "forkContinuation", "unattended", "coordinationRole", "projectWorkspaceId", "runId", "channel"].every((key) => command[key] === undefined)
+    && isStartCommand({ ...command, channel: "main", runId: command.subagentId, workspaceId: command.workspaceId ?? "projectless" }, internal);
 }
 
 export function isAutomationRequest(value: unknown): value is AutomationRequest {
@@ -641,7 +665,7 @@ export function isRunEvent(value: unknown): value is RunEvent {
   if (event.type === "question.requested") return isString(event.requestId) && isQuestionRequest(event.request);
   if (event.type === "question.answered") return isString(event.requestId) && isString(event.questionId) && isString(event.text, MAX_PROMPT_LENGTH);
   if (event.type === "question.closed") return isString(event.requestId) && (event.questionId === undefined || isString(event.questionId));
-  if (event.type === "run.started") return event.agentInitiated === undefined || event.agentInitiated === true;
+  if (event.type === "run.started") return (event.agentInitiated === undefined || event.agentInitiated === true) && (event.asksOnly === undefined || event.asksOnly === true && event.agentInitiated === true);
   if (event.type === "run.status") return (event.status === "running" || event.status === "awaiting-approval" || event.status === "succeeded" || event.status === "failed" || event.status === "cancelled") && (event.message === undefined || isString(event.message, 100_000)) && (event.limit === undefined || event.status === "failed" && isUsageLimit(event.limit));
   if (event.type === "assistant.delta") return isString(event.messageId) && typeof event.text === "string" && (event.append === undefined || event.append === true) && (event.artifact === undefined || event.artifact === true);
   if (event.type === "assistant.tail") return isString(event.messageId) && typeof event.text === "string" && event.text.length <= MAX_PROMPT_LENGTH;
@@ -680,7 +704,8 @@ export function isSubagentEvent(value: unknown): value is SubagentEvent {
   if (event.type === "subagent.started") {
     return isString(event.description, 100_000)
       && (event.agentType === undefined || isString(event.agentType))
-      && (event.sessionScoped === undefined || event.sessionScoped === true);
+      && (event.sessionScoped === undefined || event.sessionScoped === true)
+      && (event.engine === undefined || isString(event.engine));
   }
   if (event.type === "subagent.status") return (event.status === "working" || event.status === "idle")
     && (event.summary === undefined || isString(event.summary, 100_000));

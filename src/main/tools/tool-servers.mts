@@ -3,6 +3,7 @@ import { BROWSER_SERVER } from "./browser.mjs";
 import { COMPUTER_USE_SETUP_SERVER } from "./computer-use.mjs";
 import { COORDINATION_SERVER } from "./coordination.mjs";
 import { SIMULATOR_SERVER } from "./simulator.mjs";
+import { SUBAGENT_SERVER } from "./subagents.mjs";
 import { TERMINAL_SERVER } from "./terminal.mjs";
 import { THREAD_SERVER } from "./threads.mjs";
 
@@ -11,6 +12,7 @@ export const TOOL_SERVERS = [
   COMPUTER_USE_SETUP_SERVER,
   AUTOMATION_SERVER,
   THREAD_SERVER,
+  SUBAGENT_SERVER,
   COORDINATION_SERVER,
   BROWSER_SERVER,
   SIMULATOR_SERVER,

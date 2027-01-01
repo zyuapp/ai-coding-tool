@@ -8,6 +8,7 @@ import { engineProviders } from "./engines.mjs";
 import { SessionPool } from "./agent/session-pool.mjs";
 import { ThreadChannel } from "./agent/thread-channel.mjs";
 import { RunCoordinator } from "./agent/run-coordinator.mjs";
+import { SubagentRuns } from "./agent/subagent-runs.mjs";
 import { isWritePathInside } from "./path-policy.mjs";
 import { McpHttpHost } from "./tools/mcp-http-host.mjs";
 import { setAppPluginRoot } from "./app-plugin.mjs";
@@ -41,16 +42,25 @@ setAppPluginRoot(process.argv[3] || undefined);
 const toolHost = new McpHttpHost();
 /** A channel's engines share one pool, so the warm sessions of a channel are capped together. */
 const pools: SessionPool[] = [];
-const engines = async () => {
-  const pool = new SessionPool();
+const engines = async (pool = new SessionPool()) => {
   pools.push(pool);
   return new EngineRouter(await engineProviders({ host: toolHost, pool, generatedImages: process.argv[2] }));
 };
-const providers = { main: await engines(), side: await engines() };
+const subagentPool = new SessionPool();
+const providers = { main: await engines(), side: await engines(), subagents: await engines(subagentPool) };
 const coordinators = {
-  main: new RunCoordinator(providers.main, (event) => parentPort.postMessage(event), coordinatorOptions),
+  main: new RunCoordinator(providers.main, (event) => parentPort.postMessage(event), { ...coordinatorOptions, subagents: (taskId) => threads.subagentsFor(taskId) }),
   side: new RunCoordinator(providers.side, (event) => parentPort.postMessage(event), coordinatorOptions),
 };
+
+const subagents = new SubagentRuns(providers.subagents, (event) => parentPort.postMessage(event), {
+  isWritePathInside,
+  browser: coordinatorOptions.browser,
+  simulator: coordinatorOptions.simulator,
+  terminal: coordinatorOptions.terminal,
+  authorize: (place, subagent, intent, signal) => coordinators.main.authorizeSubagent(place, subagent, intent, signal),
+  retire: (subagentId) => subagentPool.retire(subagentId),
+});
 
 async function reloadSettings() {
   try {
@@ -92,12 +102,13 @@ type RunCommandHandlers = { [Type in InternalRunCommand["type"]]: (command: Extr
 const runCommands: RunCommandHandlers = {
   "memory-protection": () => {},
   "reload-settings": () => void reloadSettings(),
+  "start-subagent": (command) => subagents.start(command),
   start: (command) => coordinators[command.channel].start(command),
   cancel: (command) => whichever((coordinator) => coordinator.cancel(command.taskId, command.runId)),
   "answer-question": (command) => whichever((coordinator) => coordinator.answerQuestion(command.taskId, command.runId, command.requestId, command.questionId, command.text)),
   "dismiss-question": (command) => whichever((coordinator) => coordinator.dismissQuestion(command.taskId, command.runId, command.requestId, command.questionId)),
-  steer: (command) => whichever((coordinator) => coordinator.steer(command.taskId, command.runId, command.messageId, command.prompt)),
-  "stop-process": (command) => whichever((coordinator) => coordinator.stopProcess(command.taskId, command.processId)),
+  steer: (command) => whichever((coordinator) => coordinator.steer(command.taskId, command.runId, command.messageId, command.prompt, command.ownWork)),
+  "stop-process": (command) => subagents.stop(command.processId) || whichever((coordinator) => coordinator.stopProcess(command.taskId, command.processId)),
   label: (command) => whichever((coordinator) => coordinator.labelThread(command.taskId, command.title)),
   archive: (command) => coordinators[command.channel].archiveThread(command.taskId, command.continuation, command.archived),
   role: (command) => { for (const coordinator of Object.values(coordinators)) coordinator.retireOutOfRole(command.taskId, command.coordinationRole); },

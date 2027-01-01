@@ -27,12 +27,18 @@ export function useSubagentInspection(workspace: Workspace) {
     void workspace.actions.inspectSubagent(id);
   }, [workspace.actions]);
 
+  /** From outside the panel, which opens to show it. */
+  const open = useCallback((id: string) => {
+    inspect(id);
+    void workspace.actions.openDockPanel("agents");
+  }, [inspect, workspace.actions]);
+
   function close() {
     setSelected(null);
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.agents-panel input, .agents-panel button')?.focus());
   }
 
-  return { inspected, inspect, close, clear: () => setSelected(null) };
+  return { inspected, inspect, open, close, clear: () => setSelected(null) };
 }
 
 /** Esc reaches the reducer, which is the only thing that knows which layer is open and where the caret is. */
@@ -81,13 +87,14 @@ export function useComposerFocusRecovery(dispatchRef: RefObject<Dispatch>, view:
   }, [dockOpen, sidebarOpen, settingsVisible, pageTookKeys, dockFocus, dockTab]);
 }
 
-/** What a link inside a message reaches for: another thread, a file, or a page of its own. */
-export function useMessageLinks(dispatchRef: RefObject<Dispatch>) {
+/** What a link inside a message reaches for: another thread, a subagent, a file, or a page of its own. */
+export function useMessageLinks(dispatchRef: RefObject<Dispatch>, openSubagent: (id: string) => void) {
   return useMemo<MessageLinkActions>(() => ({
     selectThread: (threadId: string) => void dispatchRef.current({ type: "task.select", taskId: threadId }),
+    openSubagent,
     openFile: (path: string, line: number | null) => void dispatchRef.current({ type: "file.open", path, line: line ?? undefined }),
     openUrlInApp: (url: string) => void dispatchRef.current({ type: "browser.open", url, newTab: true }),
     openImage: (source: string, gallery?: string[]) => void dispatchRef.current({ type: "image.open", source, ...(gallery && gallery.length > 1 ? { gallery } : {}) }),
     openCommit: (commit: string, taskId?: string) => void dispatchRef.current({ type: "diff.open-commit", commit, taskId }),
-  }), []);
+  }), [openSubagent]);
 }

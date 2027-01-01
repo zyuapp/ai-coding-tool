@@ -2,13 +2,14 @@ import { z } from "zod";
 import { MAX_ID_LENGTH, MAX_PROMPT_LENGTH, MAX_SEARCH_TEXT, MAX_THREAD_WAIT_MS } from "../../contracts/ipc.js";
 import type { ComputerProjects, ExternalCommand, ProjectSummary, ThreadCommandResult, ThreadListQuery, ThreadSummary, ThreadTranscript, ThreadWaitResult } from "../../contracts/threads.js";
 import type { RunOperation } from "../../contracts/ipc.js";
-import { AGENT_EFFORTS, AGENT_ENGINES, BUILT_IN_MODELS, isModelId, modelsFor, type AgentEngine, type AgentModel } from "../../domain/agent-engine.js";
+import type { AgentEngine, AgentModel } from "../../domain/agent-engine.js";
 import type { AgentEffort } from "../../domain/run.js";
 import { awayStatus } from "../../domain/computers.js";
 import { MAX_PATH_LENGTH } from "../../contracts/phone-commands.js";
 import { parseRepository } from "../../domain/repository.js";
 import { THREAD_ROLES, type ThreadRole } from "../../domain/thread-role.js";
 import { DELIVERIES, MAX_BRIEF_FIELD, MAX_PROPOSAL_COMPUTER, MAX_PROPOSAL_PROJECT, MAX_PROPOSAL_TITLE, leadsThreads, type CoordinationRole, type Delivery } from "../../domain/coordination.js";
+import { effortFieldOf, engineField, modelFieldOf } from "./model-fields.mjs";
 import { bindTools, defineTool, type ToolDefinition } from "./tool-definition.mjs";
 import type { BriefDialect, ToolServer } from "./tool-server.mjs";
 
@@ -40,32 +41,12 @@ const projectField = z.string().min(1).max(MAX_PROPOSAL_PROJECT).optional().desc
   "\"current\" (the default) for the project this thread belongs to, \"all\" for every project, or a project named by its folder name or its path.",
 );
 
-const builtIn = AGENT_ENGINES.flatMap((engine) => modelsFor(BUILT_IN_MODELS, engine).map((model) => ({ engine, model: model.id, label: model.label })));
-const modelIds = [...new Set(builtIn.map(({ model }) => model))];
-/** An id with the name the picker gives it, where that name is not the id itself, so a caller told "sol" knows which id it is. */
-const namedId = (id: AgentModel) => {
-  const label = builtIn.find(({ model }) => model === id)?.label;
-  return label && label.toLowerCase() !== id ? `${id} (${label})` : id;
-};
-/**
- * Models an engine names for itself are only known to the window, which refuses one no engine
- * offers, so any well-formed id is taken here and the built-in ones are named to the caller.
- */
-/** A name said with spaces, as "GLM 5.3 Flash", is taken hyphenated, which the window reads as the same name. */
-const modelFieldOf = (omitted: string) => z.string().trim().max(256).transform((name) => name.replace(/\s+/g, "-"))
-  .refine(isModelId, "Not a model this thread can start on.").optional().describe(
-    `Model for the new thread: one of ${modelIds.map(namedId).join(", ")}; an engine (${AGENT_ENGINES.join(", ")}) for that engine's default model; or any other model in the app's model picker. Name a model by its id or by the name the picker shows; a name several providers offer resolves to the one the user pinned. Omit to ${omitted}`,
-  );
-const modelField = modelFieldOf("inherit the calling thread's model.");
-const engineField = z.enum(AGENT_ENGINES as [AgentEngine, ...AgentEngine[]]).optional().describe("The engine to run model on, needed only when more than one engine offers it.");
+const modelField = modelFieldOf("the new thread", "inherit the calling thread's model.");
 const roleIds = THREAD_ROLES.map((option) => option.role);
 const roleField = z.enum(roleIds as [ThreadRole, ...ThreadRole[]]).optional().describe(
   "The part the new thread plays beside the others: coordinator, implementer, reviewer, or researcher. Set reviewer for review threads; a reviewer starts on Auto, or on Bypass where its engine has no Auto, and stays in Threads unless it needs the user's approval.",
 );
-const effortFieldOf = (omitted: string) => z.enum(AGENT_EFFORTS as [AgentEffort, ...AgentEffort[]]).optional().describe(
-  `Effort for the new thread. Omit to ${omitted}`,
-);
-const effortField = effortFieldOf("inherit the calling thread's effort when the selected model supports it, otherwise use that engine's default.");
+const effortField = effortFieldOf("the new thread", "inherit the calling thread's effort when the selected model supports it, otherwise use that engine's default.");
 
 const computerField = z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe('A paired computer to start it on, named by its name or ID, or "this" (the default). There it starts in the project checkout unless worktree or worktreeId says otherwise.');
 const ledComputerField = z.string().trim().max(MAX_PROPOSAL_COMPUTER).optional().describe("A paired computer to run it on, named by its name or ID, in a project there.");
@@ -101,8 +82,8 @@ const START_INPUT = { ...NEW_THREAD_INPUT, computer: computerField, noProject: n
 function ledStartInput(whose: string) {
   return {
     ...NEW_THREAD_INPUT,
-    model: modelFieldOf(`run it on the model ${whose} threads run on.`),
-    effort: effortFieldOf(`run it at the effort ${whose} threads run at, or the nearest one the selected model takes.`),
+    model: modelFieldOf("the new thread", `run it on the model ${whose} threads run on.`),
+    effort: effortFieldOf("the new thread", `run it at the effort ${whose} threads run at, or the nearest one the selected model takes.`),
   };
 }
 

@@ -62,7 +62,7 @@ export class OpenCodeServices {
   async catalog() {
     return this.use(async (client) => {
       const [models, providers, fallback] = await Promise.all([
-        client.request<OpenCodeModel[]>("GET", "/api/model"),
+        readLoaded<OpenCodeModel>(client, "/api/model"),
         client.request<OpenCodeProvider[]>("GET", "/api/provider").catch(() => []),
         client.request<OpenCodeModel | undefined>("GET", "/api/model/default").catch(() => undefined),
       ]);

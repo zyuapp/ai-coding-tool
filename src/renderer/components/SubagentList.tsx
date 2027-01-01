@@ -1,7 +1,9 @@
 import { memo, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { LuBot as Bot, LuCircleCheckBig as CheckCircle2, LuCircleDot as CircleDot, LuCirclePause as CirclePause, LuCircleStop as CircleStop, LuCircleX as XCircle } from "react-icons/lu";
-import { OPEN_SUBAGENT_GROUPS, orderSubagents, subagentLine, subagentStatusLabel as statusLabel, type Subagent, type SubagentGroup, type SubagentGroups, type SubagentStatus } from "../../domain/run";
+import { OPEN_SUBAGENT_GROUPS, orderSubagents, subagentStatusLabel as statusLabel, type Subagent, type SubagentGroup, type SubagentGroups, type SubagentStatus } from "../../domain/run";
+import { subagentLine } from "../../application/subagent-line";
+import { useModelCatalog } from "../model-catalog";
 import { shortcutTip } from "./TooltipLayer";
 import { Button, Segmented } from "../ui/Button";
 import { Chip } from "../ui/Chip";
@@ -36,7 +38,7 @@ export function matchSubagents(subagents: Subagent[], status: SubagentStatus | n
   const needle = query.trim().toLowerCase();
   return orderSubagents(subagents).filter((subagent) =>
     (!status || subagent.status === status)
-    && (!needle || `${subagent.description} ${subagent.lastToolName ?? ""} ${subagent.summary ?? ""}`.toLowerCase().includes(needle)));
+    && (!needle || `${subagent.description} ${subagent.lastToolName ?? ""} ${subagent.summary ?? ""} ${subagent.model ?? ""}`.toLowerCase().includes(needle)));
 }
 
 function countByStatus(subagents: Subagent[]) {
@@ -46,7 +48,7 @@ function countByStatus(subagents: Subagent[]) {
 }
 
 export const SubagentRow = memo(function SubagentRow({ subagent, onSelect }: { subagent: Subagent; onSelect: (id: string) => void }) {
-  const line = subagentLine(subagent);
+  const line = subagentLine(useModelCatalog(), subagent);
   return (
     <ListRow
       className="agent-row"

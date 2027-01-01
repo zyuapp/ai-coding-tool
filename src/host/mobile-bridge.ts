@@ -3,6 +3,7 @@ import { mobileArchivedThreads, mobileThreadHistory, mobileThreadRead, phoneEdit
 import { mobileFind } from "../application/mobile-find.js";
 import { mobileWorktrees } from "../application/mobile-settings.js";
 import type { WorkspaceState } from "../application/workspace-state.js";
+import { engineCatalog } from "../domain/agent-engine.js";
 import { wholeActivity } from "../domain/run.js";
 import type { Thread } from "../domain/thread.js";
 import { reduce } from "../application/workspace-reducer.js";
@@ -218,9 +219,10 @@ function threadHolder(host: MobileBridgeHost, taskId: string): { state: Workspac
 async function subagentLog(host: MobileBridgeHost, reader: MobileBridgeReader, query: Extract<MobileQuery, { kind: "subagent" }>) {
   const { remote } = threadHolder(host, query.taskId);
   const stored = remote ? [] : await reader.loadSubagentActivity(query.taskId, query.id);
-  const subagent = threadHolder(host, query.taskId).state.subagents[query.taskId]?.find((item) => item.id === query.id);
+  const { state } = threadHolder(host, query.taskId);
+  const subagent = state.subagents[query.taskId]?.find((item) => item.id === query.id);
   if (!subagent) throw new Error("That subagent is no longer in the thread.");
-  return subagentRead(subagent, wholeActivity(stored, subagent.activity), query.limit, query.seen);
+  return subagentRead(engineCatalog(state.engineStatus), subagent, wholeActivity(stored, subagent.activity), query.limit, query.seen);
 }
 
 function workflowSteps(host: MobileBridgeHost, query: Extract<MobileQuery, { kind: "workflow" }>) {

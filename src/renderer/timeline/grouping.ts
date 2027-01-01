@@ -4,7 +4,7 @@ import type { ThreadStart } from "../../application/coordination-view";
 import type { MemoryNote } from "../../domain/coordination";
 
 type TimelineEntry =
-  /** `from` names what a folded message's row says it is: its threads' news, or the thread that sent it. */
+  /** `from` names what a folded message's row says it is: its threads' news, or the thread or subagent that sent it. */
   | { kind: "message"; id: string; message: ConversationMessage; from?: string }
   | { kind: "turn"; id: string; steps: ConversationMessage[]; final: ConversationMessage | null; endsAt: number | null; live: boolean }
   /** Threads a coordinator started, drawn as cards where they began. */
@@ -48,7 +48,7 @@ export function groupTimeline(messages: ConversationMessage[], { running, tailMe
   let open: ConversationMessage[] | null = null;
   for (const message of messages) {
     if (message.kind === "user" || message.kind === "system" || message.artifact) {
-      const from = coordinator ? threadSender(message) : undefined;
+      const from = foldedSender(message, coordinator);
       groups.push({ kind: "message", id: message.id, message, ...(from ? { from } : {}) });
       open = null;
       continue;
@@ -118,9 +118,9 @@ function placesOf<Item>(entries: readonly TimelineEntry[], items: readonly Item[
   return after;
 }
 
-/** A coordinator's threads speak to it often, so their messages fold to one row behind the user's own words and its answers. */
-function threadSender(message: ConversationMessage) {
-  return message.kind === "user" ? senderLabel(message.origin) : undefined;
+/** A coordinator's threads speak to it often, and any thread's subagents at length, so their messages fold to one row behind the user's own words and the answers. */
+function foldedSender(message: ConversationMessage, coordinator: boolean) {
+  return message.kind === "user" && (coordinator || message.origin?.kind === "subagent") ? senderLabel(message.origin) : undefined;
 }
 
 function isUpdate(entry: TimelineEntry) {

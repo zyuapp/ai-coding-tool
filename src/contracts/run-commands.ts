@@ -1,8 +1,16 @@
 import { isReviewTarget, type ReviewTarget } from "../domain/review.js";
-import { agentThread, boolean, literals, optionalText, text, type Declarations } from "./command-declaration.js";
+import { isAgentEffort, isAgentEngine, type AgentEngine } from "../domain/agent-engine.js";
+import type { AgentEffort } from "../domain/run.js";
+import { agentThread, boolean, literals, namesThread, optional, optionalText, text, type Declarations } from "./command-declaration.js";
+import { isString, MAX_PROMPT_LENGTH } from "./ipc.js";
 import * as phone from "./phone-commands.js";
 
+/** The most text a subagent is named by. */
+export const MAX_SUBAGENT_DESCRIPTION = 200;
+
 export type RunControlCommand =
+  /** Hands a piece of a thread's work to a subagent the app runs for it, on any model. What it comes back with reaches the thread on its own. */
+  | { type: "subagent.start"; taskId: string; description: string; prompt: string; model?: string; engine?: AgentEngine; effort?: AgentEffort }
   | { type: "resource.resume"; taskId: string }
   | { type: "run.cancel"; taskId?: string }
   /** Compacts an idle thread whose model compacts on request, without adding a user message to it. */
@@ -36,7 +44,11 @@ const addressesQuestion: phone.PhoneRule = (command) => phone.isString(command.t
 const answers: phone.PhoneRule = (command) => addressesQuestion(command)
   && (command.text === undefined || phone.isString(command.text, phone.MAX_PROMPT_LENGTH)) && command.attachments === undefined;
 
+const startsSubagent = (command: { taskId: string; description: string; prompt: string }) => namesThread(command)
+  && isString(command.description, MAX_SUBAGENT_DESCRIPTION) && isString(command.prompt, MAX_PROMPT_LENGTH);
+
 export const runControlCommands = {
+  "subagent.start": { fields: { taskId: text, description: text, prompt: text, model: optionalText, engine: optional(isAgentEngine), effort: optional(isAgentEffort) }, at: "thread", agent: startsSubagent },
   "resource.resume": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   "run.cancel": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: phone.namesThread },
   "run.compact": { fields: { taskId: optionalText }, at: "thread", phone: phone.namesThread },

@@ -6,6 +6,7 @@ import type { FindingBridge } from "../tools/automation.mjs";
 import type { BrowserBridge } from "../tools/browser.mjs";
 import type { CoordinationBridge } from "../tools/coordination.mjs";
 import type { SimulatorBridge } from "../tools/simulator.mjs";
+import type { SubagentBridge, SubagentStart } from "../tools/subagents.mjs";
 import type { TerminalBridge } from "../tools/terminal.mjs";
 import type { ThreadBridge } from "../tools/threads.mjs";
 import type { CoordinationState, DecisionRequest, MemoryChange, ProposalRequest } from "../../domain/coordination.js";
@@ -53,6 +54,16 @@ export class ThreadChannel {
         { taskId, op: "command", command, ...(computer === undefined ? {} : { computer }), ...(noProject ? { noProject } : {}) },
         command.type === "project.add" && command.clone !== undefined ? CLONE_TOOL_MS : command.type === "worktree.delete" ? WORKTREE_DELETE_TIMEOUT : command.type.startsWith("browser.") ? this.timeout : this.remoteTimeout,
       ) as Promise<ThreadCommandResult>,
+    };
+  }
+
+  /** The thread is stamped on here, so a run only ever starts a subagent for itself. */
+  subagentsFor(taskId: string): SubagentBridge {
+    return {
+      start: async (subagent: SubagentStart) => {
+        const { notice } = await this.request({ taskId, op: "command", command: { type: "subagent.start", taskId, ...subagent } }) as ThreadCommandResult;
+        return notice ?? "The subagent started.";
+      },
     };
   }
 

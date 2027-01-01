@@ -11,7 +11,10 @@ import { coordinationMembers, memberActivity } from "../application/coordination
 import { canResolve, coordinatedThreadStatus } from "../application/coordinated-thread-status.js";
 import type { PairedComputer } from "../application/state/computers.js";
 import { newThreadSend, threadProposal, type NewThreadSend } from "../application/thread-starts.js";
+import type { Subagent } from "../domain/run.js";
 import type { Thread } from "../domain/thread.js";
+import { modelLabel } from "../domain/agent-engine.js";
+import { catalogOf } from "../application/state/engines.js";
 import { projectFor, worktreeById, worktreeClaimants, worktreeFor } from "../application/thread-location.js";
 import { isNews, unreadFindings } from "../domain/attention.js";
 import { isOneShotSchedule } from "../domain/automation.js";
@@ -166,6 +169,12 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
       const result = await host.execute(command).completed;
       return result.ok ? ok({ thread: null }) : failed(result.message);
     }
+    if (command.type === "subagent.start") {
+      const result = await host.execute(command).completed;
+      if (!result.ok) return failed(result.message);
+      const started = host.state().subagents[command.taskId]?.find((subagent) => subagent.id === result.subagentId);
+      return ok({ thread: null, notice: `Started the subagent "${command.description}"${started ? ` on ${subagentRuns(host.state(), started)}` : ""}. Its result reaches you as a message when it is done.` });
+    }
     if (command.type === "worktree.delete") {
       const root = before.worktrees.find((worktree) => worktree.id === command.worktreeId)?.root;
       if (root && before.deletingWorktrees.includes(root)) return failed("That worktree is already being deleted.");
@@ -217,6 +226,11 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
   } catch (error) {
     return failed(errorMessage(error));
   }
+}
+
+/** What a subagent the app runs runs on, by the names a picker gives them. */
+function subagentRuns(state: WorkspaceState, { engine, model, effort }: Subagent) {
+  return [model ? modelLabel(catalogOf(state), engine, model) : "its engine's own model", ...(effort ? [`${effort} effort`] : [])].join(" at ");
 }
 
 const MOVE_FOLLOW_UP_ERROR = "Only a thread moving itself passes then. To have another thread go on after its move, message it with message_thread.";

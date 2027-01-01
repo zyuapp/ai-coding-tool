@@ -198,7 +198,7 @@ type RunPickup = "warming" | "carrying-on" | "agent";
  */
 export function beginRun(state: WorkspaceState, taskId: string, runId: string, provenance: RunProvenance = ATTENDED_RUN, before?: ThreadMark, pickup?: RunPickup): WorkspaceState {
   /** A run that starts is the thread picked back up, whatever its place in line. */
-  const threads = withoutOutcome(state.threads, new Set([taskId])).map((thread) => thread.id === taskId ? openedTurn(pickedUp(thread, pickup), provenance) : thread);
+  const threads = withoutOutcome(state.threads, new Set([taskId])).map((thread) => thread.id === taskId ? openedTurn(provenance.operation === "approval" ? thread : pickedUp(thread, pickup), provenance) : thread);
   const messagesBefore = threads.find((thread) => thread.id === taskId)?.messages.length ?? 0;
   const mark = before ?? threadMark(state.threads.find((thread) => thread.id === taskId));
   /** The turn the agent opens itself to answer what Stop all stopped ends quietly too. */
@@ -234,6 +234,20 @@ function withAttendedRun(state: WorkspaceState, taskId: string): WorkspaceState 
   return afterward(state, attendedRun(state, taskId));
 }
 
+/**
+ * A queued message on its way into the run going on its thread. What a subagent came back with is the
+ * agent's own work landing, so it leaves a run nobody is watching unwatched.
+ */
+export function steeredIn(state: WorkspaceState, active: ActiveRun, message: QueuedMessage): Step {
+  const { taskId, runId } = active;
+  const ownWork = message.origin?.kind === "subagent";
+  const steering = { edits: [queuedIn(runsOf(state), taskId, queuedFor(state, taskId).map((item) => item.id === message.id ? { ...item, steering: true } : item))] };
+  return andThen(state, steering, (next) => ({
+    ...(ownWork ? {} : attendedRun(next, taskId)),
+    effects: [{ type: "send-run-command", command: { type: "steer", taskId, runId, messageId: message.id, prompt: sideChatPrompt(state, taskId, message.prompt), ...(ownWork ? { ownWork } : {}) } }],
+  }));
+}
+
 /** {@link withAttendedRun}, as the edits it makes. */
 export function attendedRun(state: WorkspaceState, taskId: string): Step {
   const active = state.activeRuns[taskId];
@@ -243,16 +257,19 @@ export function attendedRun(state: WorkspaceState, taskId: string): Step {
 
 /**
  * A steered message joined the run, so it leaves the queue and takes its place in the thread. One
- * that is not the user's own makes a turn they started no longer only theirs.
+ * that is not the user's own makes a turn they started no longer only theirs, unless it is work the
+ * turn itself handed out coming back.
  */
 export function withDeliveredMessage(state: WorkspaceState, taskId: string, messageId: string): WorkspaceState {
   const queued = queuedFor(state, taskId);
   const delivered = queued.find((message) => message.id === messageId);
   if (!delivered) return state;
   const active = state.activeRuns[taskId];
+  const ownWork = delivered.origin?.kind === "subagent";
   /** Only a message marked the user's own as it was sent keeps their turn theirs: a thread's steer into itself carries no origin, and is not. */
-  const joined = active?.usersOwn && !delivered.usersOwn ? withActiveRun(state, taskId, withoutUsersOwn(active)) : state;
-  return updateThread(withAttendedRun(withQueued(joined, taskId, queued.filter((message) => message.id !== messageId)), taskId), taskId, (thread) => ({
+  const joined = active?.usersOwn && !delivered.usersOwn && !ownWork ? withActiveRun(state, taskId, withoutUsersOwn(active)) : state;
+  const taken = withQueued(joined, taskId, queued.filter((message) => message.id !== messageId));
+  return updateThread(ownWork ? taken : withAttendedRun(taken, taskId), taskId, (thread) => ({
     ...thread,
     messages: [...thread.messages, createSentMessage(delivered)],
     updatedAt: now(),
@@ -266,8 +283,11 @@ function withoutUsersOwn({ usersOwn: _joined, ...run }: ActiveRun): ActiveRun {
 /** A rejected steer stays queued, with its controls restored and the error on its own surface. */
 export function withSteeringFailure(state: WorkspaceState, taskId: string, messageId: string, error: string): WorkspaceState {
   const queued = queuedFor(state, taskId);
-  if (!queued.some((message) => message.id === messageId && message.steering)) return state;
+  const failed = queued.find((message) => message.id === messageId && message.steering);
+  if (!failed) return state;
   const next = withQueued(state, taskId, queued.map((message) => message.id === messageId ? { ...message, steering: false } : message));
+  /** Nobody asked for a subagent's result to go now, so it waits for the next turn without a word. */
+  if (failed.origin?.kind === "subagent") return next;
   return next.sideChats.some((chat) => chat.id === taskId)
     ? withSideChat(next, taskId, (chat) => ({ ...chat, error }))
     : { ...next, actionError: error, actionErrorPage: null };

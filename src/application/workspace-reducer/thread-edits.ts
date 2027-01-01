@@ -3,7 +3,7 @@
  * through the functions here, and changes that span features are the functions here that make them.
  */
 import type { ThreadsState } from "../state/threads.js";
-import { endedTurn, openedTurn, restoredTestimony, withdrawRun, type ActiveRun, type FinishedVerdict, type RunProvenance, type ThreadMark } from "../thread-run-state.js";
+import { endedTurn, openedTurn, restoredTestimony, withSpent, withdrawRun, type ActiveRun, type FinishedVerdict, type RunProvenance, type ThreadMark } from "../thread-run-state.js";
 import { readRow } from "../thread-attention.js";
 import { dismissed, readAttention, withAllRead, withClosedIssues, withFinding } from "../../domain/attention.js";
 import { asCoordinator, reopenedIfStuck, withCoordinationNote, withoutAnswer, withScreening, type CoordinationNote, type ScreenedNeed } from "../../domain/coordination.js";
@@ -141,6 +141,11 @@ export function withdrawnIn<Field extends keyof Thread>(edit: ThreadsChange<Fiel
 /** How the last turn ended, its verdict and its report put back, as {@link restoredTestimony} has it. */
 export function testimonyRestoredIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, id: string, before: ThreadMark): ThreadsChange<Field> {
   return mapped(edit, id, (thread) => restoredTestimony(thread, before));
+}
+
+/** What work done for a thread on `model` spent, counted beside its own. */
+export function spentIn<Field extends keyof Thread>(edit: ThreadsChange<Field>, id: string, model: string, tokens: number): ThreadsChange<Field> {
+  return mapped(edit, id, (thread) => withSpent(thread, model, tokens));
 }
 
 /** A usage limit one thread's run reached, which every waiting thread of its engine waits for too. */

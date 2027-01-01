@@ -441,7 +441,7 @@ export class CodexSession {
     const settings = { cwd: seed.workspaceRoot, model: seed.model, serviceTier: seed.fastMode ? "priority" : "default", approvalPolicy: policy.approvalPolicy, sandbox: policy.sandbox, approvalsReviewer: policy.approvalsReviewer, config: { model_reasoning_effort: seed.effort }, developerInstructions: brief.instructions.join("\n\n") };
     const continuation = continuationOf(seed);
     const started = continuation === undefined
-      ? await client.request("thread/start", settings)
+      ? await client.request("thread/start", seed.subagent ? { ...settings, ephemeral: true } : settings)
       : seed.forkContinuation
         ? await client.request("thread/fork", { threadId: continuation, ...settings, excludeTurns: true })
         : await resumeThread(client, continuation, settings).catch((error: unknown) => {
@@ -456,7 +456,7 @@ export class CodexSession {
       });
     }
     this.threadId = started.thread.id;
-    this.record.opened(client, this.threadId, seed.workspaceRoot);
+    if (!seed.subagent) this.record.opened(client, this.threadId, seed.workspaceRoot);
     /** A thread that came back from disk already has the rollout the record is written against. */
     if (continuation !== undefined) this.record.began();
     subagents.setRootThreadId(this.threadId);

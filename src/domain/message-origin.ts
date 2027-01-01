@@ -8,6 +8,8 @@ export type MessageOrigin =
   | { kind: "automation"; runNumber: number }
   /** A coordinator's batch of news from its threads, or, as `news`, what Home is to tell the user of threads it did not start. */
   | { kind: "coordination"; news?: true }
+  /** What a subagent the app runs for this thread came back with. */
+  | { kind: "subagent"; id: string; title: string }
   /** Written by a build that kept only a label, which is all that says where it came from. */
   | { kind: "legacy"; label: string };
 
@@ -25,6 +27,7 @@ const FROM = "From ";
 const ON = " on ";
 const SEPARATOR = " · ";
 const COORDINATION = "Thread updates";
+const SUBAGENT = "Subagent";
 const AUTOMATION = /^Automation run #(\d+)$/;
 
 /** What a message's origin reads as. */
@@ -33,6 +36,7 @@ export function originLabel(origin: MessageOrigin): string {
     case "thread": return `${FROM}${threadName(origin)}${origin.threadId ? `${SEPARATOR}${origin.threadId}` : ""}`;
     case "automation": return `Automation run #${origin.runNumber}`;
     case "coordination": return COORDINATION;
+    case "subagent": return subagentLabel(origin);
     case "legacy": return origin.label;
   }
 }
@@ -41,7 +45,12 @@ export function originLabel(origin: MessageOrigin): string {
 export function senderLabel(origin: MessageOrigin | undefined): string | undefined {
   if (origin?.kind === "thread") return `${FROM}${threadName(origin)}`;
   if (origin?.kind === "coordination") return COORDINATION;
+  if (origin?.kind === "subagent") return subagentLabel(origin);
   return undefined;
+}
+
+function subagentLabel(origin: Extract<MessageOrigin, { kind: "subagent" }>) {
+  return `${SUBAGENT}${SEPARATOR}${origin.title}`;
 }
 
 function threadName(origin: Extract<MessageOrigin, { kind: "thread" }>) {

@@ -9,11 +9,14 @@ import type { BrowserBridge } from "../tools/browser.mjs";
 import type { CoordinationBridge } from "../tools/coordination.mjs";
 import type { SimulatorBridge } from "../tools/simulator.mjs";
 import type { TerminalBridge } from "../tools/terminal.mjs";
+import type { SubagentBridge } from "../tools/subagents.mjs";
 import type { ThreadBridge } from "../tools/threads.mjs";
 
 export type SteerMessage = {
   messageId: string;
   prompt: string;
+  /** Set for what nobody is waiting to say, such as a subagent's result, which joins once the agent finishes its sentence or its tool rather than cutting in. */
+  waits?: true;
 };
 
 /** Messages the user pushed into a run that had already started. Resolves null once the run is over. */
@@ -89,6 +92,13 @@ export type ProviderRunInput = {
   /** Only alongside `automations`: the two tools that use it live on the automation surface. */
   findings?: FindingBridge;
   threads?: ThreadBridge;
+  /** Starts subagents for the thread on any engine's models. */
+  subagents?: SubagentBridge;
+  /**
+   * Set when the run is itself a subagent the app runs for a thread: it delegates to none of its own,
+   * and its engine keeps no record of it.
+   */
+  subagent?: true;
   /** The part the run plays beside a coordinator, and the tools that come with it. */
   coordinationRole?: CoordinationRole;
   coordination?: CoordinationBridge;

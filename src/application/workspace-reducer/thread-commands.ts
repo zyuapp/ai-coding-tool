@@ -32,6 +32,7 @@ import { isHome } from "../../domain/home.js";
 import { isSnoozeHours } from "../../domain/thread-snooze.js";
 import { pauseCancelled } from "../limit-pauses.js";
 import { capabilitiesFor, defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, modelHasEffort, threadModel, type AgentEngine, type AgentModel, type EngineId } from "../../domain/agent-engine.js";
+import { subagentsStopped } from "./subagents.js";
 import { threadBusy } from "../run-record.js";
 import type { AgentDraft } from "../../domain/agent-draft.js";
 import type { AgentEffort } from "../../domain/run.js";
@@ -190,6 +191,7 @@ function archiveThread(state: WorkspaceState, taskId: string): ThreadStep {
       effects: retireAutomations(state, [taskId]),
     }),
     (parked) => active ? cancelling(parked, active) : {},
+    (parked) => subagentsStopped(parked, taskId),
     () => ({ effects: [...fileThread(state, state.threads.find((thread) => thread.id === taskId), true), ...[...closed].map((tabId): WorkspaceEffect => ({ type: "browser.close", tabId }))] }),
   ]);
 }

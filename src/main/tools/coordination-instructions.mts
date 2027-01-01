@@ -69,5 +69,5 @@ export function coordinationInstructions(role: CoordinationRole | undefined, { w
   return [MEMBER_INSTRUCTIONS, ownCheckoutInstructions(workspaceRoot, projectRoot), ...(dialect.ownCheckoutCommits ? [dialect.ownCheckoutCommits] : [])];
 }
 
-/** Claude's own ways to hand work to an agent, which a coordinator goes without so all it delegates is in threads the user can see. */
+/** Claude's own ways to hand work to an agent, which a coordinator goes without so all it delegates is in threads the user can see, and a subagent the app runs goes without so it hands nothing on. */
 export const COORDINATOR_WITHHELD_TOOLS = ["Agent", "Workflow"];

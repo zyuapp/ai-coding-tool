@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { LuBot as Bot, LuChevronUp as ChevronUp, LuLoaderCircle as LoaderCircle, LuWrench as Wrench } from "react-icons/lu";
 import { subagentStatusLabel, type Subagent, type SubagentActivity } from "../../domain/run";
-import { effortLabel } from "../../domain/agent-engine";
+import { effortLabel, subagentModelLabel } from "../../domain/agent-engine";
+import { useModelCatalog } from "../model-catalog";
 import { Copyable } from "./CopyButton";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { ConfirmAction } from "../ui/ConfirmAction";
@@ -39,6 +40,9 @@ export function SubagentInspector({ subagent, finding = false, onClose, onStop }
   onClose: () => void;
   onStop: (id: string) => void;
 }) {
+  const model = subagentModelLabel(useModelCatalog(), subagent) ?? subagent.model;
+  /** What a subagent came back with is often the last thing it said, which its log already shows in full. */
+  const summary = subagent.summary === subagent.activity.at(-1)?.text ? undefined : subagent.summary;
   const [limit, setLimit] = useState(TAIL);
   const scrollRef = useRef<HTMLDivElement>(null);
   const introductionRef = useRef<HTMLDivElement>(null);
@@ -103,8 +107,8 @@ export function SubagentInspector({ subagent, finding = false, onClose, onStop }
           </div>
           <div className="agent-details">
             <dl className="agent-configuration">
-              <div><dt>Model</dt><dd>{subagent.model ?? "Not reported"}</dd></div>
-              <div><dt>Effort</dt><dd>{subagent.effort !== undefined ? effortLabel(subagent.effort) : "Not reported"}</dd></div>
+              <div><dt>Model</dt><dd>{model ?? "Not reported"}</dd></div>
+              {(subagent.effort !== undefined || !subagent.engine) && <div><dt>Effort</dt><dd>{subagent.effort !== undefined ? effortLabel(subagent.effort) : "Not reported"}</dd></div>}
             </dl>
             <details className="agent-prompt" {...(finding ? { open: true } : {})}>
               <summary>Prompt</summary>
@@ -113,12 +117,12 @@ export function SubagentInspector({ subagent, finding = false, onClose, onStop }
                 : <p>Not reported</p>}
             </details>
           </div>
-          {(subagent.summary || subagent.lastToolName || subagent.totalTokens !== undefined) && (
+          {(summary || subagent.lastToolName || Boolean(subagent.totalTokens)) && (
             <div className="agent-summary">
-              {subagent.summary && <p>{subagent.summary}</p>}
+              {summary && <p>{summary}</p>}
               <div>
                 {subagent.lastToolName && <span>Last tool: {subagent.lastToolName}</span>}
-                {subagent.totalTokens !== undefined && <span>{subagent.totalTokens.toLocaleString()} tokens</span>}
+                {Boolean(subagent.totalTokens) && <span>{subagent.totalTokens!.toLocaleString()} tokens</span>}
               </div>
             </div>
           )}

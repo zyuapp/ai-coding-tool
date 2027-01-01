@@ -226,6 +226,8 @@ export type ConversationComposerProps = {
   /** The plan limits of the engine this composer sends to. A surface that shows none passes none. */
   planUsage?: ComposerPlanUsage;
   runActive: boolean;
+  /** Whether a queued message could join the run now, when that is not just whether one is going. */
+  canSteer?: boolean;
   question?: PendingQuestion;
   onQuestionAnswerChange?: (question: QuestionAddress, text: string) => void;
   onAnswerQuestion?: (question: QuestionAddress) => void;
@@ -323,7 +325,7 @@ export function ConversationComposer({
   contextUsage,
   onCompact,
   planUsage,
-  runActive,
+  runActive, canSteer = runActive,
   question,
   onQuestionAnswerChange = NOTHING,
   onAnswerQuestion = NOTHING, onDismissQuestion = NOTHING,
@@ -397,7 +399,7 @@ export function ConversationComposer({
       {surface === "main" && goal && <GoalBar goal={goal} onClear={onGoalClear} />}
       {surface === "main" && <ReturnFocusContext.Provider value={caret.textareaRef}>{decisions}</ReturnFocusContext.Provider>}
       {question && <QuestionPrompt question={question} answer={question.answer ?? ""} disabled={disabled || waiting} onAnswerChange={(text) => onQuestionAnswerChange(question, text)} onSubmit={() => onAnswerQuestion(question)} onDismiss={() => onDismissQuestion(question)} />}
-      <QueuedRow messages={queuedMessages} surface={surface} canSteer={runActive} onEdit={onEditQueued} onSteer={onSteerQueued} onDrop={onDropQueued} />
+      <QueuedRow messages={queuedMessages} surface={surface} canSteer={canSteer} onEdit={onEditQueued} onSteer={onSteerQueued} onDrop={onDropQueued} />
       {planUsage && model !== undefined && <PlanUsageWarning engine={engine} engineLabel={engineLabel} model={model} {...planUsage} />}
       {surface === "main" && startOptions}
       <SendNotice error={attachments.error} note={attachments.note} onDismiss={attachments.dismissNotice} />

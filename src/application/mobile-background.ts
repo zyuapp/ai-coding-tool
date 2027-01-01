@@ -1,6 +1,6 @@
 /** What a phone draws of one subagent or workflow, in the words the desktop's panels say it. */
 import type { MobileFact, MobileSubagentRead, MobileWorkflowAgent, MobileWorkflowAgentRead, MobileWorkflowRead } from "../contracts/mobile-background.js";
-import { effortLabel } from "../domain/agent-engine.js";
+import { effortLabel, subagentModelLabel, type ModelCatalog } from "../domain/agent-engine.js";
 import { subagentStatusLabel, type Subagent, type SubagentActivity } from "../domain/run.js";
 import { agentStateIn, formatElapsed, workflowAgentCounts, workflowAgentDuration, workflowAgentNote, workflowBar, workflowGroups, workflowNow, workflowSpan, workflowStatusLabel, type Workflow, type WorkflowAgent } from "../domain/workflow.js";
 import { clipText } from "./thread-projection.js";
@@ -14,10 +14,10 @@ const AGENT_TEXT_LIMIT = 8_000;
 const NOTE_LIMIT = 300;
 
 /** The subagent with `log` as its whole log, or null when `seen` is what the phone already holds. */
-export function subagentRead(subagent: Subagent, log: readonly SubagentActivity[], limit = AGENT_STEPS, seen?: string): MobileSubagentRead | null {
+export function subagentRead(catalog: ModelCatalog, subagent: Subagent, log: readonly SubagentActivity[], limit = AGENT_STEPS, seen?: string): MobileSubagentRead | null {
   const steps = log.slice(-limit);
   const facts = factsOf([
-    ["Model", subagent.model],
+    ["Model", subagentModelLabel(catalog, subagent) ?? subagent.model],
     ["Effort", subagent.effort === undefined ? undefined : effortLabel(subagent.effort)],
     ["Type", subagent.agentType],
     ["Tokens", subagent.totalTokens?.toLocaleString("en-US")],

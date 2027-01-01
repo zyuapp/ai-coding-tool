@@ -192,7 +192,7 @@ function deriveOwnView(state: WorkspaceState, window: WorktreeMenuState = state,
     /** The usage limit the thread is waiting out, and its place in line. */
     limitPause: currentThread?.limitPause ? { ...currentThread.limitPause, position: linePositions(state.threads).get(currentThread.id) ?? null } : null,
     limitPositions: linePositions(state.threads),
-    runActive: Boolean(currentRun),
+    runActive: Boolean(currentRun), canSteer: Boolean(currentRun) && currentRun?.operation !== "approval",
     question: currentRun?.questions?.[0],
     queuedMessages: (state.currentId ? queuedView(state, state.currentId) : undefined) ?? NO_QUEUED,
     runningThreadIds: collections.everyBusy, monitoringThreadIds: collections.everyMonitoring,
