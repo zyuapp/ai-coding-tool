@@ -61,6 +61,15 @@ test("editing the final streaming message sends its changed field only", () => {
   assert.equal(before.messages.at(-1)?.text, "existing");
 });
 
+test("text that grew crosses as what it grew by, and is refused over text it did not grow from", () => {
+  const before = { messages: [{ text: "A reply long enough to be worth naming by its length. " }] };
+  const after = { messages: [{ text: `${before.messages[0].text}More` }] };
+  const patches = workspacePatches(before, after);
+  assert.deepEqual(patches, [{ path: ["messages", 0, "text"], append: { at: before.messages[0].text.length, text: "More" } }]);
+  assert.deepEqual(applyWorkspacePatches(before, patches), after);
+  assert.throws(() => applyWorkspacePatches(after, patches), /Invalid/);
+});
+
 test("a large history load applies without spreading the transcript into call arguments", () => {
   const before: { messages: number[] } = { messages: [] };
   const after = { messages: Array.from({ length: 150_000 }, (_, index) => index) };

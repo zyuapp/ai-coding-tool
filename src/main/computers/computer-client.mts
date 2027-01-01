@@ -1,7 +1,8 @@
-import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED, supportsComputerCommand, supportsComputerQuery, supportsPresence, type ComputerCapabilities } from "../../contracts/computer-capabilities.js";
+import { COMPUTER_CAPABILITIES, REMOTE_UNSUPPORTED, supportsComputerCommand, landsInOrder, supportsComputerQuery, supportsPresence, type ComputerCapabilities } from "../../contracts/computer-capabilities.js";
 import { isAppCommandType, isWorkspaceViewInput } from "../../contracts/workspace-view-input.js";
 import type { AppCommand } from "../../contracts/commands.js";
 import { createRemoteWorkspaceReplica } from "../../application/remote-workspace.js";
+import { createRemotePrediction } from "../../application/remote-prediction.js";
 import { MAX_ATTACHMENT_ENCODED_BYTES } from "../../domain/conversation.js";
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
@@ -239,6 +240,12 @@ function requestPayload(message: ComputerClientMessage): string | null {
 /** What the other computer says when it will not have this one, rather than when it cannot just now. */
 const REFUSALS: ReadonlySet<MobileErrorCode> = new Set(["unauthorized", "version", "expired-code", "rate-limited"]);
 
+/** Whether an input is a command both this build and the other computer know. */
+function carries(capabilities: ComputerCapabilities, input: WorkspaceInput): boolean {
+  return isWorkspaceViewInput(input) && isAppCommandType(input.type)
+    && supportsComputerCommand(COMPUTER_CAPABILITIES, input as AppCommand) && supportsComputerCommand(capabilities, input as AppCommand);
+}
+
 /** Says whether the user is here, to a computer that takes it. */
 function tellPresence({ present }: ComputerClientOptions, capabilities: ComputerCapabilities, write: (message: ComputerClientMessage) => void) {
   if (present && supportsPresence(capabilities)) write({ kind: "presence", present: present() });
@@ -259,6 +266,7 @@ export function createComputerClient(options: ComputerClientOptions) {
   let displayed: WorkspaceState | null = null;
   let capabilities: ComputerCapabilities;
   const applyUpdate = createRemoteWorkspaceReplica();
+  const prediction = createRemotePrediction((state) => { if (!stopped) options.onState(state); });
   let attempt = 0;
   /** How many lines have been dialled, and the running app the current one reached, once it says. */
   let dials = 0;
@@ -350,7 +358,7 @@ export function createComputerClient(options: ComputerClientOptions) {
         return;
       }
       if (status !== "connected") connected();
-      options.onState(displayed);
+      prediction.take(displayed);
     } else if (message.kind === "result" || message.kind === "answer") {
       owed.receive(message);
     } else if (message.kind === "error") {
@@ -382,8 +390,8 @@ export function createComputerClient(options: ComputerClientOptions) {
         capabilities = undefined;
         options.onCapabilities?.(undefined);
         watchdog.start();
-        if ("token" in credential) write({ kind: "resume", version: COMPUTER_PROTOCOL_VERSION, token: credential.token, ...(sessionId ? { sessionId } : {}), lastSequence });
-        else write({ kind: "pair", version: COMPUTER_PROTOCOL_VERSION, code: credential.code, deviceName: options.deviceName });
+        if ("token" in credential) write({ kind: "resume", version: COMPUTER_PROTOCOL_VERSION, token: credential.token, ...(sessionId ? { sessionId } : {}), lastSequence, lean: true });
+        else write({ kind: "pair", version: COMPUTER_PROTOCOL_VERSION, code: credential.code, deviceName: options.deviceName, lean: true });
       },
       message: (message) => { if (socket === dialled) receive(message); },
       close: (code, said) => { if (socket === dialled) dropped(code === 1000 || !said || said === "unauthorized" ? null : said); },
@@ -396,10 +404,9 @@ export function createComputerClient(options: ComputerClientOptions) {
     get status() { return status; },
     get state() { return displayed; },
     send: (inputs: WorkspaceInput[]) => {
-      if (inputs.some((input) => !isWorkspaceViewInput(input) || !isAppCommandType(input.type)
-        || !supportsComputerCommand(COMPUTER_CAPABILITIES, input as AppCommand)
-        || !supportsComputerCommand(capabilities, input as AppCommand))) return Promise.reject(new Error(REMOTE_UNSUPPORTED));
-      return owed.send(inputs);
+      if (!inputs.every((input) => carries(capabilities, input))) return Promise.reject(new Error(REMOTE_UNSUPPORTED));
+      const sent = owed.send(inputs);
+      return status === "connected" && landsInOrder(capabilities) ? prediction.until(sent, inputs) : sent;
     },
     tellPresence: () => tellPresence(options, capabilities, write),
     query: (query: ComputerQuery) => supportsComputerQuery(capabilities, query) ? owed.query(query) : Promise.reject(new Error(REMOTE_UNSUPPORTED)),

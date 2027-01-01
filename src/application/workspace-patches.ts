@@ -4,9 +4,22 @@ function container(value: unknown): value is Record<string, unknown> | unknown[]
   return value !== null && typeof value === "object" && (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype);
 }
 
+/** Text shorter than this goes whole, since naming what it grew by would cost as much. */
+const SHORT_TEXT = 32;
+
+/** Patches for a computer that does not know text can grow: each such change carries the text as `state` now has it. */
+export function expandedPatches(patches: WorkspacePatch[], state: unknown): WorkspacePatch[] {
+  return patches.map((patch) => "append" in patch
+    ? { path: patch.path, value: patch.path.reduce<unknown>((value, key) => (value as Record<string | number, unknown>)[key], state) }
+    : patch);
+}
+
 /** Shared references cost nothing; only changed branches cross the process boundary. */
 export function workspacePatches(previous: unknown, next: unknown, path: Array<string | number> = []): WorkspacePatch[] {
   if (Object.is(previous, next)) return [];
+  if (typeof previous === "string" && typeof next === "string" && previous.length >= SHORT_TEXT && next.length > previous.length && path.length && next.startsWith(previous)) {
+    return [{ path, append: { at: previous.length, text: next.slice(previous.length) } }];
+  }
   if (!container(previous) || !container(next) || Array.isArray(previous) !== Array.isArray(next)) return [{ path, value: next }];
   const patches: WorkspacePatch[] = [];
   if (Array.isArray(previous) && Array.isArray(next)) {
@@ -62,6 +75,7 @@ export function applyWorkspacePatches<T>(state: T, patches: WorkspacePatch[]): T
   }
   for (const patch of patches) {
     if (!patch.path.length) {
+      if ("append" in patch) throw new Error("Invalid workspace patch path.");
       result = "splice" in patch ? spliced(result, patch.splice) : patch.value;
       continue;
     }
@@ -78,6 +92,10 @@ export function applyWorkspacePatches<T>(state: T, patches: WorkspacePatch[]): T
     if ("splice" in patch) {
       if (!Object.hasOwn(parent, key)) throw new Error("Invalid workspace patch key.");
       parent[key] = spliced(parent[key], patch.splice);
+    } else if ("append" in patch) {
+      const held = parent[key];
+      if (typeof held !== "string" || held.length !== patch.append.at) throw new Error("Invalid workspace text patch.");
+      parent[key] = held + patch.append.text;
     } else if (patch.remove) delete parent[key];
     else parent[key] = patch.value;
   }

@@ -33,14 +33,16 @@ import {
 } from "../../domain/mobile.js";
 import { MOBILE_HEALTH_PATH, MOBILE_HEALTH_RESPONSE, MOBILE_INSTANCE, MOBILE_INSTANCE_HEADER } from "./addresses.mjs";
 import type { PairingStore } from "./pairing.mjs";
+import { ComputerFeed, handedOver, wholeState } from "./computer-feed.mjs";
 import { MOBILE_WHOLE_ANSWER, PhoneLine } from "./phone-line.mjs";
 import { forwardedHost, forwardedScheme, listen, readClientMessage, PhoneUpload, rejectedComputerRequest, rejectedPhoneRequest, sourceOf } from "./socket-requests.mjs";
 import type { ThreadNotice } from "../../contracts/ipc.js";
-import { COMPUTER_TRANSFER_TIMEOUT_MS, MAX_COMPUTER_MESSAGE_BYTES, type ComputerQuery, type ComputerServerMessage } from "../../contracts/computers.js";
+import { COMPUTER_TRANSFER_TIMEOUT_MS, MAX_COMPUTER_MESSAGE_BYTES, type ComputerQuery, type ComputerResumeRequest, type ComputerServerMessage } from "../../contracts/computers.js";
 import { isComputerTransfer, type ComputerClientMessage } from "../../application/computer-requests.js";
 import type { WorkspaceInput } from "../../application/workspace-reducer.js";
 import type { WorkspaceCommandResult } from "../../contracts/workspace-result.js";
 import type { WorkspaceUpdate } from "../../application/workspace-runtime.js";
+import type { WorkspaceState } from "../../application/workspace-state.js";
 import { stringifyWorkspaceJson } from "../../application/workspace-json.js";
 import { MOBILE_VOCABULARY } from "../../application/mobile-projection.js";
 import type { PairedDeviceKind } from "../../domain/mobile.js";
@@ -101,6 +103,8 @@ type Session = MobileSession & {
   bytesRead: number;
   /** What a phone is sent and what it holds. Null for a computer. */
   line: PhoneLine | null;
+  /** What a computer that takes it lean is sent. Null for a phone and for an older computer. */
+  feed: ComputerFeed | null;
   /** What a phone is part-way through sending. */
   upload: PhoneUpload;
   /** The protocol a phone speaks. */
@@ -121,15 +125,8 @@ type Session = MobileSession & {
   present: boolean;
 };
 
-/**
- * A workspace as it is handed to another computer: without the states of the computers this one
- * is paired with, which the other computer has no use for and which would otherwise nest without end.
- */
-function handedOver(update: WorkspaceUpdate): WorkspaceUpdate {
-  if ("patches" in update) return { revision: update.revision, patches: update.patches.filter((patch) => patch.path[0] !== "computers") };
-  const { computers } = update.state;
-  return { revision: update.revision, state: { ...update.state, computers: { ...computers, paired: computers.paired.map((computer) => ({ ...computer, state: null })) } } };
-}
+/** What a computer says of itself as it opens the line, beside what a phone says. */
+type Greeting = Pick<ComputerResumeRequest, "lean">;
 
 /** Every server message but the sequence the session stamps on it as it goes out. */
 type Unsequenced<T> = T extends unknown ? Omit<T, "sequence"> : never;
@@ -196,6 +193,8 @@ export class MobileServer {
 
   constructor(private readonly options: MobileServerOptions) {}
 
+  private readonly workspaceState = (): WorkspaceState => wholeState(this.options.workspace!.snapshot());
+
   get port(): number | null {
     return this.listening;
   }
@@ -228,7 +227,7 @@ export class MobileServer {
     this.http = server;
     this.sockets = {
       phone: new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE, perMessageDeflate: PHONE_COMPRESSION }),
-      computer: new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE }),
+      computer: new WebSocketServer({ noServer: true, maxPayload: MAX_SOCKET_MESSAGE, perMessageDeflate: PHONE_COMPRESSION }),
     };
     try {
       this.listening = await listen(server, host, this.options.port);
@@ -251,9 +250,11 @@ export class MobileServer {
     this.heartbeat = setInterval(() => this.tick(), MOBILE_PING_INTERVAL_MS);
     this.heartbeat.unref?.();
     this.stopWorkspace = this.options.workspace?.subscribe((update) => {
-      const handed = handedOver(update);
+      let handed: WorkspaceUpdate | null = null;
       for (const session of this.sessions.values()) {
-        if (session.kind === "computer" && !session.awaitingSnapshot) this.emit(session, { kind: "workspace", update: handed });
+        if (session.kind !== "computer" || session.awaitingSnapshot) continue;
+        if (session.feed) session.feed.offer();
+        else this.emit(session, { kind: "workspace", update: handed ??= handedOver(update, this.workspaceState) });
       }
     }) ?? null;
   }
@@ -361,7 +362,8 @@ export class MobileServer {
     write(session.socket, text, sent);
   }
 
-  private openSession(kind: PairedDeviceKind, deviceId: string, deviceName: string, at: number): Session {
+  /** `since` is when the device was last on the line, as far as anyone knows. */
+  private openSession(request: Greeting, kind: PairedDeviceKind, deviceId: string, deviceName: string, at: number, since = at): Session {
     const session: Session = {
       id: randomUUID(),
       kind,
@@ -375,6 +377,7 @@ export class MobileServer {
       wire: null,
       bytesRead: 0,
       line: null,
+      feed: null,
       upload: new PhoneUpload(MAX_SOCKET_MESSAGE),
       version: 0,
       buffer: [],
@@ -386,6 +389,7 @@ export class MobileServer {
       present: false,
     };
     if (kind === "phone") session.line = this.phoneLine(session);
+    else if (request.lean) session.feed = new ComputerFeed(() => session.socket, (update) => this.emit(session, { kind: "workspace", ...("state" in update ? { sessionId: session.id } : {}), update }), this.workspaceState, since);
     this.sessions.set(session.id, session);
     if (!this.handled.has(deviceId)) this.handled.set(deviceId, new Map());
     const held = [...this.sessions.values()].filter((entry) => entry.deviceId === deviceId);
@@ -442,7 +446,9 @@ export class MobileServer {
       session.connection = "offline";
       session.expiresAt = Date.now() + (this.options.sessionGraceMs ?? SESSION_GRACE_MS);
       /** With the line to the computer that was looking gone, nothing here is being watched. */
-      if (session.kind === "computer") void this.options.workspace?.input([{ type: "view.set-focused", focused: false }]).catch(() => undefined);
+      if (session.kind !== "computer") return this.options.onChange();
+      this.options.devices.markSeen(session.deviceId, session.lastSeenAt);
+      void this.options.workspace?.input([{ type: "view.set-focused", focused: false }]).catch(() => undefined);
       this.options.onChange();
     });
   }
@@ -453,8 +459,8 @@ export class MobileServer {
         const workspace = this.options.workspace;
         if (!workspace) throw new Error("This computer takes no other computers.");
         session.awaitingSnapshot = false;
-        this.emit(session, { kind: "workspace", sessionId: session.id, update: handedOver(workspace.snapshot()) });
-        return;
+        if (session.feed) return session.feed.start();
+        return this.emit(session, { kind: "workspace", sessionId: session.id, update: handedOver(workspace.snapshot(), this.workspaceState) });
       }
       /** The window publishes the view it answers with, so it is usually handed over before the answer is read. */
       const view = await this.options.snapshot(session.id);
@@ -515,6 +521,7 @@ export class MobileServer {
       if (session?.socket !== socket) return;
       session.lastSeenAt = Date.now();
       session.line?.arrived(Number(String(mark)));
+      session.feed?.arrived();
     });
     const hear = (data: WebSocket.RawData): void => {
       const message = readClientMessage(data, kind);
@@ -665,7 +672,9 @@ export class MobileServer {
       (result) => {
         const { revision: _revision, ...outcome } = result;
         if (handled.has(requestId)) handled.set(requestId, outcome);
-        this.emit(this.answering(session), { kind: "result", requestId, result }, sent);
+        const to = this.answering(session);
+        to.feed?.flush();
+        this.emit(to, { kind: "result", requestId, result }, sent);
       },
       (error: unknown) => {
         const failed = { ok: false as const, message: error instanceof Error ? error.message : String(error) };
@@ -730,7 +739,7 @@ export class MobileServer {
     this.emit(session, outcome.ok ? { kind: "ack", requestId, ok: true } : { kind: "ack", requestId, ok: false, message: outcome.message });
   }
 
-  private onPair(socket: WebSocket, wire: Session["wire"], request: MobilePairRequest, source: string, kind: PairedDeviceKind): Session | null {
+  private onPair(socket: WebSocket, wire: Session["wire"], request: MobilePairRequest & Greeting, source: string, kind: PairedDeviceKind): Session | null {
     if (!versionAccepted(request, kind, socket)) return null;
     /** A code buys a device, so it is not spent on a socket that has already gone. */
     if (socket.readyState !== socket.OPEN) return null;
@@ -739,7 +748,7 @@ export class MobileServer {
       refuse(socket, outcome.code, outcome.message);
       return null;
     }
-    const session = this.openSession(kind, outcome.device.id, outcome.device.name, Date.now());
+    const session = this.openSession(request, kind, outcome.device.id, outcome.device.name, Date.now());
     this.attach(session, socket, wire, request.version);
     this.emit(session, { kind: "paired", deviceId: outcome.device.id, deviceName: outcome.device.name, token: outcome.token });
     /** A token nobody received is a device that will never connect, so it is taken back. */
@@ -759,7 +768,7 @@ export class MobileServer {
    * unknown tokens against the pairing bucket would let any peer that can reach the port lock the
    * real phone out, since a reverse proxy makes every phone the same source address.
    */
-  private onResume(socket: WebSocket, wire: Session["wire"], request: MobileResumeRequest, kind: PairedDeviceKind): Session | null {
+  private onResume(socket: WebSocket, wire: Session["wire"], request: MobileResumeRequest & Greeting, kind: PairedDeviceKind): Session | null {
     if (!versionAccepted(request, kind, socket)) return null;
     const now = Date.now();
     const device = this.options.devices.authenticate(request.token);
@@ -782,9 +791,10 @@ export class MobileServer {
       this.sendCapabilities(held);
       this.sendName(held);
       if (held.line) void this.sendSnapshot(held);
+      held.feed?.resume();
       return held;
     }
-    const session = this.openSession(kind, device.id, device.name, now);
+    const session = this.openSession(request, kind, device.id, device.name, now, device.lastSeenAt ?? now);
     this.attach(session, socket, wire, request.version);
     this.sendCapabilities(session);
     this.sendName(session);

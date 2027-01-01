@@ -207,7 +207,7 @@ test("coming back to the window reads an engine the user went off to install, an
 
   const broken = { ...state, engineStatus: { claude: { access: "missing" as const, fix: "curl -fsSL https://claude.ai/install.sh | bash" } } };
   const asked = reduce(broken, { type: "view.set-focused", focused: true });
-  assert.deepEqual(asked.effects, [environment, { type: "engine.read", refresh: true }]);
+  assert.deepEqual(asked.effects, [environment, { type: "engine.read", refresh: true, followUp: true }], "and nothing asked next waits for either");
   assert.equal(asked.state.engineChecking, true);
 
   const again = reduce({ ...asked.state, focused: false }, { type: "view.set-focused", focused: true });

@@ -42,8 +42,9 @@ export type ComputerQuery =
   | { kind: "commits"; workspaceId: string; hashes: string[] }
   | { kind: "commands"; workspaceId: string; engine: AgentEngine };
 
-export type ComputerPairRequest = { kind: "pair"; version: number; code: string; deviceName: string };
-export type ComputerResumeRequest = { kind: "resume"; version: number; token: string; sessionId?: string; lastSequence: number };
+export type ComputerPairRequest = { kind: "pair"; version: number; code: string; deviceName: string; lean?: true };
+/** `lean` asks for the conversations on screen first and the rest after, with text that grew sent as what it grew by. */
+export type ComputerResumeRequest = { kind: "resume"; version: number; token: string; sessionId?: string; lastSequence: number; lean?: true };
 export type ComputerQueryRequest = { kind: "query"; requestId: string; query: ComputerQuery };
 
 /** Data from an independently updated host is decoded before becoming this build's workspace state. */
@@ -119,15 +120,17 @@ export function isComputerQuery(value: unknown): value is ComputerQuery {
   return value.kind !== "message-image" || isMessageImageReference(value.path, value.root, value.message);
 }
 
+const isLean = (value: unknown) => value === undefined || value === true;
+
 /**
  * What another computer sends is the security boundary, so every field of it is read defensively.
  * Its inputs are only ever commands a window could send.
  */
 export function isComputerClientRequest(value: unknown): boolean {
   if (!isRecord(value)) return false;
-  if (value.kind === "pair") return isCount(value.version) && isString(value.code, MAX_TOKEN_LENGTH) && isString(value.deviceName, MAX_DEVICE_NAME_LENGTH);
+  if (value.kind === "pair") return isCount(value.version) && isString(value.code, MAX_TOKEN_LENGTH) && isString(value.deviceName, MAX_DEVICE_NAME_LENGTH) && isLean(value.lean);
   if (value.kind === "resume") {
-    return isCount(value.version) && isString(value.token, MAX_TOKEN_LENGTH) && (value.sessionId === undefined || isString(value.sessionId)) && isCount(value.lastSequence);
+    return isCount(value.version) && isString(value.token, MAX_TOKEN_LENGTH) && (value.sessionId === undefined || isString(value.sessionId)) && isCount(value.lastSequence) && isLean(value.lean);
   }
   if (value.kind === "transfer") return isString(value.requestId);
   if (value.kind === "input") {

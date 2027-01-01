@@ -9,8 +9,12 @@ export type ComputerCapabilities = readonly string[] | undefined;
 /** That this host takes word of whether the user is at the other computer. An older one hangs up on it. */
 const PRESENCE = "presence";
 
+/** That focus never holds up the command behind it here, so commands land in the order they were sent and can be foretold. */
+const PROMPT_FOCUS = "prompt-focus";
+
 export const COMPUTER_CAPABILITIES: readonly string[] = [
   PRESENCE,
+  PROMPT_FOCUS,
   ...workspaceCommandDefinitions().flatMap(({ type, fields }) => [
     `command:${type}`, ...fields.map((field) => `command:${type}:${field}`),
   ]),
@@ -37,6 +41,11 @@ function requirements(prefix: string, value: object, discriminator: string): str
 /** Unlike a command, this is never tried on a host that has not said it takes it. */
 export function supportsPresence(capabilities: ComputerCapabilities): boolean {
   return capabilities !== undefined && supports(capabilities, [PRESENCE]);
+}
+
+/** An older host can finish two quick clicks out of order, so what they do there is waited for. */
+export function landsInOrder(capabilities: ComputerCapabilities): boolean {
+  return capabilities !== undefined && supports(capabilities, [PROMPT_FOCUS]);
 }
 
 /** Shared by routing, controls and the socket. A new option cannot silently disappear on an old host. */

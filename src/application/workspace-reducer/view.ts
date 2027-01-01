@@ -55,7 +55,8 @@ export function reduceView(state: WorkspaceState, input: ViewInput): SliceTransi
       /** With a paired computer's thread on screen, none of this computer's own has been looked at. */
       return {
         edits: [focusedIn(desktopOf(state), true), asked.engines, rowReadIn(threadsOf(state), selectedComputer(state) ? null : state.currentId)],
-        effects: [...followUps(refreshEnvironment(state)), ...asked.effects],
+        /** What comes next, such as the thread being opened from another computer, never waits for either. */
+        effects: followUps([...refreshEnvironment(state), ...asked.effects]),
       };
     }
 

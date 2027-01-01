@@ -218,7 +218,7 @@ function carriesAttachment(message: Thread["messages"][number]) {
   return Boolean(message.attachments?.length);
 }
 
-function countAttachments(thread: Thread) {
+export function countAttachments(thread: Thread) {
   if (thread.historySummary) return thread.historySummary.attachmentCount;
   let count = 0;
   for (const message of thread.messages) if (carriesAttachment(message)) count += 1;

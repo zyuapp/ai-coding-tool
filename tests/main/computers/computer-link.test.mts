@@ -236,6 +236,39 @@ test("a line that drops and resumes where nothing changed is live again, keeping
   assert.equal((await mac.link.send([{ type: "task.rename", taskId: "first", title: "after the drop" }])).ok, true);
 });
 
+test("what is asked of a paired computer shows at once, over whatever else moves there, and goes back if it did not happen", async (t) => {
+  let release!: () => void;
+  const served = await host(t, { gate: new Promise<void>((resolve) => { release = resolve; }) });
+  const mac = client({ url: served.url, credential: { code: served.mint() } });
+  t.onTestFinished(() => mac.link.stop());
+  await until(() => mac.states[0], "the snapshot");
+  const title = () => mac.states.at(-1)?.threads[0]?.title;
+  const sent = mac.link.send([{ type: "task.rename", taskId: "first", title: "slow" }]);
+  assert.equal(title(), "slow", "shown before the host has heard of it");
+  served.publish({ composerFocus: 7 });
+  await until(() => mac.states.at(-1)?.composerFocus === 7, "the host moving meanwhile");
+  assert.equal(title(), "slow");
+  release();
+  await sent;
+  assert.equal(title(), "First", "the host's own state is what stays");
+});
+
+test("a computer is handed the open conversation and what ended while it was away first, and the others after", async (t) => {
+  const served = await host(t);
+  const pairing = client({ url: served.url, credential: { code: served.mint() } });
+  const { token } = await until(() => pairing.paired(), "the pairing");
+  pairing.link.stop();
+  const said = (id: string, patch: object = {}) => task(id, { messages: [{ id: `${id}-1`, kind: "user", text: `Asked in ${id}`, at: 1 }], ...patch });
+  const threads = [said("first"), said("ended", { runEndedAt: Date.now() + 1_000 }), said("other", { runEndedAt: 1 })];
+  served.publish({ threads, currentId: "first" });
+  const mac = client({ url: served.url, credential: { token } });
+  t.onTestFinished(() => mac.link.stop());
+  const first = await until(() => mac.states[0], "the snapshot");
+  assert.deepEqual(first.threads.map((thread) => [thread.messages.length, thread.historySummary?.messageCount]), [[1, undefined], [1, undefined], [0, 1]]);
+  await until(() => mac.states.at(-1)?.threads.every((thread) => thread.messages.length), "the other conversation");
+  assert.deepEqual(mac.states.at(-1)?.threads.map((thread) => thread.historySummary), [undefined, undefined, undefined]);
+});
+
 test("a send in flight when the line drops is carried again once it is back, and runs once", async (t) => {
   let release!: () => void;
   const served = await host(t, { gate: new Promise<void>((resolve) => { release = resolve; }) });
@@ -550,7 +583,7 @@ test.for([false, true])("a client reads old state and uses advertised support wh
   let peer: WebSocket | undefined;
   const received: string[] = [];
   const told: number[] = [];
-  const limited = COMPUTER_CAPABILITIES.filter((name) => name !== "presence" && !name.startsWith("command:task.snooze") && !name.startsWith("query:directories"));
+  const limited = COMPUTER_CAPABILITIES.filter((name) => name !== "presence" && name !== "prompt-focus" && !name.startsWith("command:task.snooze") && !name.startsWith("query:directories"));
   let sequence = 0;
   let generation = 0;
   const send = (message: object) => peer!.send(stringifyWorkspaceJson({ ...message, sequence: ++sequence }));
@@ -589,6 +622,7 @@ test.for([false, true])("a client reads old state and uses advertised support wh
     assert.deepEqual(received, ["task.snooze"]);
   }
   await mac.link.send([{ type: "task.rename", taskId: "old", title: "works" }]);
+  assert.ok(mac.states.every((state) => state.threads[0]?.title !== "works"), "a host that may land clicks out of order is waited for");
   send({ kind: "workspace", update: { revision: 2, patches: [{ path: ["sideChats"], value: [] }, { path: ["composerFocus"], value: 3 }] } });
   await until(() => mac.states.at(-1)?.composerFocus === 3, "patching the original replica");
   peer!.terminate();
