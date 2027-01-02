@@ -4,8 +4,8 @@
     "cua": {
       "inputs": {
         "repository": "trycua/cua",
-        "commit": "cb5bef92c6c4c0acaa693a6ba6b2247d16a0f5c0",
-        "version": "0.91.0",
+        "commit": "673f064ee87f44bdf5baebba816255f9e1a4070b",
+        "version": "0.91.1",
         "manifest": "libs/cua-driver/rust/crates/cua-driver/Cargo.toml",
         "target": "aarch64-apple-darwin",
         "defaultFeatures": true,
@@ -18,11 +18,11 @@
         "uniffiVersion": "0.31.0",
         "recipeSha256": "6d830f1cddaf50a0da3941bb9b57b0299d914d59796cd5f25e93db49a43da3de"
       },
-      "inputSha256": "96d13a0e6f71cdbddbf7a09410d19a4ce0084451127c01d925be4cced75f8a92",
-      "sourceArchiveSha256": "d9ea200e42ef35f4dd6ceb0f0d7143246222d5aa6f1e0178be517056c5e2d07e",
-      "lockSha256": "7bb91d3b53a2de0109dc472c322079cab46a5193a875ea1141ef53536b6654b6",
-      "reportSha256": "b7314778cac365a1bb1617e669407ce11150fc9a30df5e45f5806b52182b1be7",
-      "verifiedCuaCommit": "cb5bef92c6c4c0acaa693a6ba6b2247d16a0f5c0"
+      "inputSha256": "b7ff52bf603fab06e0b89f1d44c87f26f482f555335cd51cc1b0e1a4505c7018",
+      "sourceArchiveSha256": "0e3a680e2158387a3f23b50ecd3a93ef93e05f6f6e46e519d7c317eb6dd1630d",
+      "lockSha256": "c6671bd471a9c03e00443715637685549ccf9a72380f8647be802994682cfa17",
+      "reportSha256": "eb39b2c9ee1fae861f958cf0438df60ca5f61f5a5a24fb75fa14d2d9d924923f",
+      "verifiedCuaCommit": "673f064ee87f44bdf5baebba816255f9e1a4070b"
     },
     "ubjs": {
       "inputs": {
@@ -50,7 +50,7 @@
       "sourceArchiveSha256": "4c7529a42a1a191107892cee09c3af888fd606f662e9f7ecfd3c025938bcc607",
       "lockSha256": "92b11b8a15e50aeaae30a7cd5227418922919b10375a88eb84f33369b10724aa",
       "reportSha256": "b9c6f480b0383ef7c3cba92cea23eb87ec2946118fb2c947db9c21175055d0c5",
-      "verifiedCuaCommit": "cb5bef92c6c4c0acaa693a6ba6b2247d16a0f5c0"
+      "verifiedCuaCommit": "673f064ee87f44bdf5baebba816255f9e1a4070b"
     }
   }
 }
