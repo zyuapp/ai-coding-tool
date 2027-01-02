@@ -1,3 +1,4 @@
+import { AGENT_ENGINES } from "../domain/agent-engine.js";
 import { errorMessage } from "../contracts/errors.js";
 import { saveViewPreferences } from "./view-preferences-store.js";
 import { resolveRunWorkspace } from "./resolve-run-workspace.js";
@@ -22,6 +23,14 @@ export const runEffects = {
       if (activity.length) await dispatch({ type: "subagent.activity.loaded", taskId: effect.taskId, subagentId: effect.subagentId, activity });
     } catch (error) {
       await dispatch({ type: "action.failed", message: errorMessage(error) });
+    }
+  },
+
+  "delete-sessions": async (effect, { desktop }) => {
+    for (const engine of AGENT_ENGINES) {
+      const ids = effect.sessions.flatMap((session) => session.provider === engine ? [session.value] : []);
+      /** One the engine no longer has, or cannot be asked about, leaves nothing for the user to do. */
+      if (ids.length) await desktop.deleteSessions(engine, ids).catch(() => {});
     }
   },
 

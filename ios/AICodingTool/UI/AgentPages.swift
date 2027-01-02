@@ -32,6 +32,8 @@ struct SubagentPage: View {
                         ForEach(read.steps) { step in
                             if step.kind == "tool" {
                                 Fold(label: step.title ?? "Tool", symbol: "wrench.adjustable", text: step.text, tool: true)
+                            } else if step.kind == "message" {
+                                Fold(label: "Follow-up", symbol: "text.quote", text: step.text)
                             } else {
                                 MarkdownView(text: step.text)
                             }

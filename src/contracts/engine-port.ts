@@ -17,6 +17,8 @@ export type EnginePort = {
     /** Upgrades the engine's command the way the user installed it, and answers with the status after it. */
     updateEngine(engine: AgentEngine): Promise<EngineStatus>;
     loadSubagentMetadata(engine: AgentEngine, subagentId: string, sessionId?: string): Promise<SubagentMetadata>;
+    /** Deletes conversations from the engine's own store. */
+    deleteSessions(engine: AgentEngine, ids: string[]): Promise<void>;
     /** The conversations held in the engine's own command, leaving out this app's threads. */
     savedSessions(engine: AgentEngine): Promise<ImportableSession[]>;
     /** What one of them said, from its first message. Rejects when it cannot be read. */

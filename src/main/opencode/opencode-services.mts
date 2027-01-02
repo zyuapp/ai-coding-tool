@@ -86,6 +86,10 @@ export class OpenCodeServices {
     });
   }
 
+  async deleteSessions(ids: string[]): Promise<void> {
+    await this.use((client) => Promise.allSettled(ids.map((id) => client.request("DELETE", `/api/session/${id}`))));
+  }
+
   /** Names a thread from its first message, on the model the thread runs on. */
   async title(text: string, model?: AgentModel): Promise<string | null> {
     const ref = model ? modelRef(model) : null;

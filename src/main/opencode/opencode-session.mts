@@ -135,8 +135,8 @@ export class OpenCodeSession {
   private settings: { model?: string; variant?: string; agent?: string; rules?: string } = {};
   private lastTokens = 0;
   private unsubscribe: (() => void) | null = null;
-  /** A subagent's session is taken out of OpenCode's history as it closes, since nothing continues it. */
-  private discarded = false;
+  /** A subagent's session is filed away as it closes, so it stays out of the user's OpenCode history. Filed, it still takes a turn. */
+  private filed = false;
   /** What OpenCode calls the session. A later run resumes it by this id. */
   sessionId?: string;
 
@@ -183,8 +183,8 @@ export class OpenCodeSession {
     this.turns.settle({ status: "cancelled" });
     this.unsubscribe?.();
     const client = this.client;
-    const discarding = this.discarded && client && this.sessionId ? client.request("DELETE", `/api/session/${this.sessionId}`).catch(() => {}) : Promise.resolve();
-    this.closed = discarding.then(() => client?.close()).then(() => this.briefFile ? rm(this.briefFile, { force: true }) : undefined).catch(() => {});
+    const filing = this.filed && client && this.sessionId ? client.request("PATCH", `/api/session/${this.sessionId}`, { archived: true }).catch(() => {}) : Promise.resolve();
+    this.closed = filing.then(() => client?.close()).then(() => this.briefFile ? rm(this.briefFile, { force: true }) : undefined).catch(() => {});
     this.client = null;
     this.served?.release();
     this.served = null;
@@ -360,7 +360,7 @@ export class OpenCodeSession {
       }
     }
     this.sessionId = session.id;
-    this.discarded = seed.subagent === true;
+    this.filed = seed.subagent === true;
     if (needsSideChatBoundary(seed)) {
       await client.request("POST", `/api/session/${session.id}/synthetic`, { text: SIDE_CHAT_BOUNDARY, resume: false });
     }

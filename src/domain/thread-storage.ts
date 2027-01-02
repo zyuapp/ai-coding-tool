@@ -816,6 +816,7 @@ function isSubagent(value: unknown): value is Subagent {
     typeof value.description === "string" &&
     (value.agentType === undefined || typeof value.agentType === "string") &&
     (value.engine === undefined || typeof value.engine === "string") &&
+    (value.continuation === undefined || isContinuation(value.continuation)) &&
     (value.sessionScoped === undefined || value.sessionScoped === true) &&
     (value.status === "working" || value.status === "idle" || value.status === "completed" || value.status === "failed" || value.status === "stopped") &&
     (value.lastToolName === undefined || typeof value.lastToolName === "string") &&
@@ -824,7 +825,7 @@ function isSubagent(value: unknown): value is Subagent {
     finiteNumber(value.startedAt) &&
     (value.finishedAt === undefined || finiteNumber(value.finishedAt)) &&
     Array.isArray(value.activity) &&
-    value.activity.every((item) => isRecord(item) && nonEmptyString(item.id) && (item.kind === "text" || item.kind === "tool") && (item.title === undefined || typeof item.title === "string") && typeof item.text === "string" && finiteNumber(item.at));
+    value.activity.every((item) => isRecord(item) && nonEmptyString(item.id) && (item.kind === "text" || item.kind === "tool" || item.kind === "message") && (item.title === undefined || typeof item.title === "string") && typeof item.text === "string" && finiteNumber(item.at));
 }
 
 function nonEmptyString(value: unknown): value is string {

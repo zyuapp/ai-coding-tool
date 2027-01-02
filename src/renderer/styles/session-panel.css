@@ -221,6 +221,9 @@ button.coordination-pull-request-thread { margin-block: -2px; padding-block: 2px
 .agent-activity { padding: 18px 20px 22px; }
 .agent-activity > .empty-view { margin-top: 0; }
 .agent-text { margin: 0 0 16px; color: var(--ink-faint); font-size: var(--text-content); line-height: 1.6; }
+.agent-message { width: fit-content; max-width: 85%; margin: 6px 0 16px auto; padding: 9px 13px; border-radius: 14px; background: var(--glass-control); box-shadow: var(--glass-rim); color: var(--ink-soft); font-size: var(--text-content); line-height: 1.6; overflow-wrap: anywhere; }
+.agent-message > :first-child { margin-top: 0; }
+.agent-message > :last-child { margin-bottom: 0; }
 .agent-tool { margin-bottom: 8px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .agent-tool summary { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 7px 10px; color: var(--ink-dim); font-size: var(--text-meta); cursor: pointer; list-style: none; }
 .agent-tool summary::after { margin-left: auto; }

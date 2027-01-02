@@ -72,6 +72,9 @@ export function claudePermissionMode(policy: ExecutionPolicy) {
   }[policy] as "default" | "plan" | "acceptEdits" | "auto" | "bypassPermissions";
 }
 
+/** How Claude Code says the session it was to resume is gone, which it clears out by itself after a while. */
+const SESSION_GONE = /^No conversation found with session ID/;
+
 /**
  * What the run says, as the agent process takes it. A message that arrives while the agent is
  * already working is held for the next turn unless it says otherwise, so a steered one asks to be
@@ -500,7 +503,9 @@ export class ClaudeSession {
       /** The open input stream keeps the session alive, so the turn's result is what ends the run. */
       if (this.absorbedSteering(message.queued_turn_count)) return;
       if (message.subtype !== "success" || message.is_error) {
-        this.conclude({ status: "failed", message: message.subtype === "success" ? message.result : message.errors.join("\n"), ...usageLimitOf(this.rateLimit) });
+        const failure = message.subtype === "success" ? message.result : message.errors.join("\n");
+        if (this.turn?.input.subagent && SESSION_GONE.test(failure)) stream.emit({ type: "continuation-lost" });
+        this.conclude({ status: "failed", message: failure, ...usageLimitOf(this.rateLimit) });
         /** A turn that broke leaves a session nobody can vouch for; the next run resumes it instead. */
         this.close();
         return;

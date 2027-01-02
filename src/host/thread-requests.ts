@@ -169,11 +169,16 @@ export async function answerThreadRequest(host: ThreadRequestHost, request: Thre
       const result = await host.execute(command).completed;
       return result.ok ? ok({ thread: null }) : failed(result.message);
     }
-    if (command.type === "subagent.start") {
+    if (command.type === "subagent.start" || command.type === "subagent.message") {
+      const working = command.type === "subagent.message" && before.subagents[command.taskId]?.filter((subagent) => subagent.status === "working").map((subagent) => subagent.id);
       const result = await host.execute(command).completed;
       if (!result.ok) return failed(result.message);
-      const started = host.state().subagents[command.taskId]?.find((subagent) => subagent.id === result.subagentId);
-      return ok({ thread: null, notice: `Started the subagent "${command.description}"${started ? ` on ${subagentRuns(host.state(), started)}` : ""}. Its result reaches you as a message when it is done.` });
+      const subagent = host.state().subagents[command.taskId]?.find((subagent) => subagent.id === result.subagentId);
+      if (!subagent) return failed("That subagent is no longer in the thread.");
+      const said = !working ? `Started the subagent "${subagent.description}", ID ${subagent.id}, on ${subagentRuns(host.state(), subagent)}.`
+        : working.includes(subagent.id) ? `"${subagent.description}" is still working and takes your message in as it goes.`
+        : `"${subagent.description}" is back at work on your message, with all it knew.`;
+      return ok({ thread: null, notice: `${said} Its result reaches you as a message when it is done.` });
     }
     if (command.type === "worktree.delete") {
       const root = before.worktrees.find((worktree) => worktree.id === command.worktreeId)?.root;

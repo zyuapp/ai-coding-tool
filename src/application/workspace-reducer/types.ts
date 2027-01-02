@@ -11,7 +11,7 @@ import type { AgentEvent, AnswerQuestionCommand, ApprovalDecisionCommand, Dismis
 import type { ViewPreferences } from "../../contracts/preferences.js";
 import type { AgentEngine, AgentModel } from "../../domain/agent-engine.js";
 import type { ConversationMessage } from "../../domain/conversation.js";
-import type { SubagentActivity } from "../../domain/run.js";
+import type { Continuation, SubagentActivity } from "../../domain/run.js";
 import type { ThreadStoreData } from "../../domain/thread-storage.js";
 import type { WorkspaceRecord } from "../../domain/workspace.js";
 import type { CoordinationState, DecisionRequest, MemoryChange, ThreadProposal } from "../../domain/coordination.js";
@@ -152,6 +152,8 @@ type WorkspaceWork =
   | { type: "suggest-title"; taskId: string; engine: AgentEngine; model: AgentModel; text: string; attachments: string[] }
   | { type: "preserve-message-images"; text: string; root: string; messageId: string }
   | { type: "load-subagent-activity"; taskId: string; subagentId: string }
+  /** Sessions nothing can carry on from again, taken out of their engines' own stores. */
+  | { type: "delete-sessions"; sessions: Continuation[] }
   | { type: "load-subagent-metadata"; taskId: string; subagentId: string; engine: AgentEngine; sessionId?: string }
   /** Nothing was left in front of the window, so ⌘W means what it always means. */
   | { type: "close-window" }

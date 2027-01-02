@@ -100,6 +100,7 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   add_project: { family: "thread", label: "Add project", argument: (input) => text("repository")(input) ?? text("folder")(input) },
   start_thread: { family: "thread", label: "Start thread", argument: (input) => text("title")(input) ?? text("prompt")(input) },
   start_subagent: { family: "agent", label: "Start subagent", argument: text("description") },
+  message_subagent: { family: "agent", label: "Message subagent", argument: text("text") },
   message_thread: { family: "thread", label: "Message thread", thread: true, argument: text("text") },
   set_thread_role: { family: "thread", label: "Set role", thread: true, argument: (input) => text("role")(input) ?? "No role" },
   dismiss_thread: { family: "thread", label: "Dismiss thread", thread: true },

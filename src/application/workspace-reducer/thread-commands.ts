@@ -32,7 +32,7 @@ import { isHome } from "../../domain/home.js";
 import { isSnoozeHours } from "../../domain/thread-snooze.js";
 import { pauseCancelled } from "../limit-pauses.js";
 import { capabilitiesFor, defaultEffortFor, defaultModelIn, effortForModel, engineHasModel, modelHasEffort, threadModel, type AgentEngine, type AgentModel, type EngineId } from "../../domain/agent-engine.js";
-import { subagentsStopped } from "./subagents.js";
+import { subagentSessionsDropped, subagentsStopped } from "./subagents.js";
 import { threadBusy } from "../run-record.js";
 import type { AgentDraft } from "../../domain/agent-draft.js";
 import type { AgentEffort } from "../../domain/run.js";
@@ -324,6 +324,7 @@ export function reduceThreadCommands(state: WorkspaceState, input: ThreadCommand
         },
         (removed) => pruned(removed, discarded),
         (cleared) => leadsDiscarded(cleared, archived),
+        () => ({ effects: subagentSessionsDropped(archived.flatMap((thread) => state.subagents[thread.id] ?? [])) }),
       ]);
     }
 

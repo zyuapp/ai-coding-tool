@@ -19,8 +19,8 @@ export type MobileSubagentRead = {
   omitted: Count;
 };
 
-/** What it said, or a tool it used, named in `title`, with what came of it. */
-export type MobileAgentStep = { id: string; kind: "text" | "tool"; title?: string; text: string };
+/** What it said, a `message` it was sent, or a tool it used, named in `title`, with what came of it. */
+export type MobileAgentStep = { id: string; kind: "text" | "tool" | "message"; title?: string; text: string };
 
 /** What a query of kind "workflow" answers. */
 export type MobileWorkflowRead = {

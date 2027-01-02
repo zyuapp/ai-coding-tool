@@ -66,10 +66,11 @@ export type SubagentMetadata = {
 /** Provider-neutral updates for one delegated agent, before the owning thread is attached for transport. */
 export type SubagentReport =
   | ({ type: "subagent.started"; id: string; description: string; agentType?: string; sessionScoped?: true; engine?: EngineId } & SubagentMetadata)
-  | ({ type: "subagent.metadata"; id: string } & SubagentMetadata)
+  /** `continuation` is the session of one the app runs itself. */
+  | ({ type: "subagent.metadata"; id: string; continuation?: Continuation } & SubagentMetadata)
   | { type: "subagent.status"; id: string; status: SubagentLiveStatus; summary?: string }
   | { type: "subagent.progress"; id: string; description: string; agentType?: string; lastToolName?: string; summary?: string; totalTokens: number }
-  | { type: "subagent.activity"; id: string; activityId: string; kind: "text" | "tool"; title?: string; text: string }
+  | { type: "subagent.activity"; id: string; activityId: string; kind: SubagentActivity["kind"]; title?: string; text: string }
   | { type: "subagent.finished"; id: string; status: SubagentTerminalStatus; summary: string };
 
 /** Every foldable group of subagents: the sidebar's own list, and one heading per status in the panel. */
@@ -88,7 +89,8 @@ export function isSubagentGroup(value: unknown): value is SubagentGroup {
 
 export type SubagentActivity = {
   id: string;
-  kind: "text" | "tool";
+  /** `message` is a follow-up the thread sent it; the rest is its own. */
+  kind: "text" | "tool" | "message";
   title?: string;
   text: string;
   at: number;
@@ -102,6 +104,8 @@ export type Subagent = SubagentMetadata & {
   sessionScoped?: true;
   /** The engine of a subagent the app runs itself, in a session of its own. Absent for one the thread's engine runs. */
   engine?: EngineId;
+  /** The session a message to it carries on from. Only on one the app runs itself. */
+  continuation?: Continuation;
   status: SubagentStatus;
   /** Set from the moment a stop is asked for until the subagent stops working. */
   stopping?: true;

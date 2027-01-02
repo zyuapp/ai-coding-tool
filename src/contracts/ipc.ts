@@ -98,12 +98,18 @@ export type StartRunCommand = {
 };
 
 /**
+ * Marks a start as one more message to a subagent already started: one still working takes it in, and
+ * one that ended goes on from `continuation`, with what it had spent by then.
+ */
+export type SubagentFollowUp = { messageId: string; continuation?: Continuation; totalTokens: number };
+
+/**
  * Starts a subagent the app runs for a thread, on whichever engine and model it was asked for. It works
  * in the thread's checkout under the thread's mode, and reports to the thread as its own subagents do.
  */
 export type StartSubagentCommand =
   /** `workspaceId` is absent for a thread in no project, which works in the app's own folder. */
-  & { type: "start-subagent"; subagentId: string; workspaceId?: WorkspaceId }
+  & { type: "start-subagent"; subagentId: string; workspaceId?: WorkspaceId; followUp?: SubagentFollowUp }
   & Pick<StartRunCommand, "taskId" | "title" | "prompt" | "policy" | "engine" | "model" | "effort" | "fastMode" | "chromeBrowser" | "computerUseTools" | "browserTools" | "simulatorTools">;
 
 export type CreateWorktreeRequest = {
@@ -544,9 +550,16 @@ function isStartCommand(command: Record<string, unknown>, internal: boolean) {
   return isString(command.workspaceRoot, 4_096) && typeof command.projectless === "boolean" && isComputerUseRunConfig(command.computerUse) && (command.projectRoot === undefined || isString(command.projectRoot, 4_096));
 }
 
+function isSubagentFollowUp(value: unknown): value is SubagentFollowUp {
+  const followUp = value as Record<string, unknown> | null;
+  return Boolean(followUp && typeof followUp === "object" && isString(followUp.messageId) && isCount(followUp.totalTokens)
+    && (followUp.continuation === undefined || isContinuation(followUp.continuation)));
+}
+
 /** A subagent's start is held to what a run's first turn on the same engine is. */
 function isStartSubagentCommand(command: Record<string, unknown>, internal: boolean) {
   return isString(command.subagentId)
+    && (command.followUp === undefined || isSubagentFollowUp(command.followUp))
     && ["operation", "continuation", "forkContinuation", "unattended", "coordinationRole", "projectWorkspaceId", "runId", "channel"].every((key) => command[key] === undefined)
     && isStartCommand({ ...command, channel: "main", runId: command.subagentId, workspaceId: command.workspaceId ?? "projectless" }, internal);
 }
@@ -699,7 +712,7 @@ export function isSubagentEvent(value: unknown): value is SubagentEvent {
     if (!(event.model === undefined || isString(event.model))
       || !(event.effort === undefined || isString(event.effort))
       || !(event.prompt === undefined || typeof event.prompt === "string")) return false;
-    if (event.type === "subagent.metadata") return true;
+    if (event.type === "subagent.metadata") return event.continuation === undefined || isContinuation(event.continuation);
   }
   if (event.type === "subagent.started") {
     return isString(event.description, 100_000)
@@ -718,7 +731,7 @@ export function isSubagentEvent(value: unknown): value is SubagentEvent {
   }
   if (event.type === "subagent.activity") {
     return isString(event.activityId)
-      && (event.kind === "text" || event.kind === "tool")
+      && (event.kind === "text" || event.kind === "tool" || event.kind === "message")
       && (event.title === undefined || isString(event.title))
       && typeof event.text === "string";
   }

@@ -76,6 +76,59 @@ test("a stopped subagent tells a run that may be waiting on it, and wakes nobody
   assert.equal(after.state.queuedMessages.t1?.length ?? 0, 0);
 });
 
+const session = { provider: "codex", value: "session-1" } as const;
+
+/** A subagent on another engine's model that came back once, having spent something. */
+function returned() {
+  const started = starting(one(), { model: "gpt-6.2-sol" });
+  const id = required(started.command).subagentId;
+  const { state } = reduce(started.state, { type: "agent.events", events: [
+    { type: "subagent.metadata", taskId: "t1", id, continuation: session },
+    { type: "subagent.progress", taskId: "t1", id, description: "Check the parser", totalTokens: 100 },
+  ] });
+  return { id, working: state, state: finished(state, id).state };
+}
+
+const messaging = (state: WorkspaceState, subagent: string) => {
+  const next = reduce(state, { type: "subagent.message", taskId: "t1", subagent, text: "And the lexer?" });
+  const sent = next.effects.find((effect) => effect.type === "send-run-command");
+  return { state: next.state, result: next.result, command: sent?.command as StartSubagentCommand | undefined };
+};
+
+test("a follow-up goes on from the subagent's own session, on its own model, and its next result comes back too", () => {
+  const { id, state } = returned();
+  const next = messaging(state, "Check the parser");
+  assert.partialDeepStrictEqual(next.command, { subagentId: id, engine: "codex", model: "gpt-6.2-sol", prompt: "And the lexer?", followUp: { continuation: session, totalTokens: 100 } });
+  const held = required(next.state.subagents.t1);
+  assert.equal(held.length, 1);
+  assert.partialDeepStrictEqual(held[0], { status: "working", activity: [{ kind: "message", text: "And the lexer?" }] });
+  const again = finished({ ...next.state, pendingRuns: {}, queuedMessages: {} }, id);
+  assert.ok(effectAt(again, "resolve-run-workspace"));
+});
+
+test("a thread is charged for each turn of a subagent once", () => {
+  const { id, state } = returned();
+  const more = reduce(messaging(state, id).state, { type: "agent.events", events: [{ type: "subagent.progress", taskId: "t1", id, description: "Check the parser", totalTokens: 130 }] });
+  assert.deepEqual([state, more.state].map((at) => at.threads[0]?.usage?.["gpt-6.2-sol"]), [100, 130]);
+});
+
+test("a follow-up is refused for one being stopped, one that kept no session, and one nobody started", () => {
+  const { id, working } = returned();
+  const stopping = reduce(working, { type: "run.stop-process", taskId: "t1", processId: id }).state;
+  const forgotten = two(false);
+  for (const refused of [messaging(stopping, id), messaging(finished(forgotten.state, forgotten.ids[0]).state, forgotten.ids[0]), messaging(working, "someone else"), messaging(forgotten.state, "Check the parser")]) {
+    assert.equal(refused.result?.ok, false);
+    assert.equal(refused.command, undefined);
+  }
+});
+
+test("a thread deleted for good takes its subagents' sessions with it, and one only archived keeps them", () => {
+  const { state } = returned();
+  const archived = reduce(state, { type: "task.archive", taskId: "t1" });
+  const dropped = (effects: typeof archived.effects) => effects.flatMap((effect) => effect.type === "delete-sessions" ? effect.sessions : []);
+  assert.deepEqual([archived, reduce(archived.state, { type: "task.clear-archive" })].map((next) => dropped(next.effects)), [[], [session]]);
+});
+
 test("archiving a thread stops the subagents working for it", () => {
   const { state, ids } = two(false);
   const archived = reduce(state, { type: "task.archive", taskId: "t1" });

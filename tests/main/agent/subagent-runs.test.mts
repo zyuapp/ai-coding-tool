@@ -27,11 +27,14 @@ const shared = {
 const run = (runId: string): InternalStartRunCommand => ({ ...shared, type: "start", channel: "main", runId });
 const command: InternalStartSubagentCommand = { ...shared, type: "start-subagent", subagentId: "s1" };
 
-function subagents(authorize: () => Promise<ToolDecision> = () => Promise.resolve("allow")) {
+const session = { provider: "claude", value: "session-1" };
+const followUp = (messageId: string, prompt: string): InternalStartSubagentCommand => ({ ...command, prompt, followUp: { messageId, continuation: session, totalTokens: 100 } });
+
+function subagents(authorize: () => Promise<ToolDecision> = () => Promise.resolve("allow"), leaving: Promise<void> = Promise.resolve()) {
   const provider = new FakeProvider();
   const events: SubagentEvent[] = [];
   const retired: string[] = [];
-  const runs = new SubagentRuns(provider, (event) => events.push(event), { authorize, retire: (id) => { retired.push(id); return Promise.resolve(); } });
+  const runs = new SubagentRuns(provider, (event) => events.push(event), { authorize, retire: (id) => { retired.push(id); return leaving; } });
   return { provider, events, retired, runs, ending: () => events.find((event) => event.type === "subagent.finished") };
 }
 
@@ -66,6 +69,61 @@ test("stopping a subagent ends its run, and one that failed says why", async () 
   failed.provider.runs[0]!.end({ status: "failed", message: "Signed out" });
   await tick();
   assert.partialDeepStrictEqual(failed.ending(), { status: "failed", summary: "Signed out" });
+});
+
+test("a follow-up resumes the session once the last process has let it go, and counts on from what was spent", async () => {
+  let gone!: () => void;
+  const { provider, events, runs } = subagents(undefined, new Promise((resolve) => { gone = resolve; }));
+  runs.start(command);
+  await tick();
+  provider.runs[0]!.end({ status: "succeeded" });
+  await tick();
+  runs.start(followUp("m1", "And the lexer?"));
+  await tick();
+  assert.equal(provider.runs.length, 1, "two processes never write one session");
+  gone();
+  await tick();
+  const { input, end } = provider.runs[1]!;
+  assert.partialDeepStrictEqual(input, { prompt: "And the lexer?", continuation: session });
+  await input.emit({ type: "spend", tokens: 30 });
+  await input.emit({ type: "assistant", messageId: "m2", text: "Fine too", append: true });
+  end({ status: "succeeded" });
+  await tick();
+  assert.ok(events.some((event) => event.type === "subagent.progress" && event.totalTokens === 130));
+  assert.deepEqual(events.flatMap((event) => event.type === "subagent.finished" ? [event.summary] : []).at(-1), "Fine too");
+});
+
+test("a message to a working subagent joins its turn, and one it never took in is its next turn", async () => {
+  for (const taken of [true, false]) {
+    const { provider, runs, events } = subagents();
+    runs.start(command);
+    await tick();
+    const { input, end } = provider.runs[0]!;
+    await input.emit({ type: "continuation", continuation: session });
+    runs.start(followUp("m1", "Skip the tests"));
+    const steered = await input.steering.next();
+    assert.partialDeepStrictEqual(steered, { messageId: "m1", prompt: "Skip the tests" });
+    if (taken) await input.emit({ type: "steered", messageId: "m1" });
+    end({ status: "succeeded" });
+    await tick();
+    assert.deepEqual(provider.runs.slice(1).map((run) => [run.input.prompt, run.input.continuation]), taken ? [] : [["Skip the tests", session]]);
+    assert.equal(events.some((event) => event.type === "subagent.status" && event.status === "working"), !taken);
+  }
+});
+
+test("stopping a subagent waiting to go back to work keeps it from starting", async () => {
+  let gone!: () => void;
+  const { provider, runs, events } = subagents(undefined, new Promise((resolve) => { gone = resolve; }));
+  runs.start(command);
+  await tick();
+  provider.runs[0]!.end({ status: "succeeded" });
+  await tick();
+  runs.start(followUp("m1", "And the lexer?"));
+  assert.equal(runs.stop("s1"), true);
+  gone();
+  await tick();
+  assert.equal(provider.runs.length, 1);
+  assert.deepEqual(events.flatMap((event) => event.type === "subagent.finished" ? [event.status] : []), ["completed", "stopped"]);
 });
 
 test("what a subagent may not do unasked is the user's to decide", async () => {

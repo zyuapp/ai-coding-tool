@@ -280,6 +280,7 @@ function applySubagentReport<T extends RunFeedsState>(state: T, threadId: string
     return updateSubagent(state, threadId, event.id, (existing) => ({
       ...(existing ?? { id: event.id, description: "Subagent", status: "working" as const, startedAt: now(), activity: [] }),
       ...metadata(event),
+      ...(event.continuation ? { continuation: event.continuation } : {}),
       ...(existing?.prompt !== undefined ? { prompt: existing.prompt } : {}),
     }));
   }
@@ -312,8 +313,10 @@ function applySubagentReport<T extends RunFeedsState>(state: T, threadId: string
         activity: [],
       };
       if (event.status === "working") {
-        const { finishedAt: _finishedAt, lastToolName: _lastToolName, ...preserved } = base;
-        return { ...preserved, status: "working", ...(event.summary ? { summary: event.summary } : {}) };
+        const { finishedAt: _finishedAt, lastToolName: _lastToolName, summary: last, ...preserved } = base;
+        /** What one the app runs last came back with is in its log, so it is no word on the work it is back at. */
+        const summary = event.summary || (base.engine ? undefined : last);
+        return { ...preserved, status: "working", ...(summary ? { summary } : {}) };
       }
       const { finishedAt: _finishedAt, stopping: _stopping, ...preserved } = base;
       return { ...preserved, status: "idle", ...(event.summary ? { summary: event.summary } : {}) };

@@ -322,3 +322,26 @@ test("a subagent always ends: with its process, with its checkout, or stopped be
   await tick();
   assert.deepEqual(["gone", "early", "cut"].map((id) => endings(events(), id)), [["failed"], ["stopped"], ["stopped"]]);
 });
+
+test("a follow-up reaches a subagent that ended, and brings back one that ends as it is on its way", async () => {
+  const { agents, bridge, events } = harness();
+  const followUp = { messageId: "m1", totalTokens: 0, continuation: { provider: "codex", value: "session-1" } };
+  const done = { type: "subagent.finished", taskId: "task-1", id: "s1", status: "completed", summary: "Done" };
+  const back = { type: "subagent.status", taskId: "task-1", id: "s1", status: "working" };
+  bridge.handleRunCommand(subagentCommand("s1"));
+  await tick();
+  const agent = agents.started[0]!;
+  agent.say(done);
+  bridge.handleRunCommand(subagentCommand("s1", { followUp }));
+  await tick();
+  agent.say(back);
+  bridge.handleRunCommand(subagentCommand("s1", { followUp: { ...followUp, messageId: "m2" } }));
+  agent.say(done);
+  await tick();
+  agent.say(back);
+  agent.say(done);
+  assert.deepEqual(agent.posted.flatMap((message) => message.type === "start-subagent" ? [message.followUp?.messageId] : []), [undefined, "m1", "m2"]);
+  assert.deepEqual(endings(events(), "s1"), ["completed", "completed", "completed"]);
+  agent.say(done);
+  assert.equal(endings(events(), "s1").length, 3, "a late word of one that ended is dropped");
+});

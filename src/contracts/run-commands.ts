@@ -11,6 +11,8 @@ export const MAX_SUBAGENT_DESCRIPTION = 200;
 export type RunControlCommand =
   /** Hands a piece of a thread's work to a subagent the app runs for it, on any model. What it comes back with reaches the thread on its own. */
   | { type: "subagent.start"; taskId: string; description: string; prompt: string; model?: string; engine?: AgentEngine; effort?: AgentEffort }
+  /** Says more to a subagent the app runs, named by its ID or exact description: it takes it in as it works, or goes back to work with all it knew. */
+  | { type: "subagent.message"; taskId: string; subagent: string; text: string }
   | { type: "resource.resume"; taskId: string }
   | { type: "run.cancel"; taskId?: string }
   /** Compacts an idle thread whose model compacts on request, without adding a user message to it. */
@@ -47,8 +49,12 @@ const answers: phone.PhoneRule = (command) => addressesQuestion(command)
 const startsSubagent = (command: { taskId: string; description: string; prompt: string }) => namesThread(command)
   && isString(command.description, MAX_SUBAGENT_DESCRIPTION) && isString(command.prompt, MAX_PROMPT_LENGTH);
 
+const messagesSubagent = (command: { taskId: string; subagent: string; text: string }) => namesThread(command)
+  && isString(command.subagent, MAX_SUBAGENT_DESCRIPTION) && isString(command.text, MAX_PROMPT_LENGTH);
+
 export const runControlCommands = {
   "subagent.start": { fields: { taskId: text, description: text, prompt: text, model: optionalText, engine: optional(isAgentEngine), effort: optional(isAgentEffort) }, at: "thread", agent: startsSubagent },
+  "subagent.message": { fields: { taskId: text, subagent: text, text }, at: "thread", agent: messagesSubagent },
   "resource.resume": { fields: { taskId: text }, at: "thread", phone: phone.namesThread },
   "run.cancel": { fields: { taskId: optionalText }, at: "thread", agent: agentThread, phone: phone.namesThread },
   "run.compact": { fields: { taskId: optionalText }, at: "thread", phone: phone.namesThread },

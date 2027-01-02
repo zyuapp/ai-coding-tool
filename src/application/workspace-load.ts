@@ -3,6 +3,7 @@ import { backfillSortIndex } from "./thread-order.js";
 import { restoredThreads, withCutOffTurnsEnded } from "./thread-restore.js";
 import { resumedAfterUpdate } from "./update-relaunch.js";
 import { discardedLeads } from "./workspace-reducer/coordination-remote.js";
+import { subagentSessionsDropped } from "./workspace-reducer/subagents.js";
 import { projectFolderCheck } from "./workspace-reducer/environment.js";
 import { settled } from "./workspace-reducer/shared.js";
 import type { WorkspaceInput, WorkspaceTransition } from "./workspace-reducer/types.js";
@@ -147,9 +148,10 @@ export function reduceStoreLoad(state: WorkspaceState, input: StoreLoadInput): W
       const arrived = withStoreData(state, input.data, resuming);
       /** A thread that outlived its time in the archive goes as one cleared from it does. */
       const kept = new Set(arrived.threads.map((thread) => thread.id));
-      const loaded = discardedLeads({ ...arrived, hiddenThreads: input.hiddenTasks ?? 0, restored: true }, input.data.tasks.filter((thread) => !kept.has(thread.id)));
+      const gone = input.data.tasks.filter((thread) => !kept.has(thread.id));
+      const loaded = discardedLeads({ ...arrived, hiddenThreads: input.hiddenTasks ?? 0, restored: true }, gone);
       const opened = resumedAfterUpdate({ ...loaded, state: withHome(loaded.state) }, [...resuming]);
-      return { ...opened, effects: [...opened.effects, ...projectFolderCheck(opened.state)] };
+      return { ...opened, effects: [...opened.effects, ...projectFolderCheck(opened.state), ...subagentSessionsDropped(gone.flatMap((thread) => thread.subagents ?? []))] };
     }
 
     case "store.absent":

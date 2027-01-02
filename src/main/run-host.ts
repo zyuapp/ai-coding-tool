@@ -76,6 +76,12 @@ function idsFor(index: Map<string, Set<string>>, taskId: string) {
   return ids;
 }
 
+/**
+ * A subagent the app runs. `posting` settles once all it was sent has reached the agent process, and
+ * `unsent` counts what has yet to, which brings it back to work if it ends first.
+ */
+type HostedSubagent = { taskId: string; stage: "starting" | "running" | "ended"; posting: Promise<void>; unsent: number };
+
 /** Main's side of one agent process: the runs on its books, and everything they exchange. */
 class AgentRunHost {
   private agent: AgentProcess | null = null;
@@ -86,7 +92,7 @@ class AgentRunHost {
   private readonly sessionSubagents = new Map<string, Set<string>>();
   private readonly liveSubagents = new Map<string, Set<string>>();
   /** The subagents the app runs itself, and the thread each works for. Kept once it ends, so a late word of it is dropped. */
-  private readonly hostedSubagents = new Map<string, { taskId: string; stage: "starting" | "running" | "ended" }>();
+  private readonly hostedSubagents = new Map<string, HostedSubagent>();
   private readonly automationDispatches = new Map<string, AutomationDispatchState>();
   private readonly threadRequests = new Map<string, { taskId: string; timer: ReturnType<typeof setTimeout> }>();
   private settingsReloadPending = false;
@@ -167,8 +173,12 @@ class AgentRunHost {
   /** Kept outside the run gate because a Codex child thread may work between parent turns. */
   private publishSubagent(event: SubagentEvent) {
     const hosted = this.hostedSubagents.get(event.id);
-    if (hosted?.stage === "ended") return;
-    if (hosted && event.type === "subagent.finished") hosted.stage = "ended";
+    /** One that ended says nothing more until it is back at a message that reached it as it did. */
+    if (hosted?.stage === "ended") {
+      if (event.type !== "subagent.status" || event.status !== "working") return;
+      hosted.stage = "running";
+    }
+    if (hosted && event.type === "subagent.finished") hosted.stage = hosted.unsent && event.status !== "stopped" ? "starting" : "ended";
     if (event.type === "subagent.started" && event.sessionScoped) {
       idsFor(this.sessionSubagents, event.taskId).add(event.id);
       idsFor(this.liveSubagents, event.taskId).add(event.id);
@@ -188,16 +198,24 @@ class AgentRunHost {
   }
 
   /** A subagent runs under the mode of the run that asked for it, which a tick may hold lower than its thread's. */
-  private async dispatchSubagent(command: StartSubagentCommand) {
+  private dispatchSubagent(command: StartSubagentCommand) {
     const { subagentId: id, taskId } = command;
-    if (this.hostedSubagents.has(id)) return;
-    const hosted = { taskId, stage: "starting" as "starting" | "running" | "ended" };
+    const held = this.hostedSubagents.get(id);
+    if (held && !command.followUp) return;
+    const hosted: HostedSubagent = held && held.stage !== "ended" ? held : { taskId, stage: "starting", posting: Promise.resolve(), unsent: 0 };
     this.hostedSubagents.set(id, hosted);
     idsFor(this.sessionSubagents, taskId).add(id);
     idsFor(this.liveSubagents, taskId).add(id);
     const ceiling = this.ledger.session(taskId)?.policy;
+    const before = hosted.posting;
+    hosted.unsent += 1;
+    hosted.posting = this.postSubagent(hosted, { ...command, ...(ceiling ? { policy: policyFor(command.engine, ceiling) } : {}) }, before);
+  }
+
+  private async postSubagent(hosted: HostedSubagent, command: StartSubagentCommand, before: Promise<void>) {
+    const { subagentId: id, taskId } = command;
     try {
-      const internal = await this.resolveStart({ ...command, ...(ceiling ? { policy: policyFor(command.engine, ceiling) } : {}) });
+      const [internal] = await Promise.all([this.resolveStart(command), before]).finally(() => { hosted.unsent -= 1; });
       /** Stopped, or cut off with the agent process, while its checkout was being found. */
       if (hosted.stage === "ended" || this.hostedSubagents.get(id) !== hosted) return;
       this.connect();
@@ -205,6 +223,8 @@ class AgentRunHost {
       this.agent.post(internal);
       hosted.stage = "running";
     } catch (error) {
+      if (hosted.stage === "ended" || this.hostedSubagents.get(id) !== hosted) return;
+      if (hosted.stage === "running") this.postCommand({ type: "stop-process", taskId, processId: id });
       this.endSubagent(id, "failed", errorMessage(error));
     }
   }
@@ -453,7 +473,7 @@ class AgentRunHost {
       void this.dispatchStart(payload);
       return;
     }
-    if (payload.type === "start-subagent") return void this.dispatchSubagent(payload);
+    if (payload.type === "start-subagent") return this.dispatchSubagent(payload);
     /** One stopped before it reached the agent process never does. */
     if (payload.type === "stop-process" && this.hostedSubagents.get(payload.processId)?.stage === "starting") return this.endSubagent(payload.processId, "stopped", "");
     /** A stop or a label names the thread's session, which outlives its runs, so no run has to be live. */

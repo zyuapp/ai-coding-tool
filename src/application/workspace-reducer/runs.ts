@@ -14,7 +14,7 @@ import { memberPullRequestRead } from "./pull-requests.js";
 import { withUsedWorktree } from "./worktree-claims.js";
 import { projectFolderCheck } from "./environment.js";
 import { moveAfterRunSettled } from "./project-moves.js";
-import { subagentReported, subagentsSteered, subagentStarted } from "./subagents.js";
+import { subagentMessaged, subagentReported, subagentsSteered, subagentStarted } from "./subagents.js";
 import type { WorkspaceEffect, WorkspaceInput, WorkspaceTransition } from "./types.js";
 import { threadTitleFor } from "../attachments.js";
 import { fileTitle } from "../files.js";
@@ -51,12 +51,13 @@ export const RUN_INPUTS = ["run.resolved", "run.event"] as const;
 type RunInput = Extract<WorkspaceInput, { type: (typeof RUN_INPUTS)[number] }>;
 
 /** What the user asks of a live run, and what a session reports from beside it, which change only the runs' own state. */
-export const RUN_CONTROL_INPUTS = ["subagent.start", "resource.resume", "run.compact", "run.cancel", "run.stop-process", "run.decide", "thread.event", "review.open", "review.close", "review.set-step", "review.start"] as const;
+export const RUN_CONTROL_INPUTS = ["subagent.start", "subagent.message", "resource.resume", "run.compact", "run.cancel", "run.stop-process", "run.decide", "thread.event", "review.open", "review.close", "review.set-step", "review.start"] as const;
 type RunControlInput = Extract<WorkspaceInput, { type: (typeof RUN_CONTROL_INPUTS)[number] }>;
 
 export function reduceRunControl(state: WorkspaceState, input: RunControlInput): Step {
   switch (input.type) {
     case "subagent.start": return subagentStarted(state, input);
+    case "subagent.message": return subagentMessaged(state, input);
     case "resource.resume": return resourceResumed(state, input.taskId);
     case "review.open":
     case "review.close":

@@ -16,6 +16,7 @@ export const codexEngine: EngineModule = {
     readiness: async () => (await import("./codex-readiness.mjs")).readCodexReadiness(),
     update: async () => (await import("../agent/engine-binary.mjs")).upgradeEngine(codexBinary),
     signIn: async (openUrl) => (await import("./codex-account.mjs")).signInToCodex(openUrl),
+    deleteSessions: async (ids) => (await import("./codex-thread-record.mjs")).deleteThreads((await import("./app-server-client.mjs")).connectAppServer, ids),
     subagentMetadata: async (id) => (await import("./codex-subagent-metadata.mjs")).readCodexSubagentMetadata(id),
   },
   createProvider: async ({ host, pool, generatedImages }) => {

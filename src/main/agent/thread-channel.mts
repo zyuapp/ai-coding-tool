@@ -57,12 +57,16 @@ export class ThreadChannel {
     };
   }
 
-  /** The thread is stamped on here, so a run only ever starts a subagent for itself. */
+  /** The thread is stamped on here, so a run only ever starts a subagent for itself, and messages its own. */
   subagentsFor(taskId: string): SubagentBridge {
     return {
       start: async (subagent: SubagentStart) => {
         const { notice } = await this.request({ taskId, op: "command", command: { type: "subagent.start", taskId, ...subagent } }) as ThreadCommandResult;
         return notice ?? "The subagent started.";
+      },
+      message: async (subagent: string, text: string) => {
+        const { notice } = await this.request({ taskId, op: "command", command: { type: "subagent.message", taskId, subagent, text } }) as ThreadCommandResult;
+        return notice ?? "The subagent has your message.";
       },
     };
   }

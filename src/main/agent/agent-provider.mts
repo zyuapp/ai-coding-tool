@@ -96,7 +96,7 @@ export type ProviderRunInput = {
   subagents?: SubagentBridge;
   /**
    * Set when the run is itself a subagent the app runs for a thread: it delegates to none of its own,
-   * and its engine keeps no record of it.
+   * and its engine keeps its session out of the user's own history.
    */
   subagent?: true;
   /** The part the run plays beside a coordinator, and the tools that come with it. */

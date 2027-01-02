@@ -10,8 +10,12 @@ const SUBAGENT_SERVER_NAME = "aicodingtool-subagents";
 
 export type SubagentStart = Omit<Extract<RunControlCommand, { type: "subagent.start" }>, "type" | "taskId">;
 
-/** Hands work to a subagent the app runs for the calling thread, and says what it started on. */
-export type SubagentBridge = { start(subagent: SubagentStart): Promise<string> };
+/** Hands work to subagents the app runs for the calling thread, each call answering with what came of it. */
+export type SubagentBridge = {
+  start(subagent: SubagentStart): Promise<string>;
+  /** Says more to one of them, named by its ID or description. */
+  message(subagent: string, text: string): Promise<string>;
+};
 
 async function report(work: () => Promise<string>) {
   try {
@@ -41,9 +45,19 @@ const SUBAGENT_TOOLS: readonly ToolDefinition<SubagentBridge>[] = [
       ...(args.effort ? { effort: args.effort } : {}),
     })),
   }),
+  defineTool({
+    name: "message_subagent",
+    description: "Say more to a subagent start_subagent started, such as a follow-up on its result, an answer, or a correction while it works. It remembers everything it did, so say only what is new. One that finished, failed or was stopped goes back to work; one still working takes the message in as it goes. Returns at once: what it comes back with reaches you by itself as a message. Prefer this to starting another subagent for work that builds on what one already knows.",
+    input: {
+      subagentId: z.string().trim().min(1).max(MAX_SUBAGENT_DESCRIPTION).describe("The subagent's ID, or its exact description."),
+      text: z.string().trim().min(1).max(MAX_PROMPT_LENGTH).describe("The message to send."),
+    },
+    readOnly: false,
+    run: (bridge, args) => report(() => bridge.message(args.subagentId, args.text)),
+  }),
 ];
 
-const subagentInstructions = `To hand work to a subagent on a model your own subagents cannot run on, including one from another provider, call start_subagent. For a subagent on a model of your own, use your own. Start a thread instead only when the user asks for a thread. A subagent's result arrives by itself as a message: go on with other work meanwhile, or end your turn if there is none, and you are woken when it lands.`;
+const subagentInstructions = `To hand work to a subagent on a model your own subagents cannot run on, including one from another provider, call start_subagent. For a subagent on a model of your own, use your own. Start a thread instead only when the user asks for a thread. A subagent's result arrives by itself as a message: go on with other work meanwhile, or end your turn if there is none, and you are woken when it lands. To follow up with one of these, or correct it while it works, call message_subagent: it keeps its memory after it finishes.`;
 
 export const SUBAGENT_SERVER: ToolServer<{ subagents?: SubagentBridge; operation?: RunOperation; coordinationRole?: CoordinationRole }> = {
   name: SUBAGENT_SERVER_NAME,

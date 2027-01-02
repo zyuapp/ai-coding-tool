@@ -92,15 +92,24 @@ const FILE_TIMEOUT_MS = 60_000;
  * Files a thread away in Codex's history, or brings it back, on a server of its own. Codex refuses
  * while another process still writes the thread, so its session has to be gone first.
  */
-export async function fileThread(connect: CodexConnect, threadId: string, archived: boolean) {
+export function fileThread(connect: CodexConnect, threadId: string, archived: boolean) {
+  return onOwnServer(connect, `file thread ${threadId} away`, (client) => client.request(archived ? "thread/archive" : "thread/unarchive", { threadId }));
+}
+
+/** Deletes threads from Codex's history. One it no longer has stops none of the others. */
+export function deleteThreads(connect: CodexConnect, threadIds: readonly string[]) {
+  return onOwnServer(connect, "delete its threads", (client) => Promise.allSettled(threadIds.map((threadId) => client.request("thread/delete", { threadId }))));
+}
+
+async function onOwnServer(connect: CodexConnect, what: string, ask: (client: CodexClient) => Promise<unknown>) {
   const client = connect(await codexAppServer(["--disable", "plugins", "--disable", "apps", "--disable", "hooks"]));
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const filing = (async () => {
       await client.initialize(CLIENT_INFO);
-      await client.request(archived ? "thread/archive" : "thread/unarchive", { threadId });
+      await ask(client);
     })();
-    const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`Codex did not file thread ${threadId} away in time.`)), FILE_TIMEOUT_MS); });
+    const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`Codex did not ${what} in time.`)), FILE_TIMEOUT_MS); });
     await Promise.race([filing, expired]);
   } finally {
     clearTimeout(timer);

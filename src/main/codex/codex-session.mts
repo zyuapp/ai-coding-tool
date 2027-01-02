@@ -134,6 +134,8 @@ export class CodexSession {
   private opening: Promise<void> | null = null;
   private readonly turns = new TurnSlot<Turn>(INTERRUPT_GRACE_MS, () => this.close());
   private subagents: CodexSubagents | null = null;
+  /** A subagent's thread is filed away as its session closes, so it stays out of the user's Codex history until it is gone back to. */
+  private filed = false;
   private ended = false;
   /** Settles once the process this session held has exited. */
   private closed: Promise<void> = Promise.resolve();
@@ -214,13 +216,17 @@ export class CodexSession {
   close() {
     if (this.ended) return this.closed;
     this.ended = true;
+    const { client, threadId } = this;
+    /** One cut off mid-turn is filed by nobody: its server has to go at once. */
+    const filing = this.filed && !this.answering && client && threadId ? client.request("thread/archive", { threadId }).then(() => {}, () => {}) : undefined;
     this.backgroundRead += 1;
     this.background.clear();
     this.reportGoal({ type: "goal.changed", goal: null });
     this.turns.settle({ status: "cancelled" });
     this.subagents?.close();
     this.subagents = null;
-    this.closed = this.client?.close().then(() => {}, () => {}) ?? Promise.resolve();
+    const close = () => client?.close().then(() => {}, () => {}) ?? Promise.resolve();
+    this.closed = filing ? filing.then(close) : close();
     this.client = null;
     this.served?.release();
     this.served = null;
@@ -441,7 +447,7 @@ export class CodexSession {
     const settings = { cwd: seed.workspaceRoot, model: seed.model, serviceTier: seed.fastMode ? "priority" : "default", approvalPolicy: policy.approvalPolicy, sandbox: policy.sandbox, approvalsReviewer: policy.approvalsReviewer, config: { model_reasoning_effort: seed.effort }, developerInstructions: brief.instructions.join("\n\n") };
     const continuation = continuationOf(seed);
     const started = continuation === undefined
-      ? await client.request("thread/start", seed.subagent ? { ...settings, ephemeral: true } : settings)
+      ? await client.request("thread/start", settings)
       : seed.forkContinuation
         ? await client.request("thread/fork", { threadId: continuation, ...settings, excludeTurns: true })
         : await resumeThread(client, continuation, settings).catch((error: unknown) => {
@@ -456,7 +462,8 @@ export class CodexSession {
       });
     }
     this.threadId = started.thread.id;
-    if (!seed.subagent) this.record.opened(client, this.threadId, seed.workspaceRoot);
+    this.filed = seed.subagent === true;
+    this.record.opened(client, this.threadId, seed.workspaceRoot);
     /** A thread that came back from disk already has the rollout the record is written against. */
     if (continuation !== undefined) this.record.began();
     subagents.setRootThreadId(this.threadId);

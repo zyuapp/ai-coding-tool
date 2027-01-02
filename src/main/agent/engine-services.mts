@@ -24,6 +24,8 @@ export type EngineServices = {
   savedSessions?(): Promise<SavedSession[]>;
   /** What one of them said, from its first message. */
   savedConversation?(id: string): Promise<ConversationMessage[]>;
+  /** Deletes conversations the app is done with. One already gone is no failure. */
+  deleteSessions(ids: string[]): Promise<void>;
   /** Carries over what the engine keeps about a project under its path, now that the folder is at `to`. */
   projectMoved?(from: string, to: string): Promise<void>;
   signIn?(openUrl: OpenUrl): Promise<EngineAccess>;

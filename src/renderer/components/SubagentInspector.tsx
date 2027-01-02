@@ -22,6 +22,7 @@ const TAIL = 60;
 const VIRTUALIZE_ABOVE = 50;
 
 function activityItem(item: SubagentActivity, finding: boolean) {
+  if (item.kind === "message") return <section className="agent-message" aria-label="Follow-up"><MarkdownMessage>{item.text}</MarkdownMessage></section>;
   return item.kind === "tool" ? (
     /** A search reads what is drawn, so a tool's output is drawn open while one is reading the panel. */
     <details className="agent-tool raised" {...(finding ? { open: true } : {})}>

@@ -114,6 +114,7 @@ test("of every app tool, only these run without asking", () => {
     "mcp__aicodingtool-threads__read_thread",
     "mcp__aicodingtool-threads__wait_for_thread",
     "mcp__aicodingtool-subagents__start_subagent",
+    "mcp__aicodingtool-subagents__message_subagent",
     "mcp__aicodingtool-coordination__report_status",
     "mcp__aicodingtool-coordination__raise_decision",
     "mcp__aicodingtool-coordination__answer_decision",

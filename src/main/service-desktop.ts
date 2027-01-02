@@ -183,6 +183,7 @@ function storeDesktop(host: ServiceDesktopHost) {
     persistTaskStore: (delta) => host.taskDatabase().persist(delta),
     loadSubagentActivity: (taskId, subagentId) => host.taskDatabase().subagentActivity(taskId, subagentId),
     loadSubagentMetadata: async (engine, subagentId, sessionId) => (await import("./engines.mjs")).engineServices[engine].subagentMetadata?.(subagentId, sessionId) ?? {},
+    deleteSessions: async (engine, ids) => (await import("./engines.mjs")).engineServices[engine].deleteSessions(ids),
     savedSessions: async (engine) => {
       const [{ engineServices }, { sessionFolder }] = await Promise.all([import("./engines.mjs"), import("./project-folder.mjs")]);
       const sessions = await engineServices[engine].savedSessions?.() ?? [];

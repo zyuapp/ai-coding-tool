@@ -165,6 +165,7 @@ const engineStub: Stub<EnginePort> = {
   loadSubagentMetadata: async () => ({}),
   savedSessions: async () => [],
   savedConversation: async () => [],
+  deleteSessions: async () => {},
 };
 
 const runStub = (recorded: Recorded): Stub<RunPort> => ({

@@ -94,7 +94,7 @@ struct MobileSubagentRead: Codable, Equatable, Sendable {
     var omitted: Int
 }
 
-/// What it said, or a tool it used, named in `title`, with what came of it.
+/// What it said, a `message` it was sent, or a tool it used, named in `title`, with what came of it.
 struct MobileAgentStep: Codable, Equatable, Identifiable, Sendable {
     var id: String
     var kind: String
